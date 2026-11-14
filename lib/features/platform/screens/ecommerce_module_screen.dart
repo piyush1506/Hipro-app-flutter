@@ -503,9 +503,14 @@ class _EcommerceModuleScreenState extends State<EcommerceModuleScreen> {
 
           // Filter by tag & search
           final filtered = products.where((p) {
-            if (_selectedTag != 'All' && p.category != _selectedTag) return false;
+            if (_selectedTag != 'All') {
+              final cat = p.category.toLowerCase();
+              final tag = _selectedTag.toLowerCase();
+              if (!cat.contains(tag) && !tag.contains(cat)) return false;
+            }
             if (_searchQuery.isNotEmpty &&
-                !p.name.toLowerCase().contains(_searchQuery.toLowerCase())) {
+                !p.name.toLowerCase().contains(_searchQuery.toLowerCase()) &&
+                !p.description.toLowerCase().contains(_searchQuery.toLowerCase())) {
               return false;
             }
             return true;
@@ -524,7 +529,7 @@ class _EcommerceModuleScreenState extends State<EcommerceModuleScreen> {
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: TextField(
-                    onChanged: (val) => setState(() => _searchQuery = val),
+                    onChanged: (val) => setState(() => _searchQuery = val.trim()),
                     decoration: InputDecoration(
                       hintText: 'Search in ${widget.categoryTitle}...',
                       hintStyle: const TextStyle(color: Color(0xFF94A3B8), fontSize: 13),
@@ -571,11 +576,69 @@ class _EcommerceModuleScreenState extends State<EcommerceModuleScreen> {
                   ),
                 ),
 
+              // Promotional Slide/Banner if available
+              if (feed != null &&
+                  feed.banner != null &&
+                  feed.banner!['imageUrl'] != null &&
+                  feed.banner!['imageUrl'].toString().isNotEmpty &&
+                  _searchQuery.isEmpty &&
+                  _selectedTag == 'All')
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(16),
+                    child: Stack(
+                      children: [
+                        CachedNetworkImage(
+                          imageUrl: feed.banner!['imageUrl'],
+                          height: 125,
+                          width: double.infinity,
+                          fit: BoxFit.cover,
+                          placeholder: (_, _) => Container(
+                            height: 125,
+                            color: widget.themeColor.withValues(alpha: 0.1),
+                          ),
+                          errorWidget: (_, _, _) => const SizedBox.shrink(),
+                        ),
+                        Positioned.fill(
+                          child: Container(
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                colors: [
+                                  Colors.black.withValues(alpha: 0.55),
+                                  Colors.transparent,
+                                ],
+                                begin: Alignment.bottomCenter,
+                                end: Alignment.topCenter,
+                              ),
+                            ),
+                          ),
+                        ),
+                        if (feed.banner!['title'] != null &&
+                            feed.banner!['title'].toString().isNotEmpty)
+                          Positioned(
+                            bottom: 12,
+                            left: 14,
+                            right: 14,
+                            child: Text(
+                              feed.banner!['title'].toString(),
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w700,
+                                fontSize: 14,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+
               const SizedBox(height: 8),
 
               // Product Grid
               Expanded(
-                child: filtered.isEmpty
+                child: products.isEmpty
                     ? Center(
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
@@ -583,13 +646,37 @@ class _EcommerceModuleScreenState extends State<EcommerceModuleScreen> {
                             Icon(Icons.inventory_2_outlined, size: 48, color: Colors.grey[400]),
                             const SizedBox(height: 12),
                             Text(
-                              'No products found',
-                              style: TextStyle(color: Colors.grey[600], fontWeight: FontWeight.w600),
+                              'Could not load ${widget.categoryTitle} products',
+                              style: const TextStyle(color: Color(0xFF0F172A), fontWeight: FontWeight.w600, fontSize: 14),
+                            ),
+                            const SizedBox(height: 8),
+                            ElevatedButton(
+                              onPressed: () {
+                                setState(() {
+                                  _feedFuture = _apiService.fetchCategoryFeed(widget.categorySlug);
+                                });
+                              },
+                              style: ElevatedButton.styleFrom(backgroundColor: widget.themeColor),
+                              child: const Text('Retry', style: TextStyle(color: Colors.white)),
                             ),
                           ],
                         ),
                       )
-                    : GridView.builder(
+                    : filtered.isEmpty
+                        ? Center(
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(Icons.search_off_rounded, size: 48, color: Colors.grey[400]),
+                                const SizedBox(height: 12),
+                                Text(
+                                  'No products found matching "$_searchQuery"',
+                                  style: TextStyle(color: Colors.grey[600], fontWeight: FontWeight.w600),
+                                ),
+                              ],
+                            ),
+                          )
+                        : GridView.builder(
                         padding: const EdgeInsets.fromLTRB(16, 8, 16, 90),
                         gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                           crossAxisCount: 2,

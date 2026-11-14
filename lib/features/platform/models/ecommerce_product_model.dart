@@ -11,6 +11,8 @@ class EcommerceProduct {
   final String tag;
   final String imageUrl;
   final String description;
+  final double minOrderQty;
+  final double orderStep;
 
   const EcommerceProduct({
     required this.id,
@@ -25,6 +27,8 @@ class EcommerceProduct {
     this.tag = '',
     this.imageUrl = '',
     this.description = '',
+    this.minOrderQty = 0.0,
+    this.orderStep = 1.0,
   });
 
   double get discountPercent {
@@ -35,20 +39,99 @@ class EcommerceProduct {
   }
 
   factory EcommerceProduct.fromJson(Map<String, dynamic> json) {
+    // 1. Price parsing (handles String e.g. "73.00" or num)
+    double parsedPrice = 0.0;
+    if (json['price'] is num) {
+      parsedPrice = (json['price'] as num).toDouble();
+    } else if (json['price'] is String) {
+      parsedPrice = double.tryParse(json['price'] as String) ?? 0.0;
+    }
+
+    // 2. MRP parsing (handles String e.g. "80.00" or num)
+    double parsedMrp = parsedPrice;
+    if (json['mrp'] is num) {
+      parsedMrp = (json['mrp'] as num).toDouble();
+    } else if (json['mrp'] is String) {
+      parsedMrp = double.tryParse(json['mrp'] as String) ?? parsedPrice;
+    }
+
+    // 3. Unit parsing (can be Map e.g. {"name": "kg"} or String)
+    String parsedUnit = '1 unit';
+    if (json['unit'] is Map) {
+      parsedUnit = json['unit']['name']?.toString() ?? '1 unit';
+    } else if (json['unit'] is String && (json['unit'] as String).isNotEmpty) {
+      parsedUnit = json['unit'] as String;
+    } else if (json['unit_name'] != null && json['unit_name'].toString().isNotEmpty) {
+      parsedUnit = json['unit_name'].toString();
+    }
+
+    // 4. Category parsing (from category_names list or category or section_name)
+    String parsedCategory = 'General';
+    if (json['category_names'] is List && (json['category_names'] as List).isNotEmpty) {
+      final raw = (json['category_names'] as List).first.toString().trim();
+      parsedCategory = raw.isNotEmpty ? (raw[0].toUpperCase() + raw.substring(1)) : 'General';
+    } else if (json['category'] != null && json['category'].toString().isNotEmpty) {
+      parsedCategory = json['category'].toString();
+    } else if (json['section_name'] != null && json['section_name'].toString().isNotEmpty) {
+      parsedCategory = json['section_name'].toString();
+    }
+
+    // 5. Image URL
+    String parsedImage = json['image_url']?.toString() ??
+        json['imageUrl']?.toString() ??
+        json['image']?.toString() ??
+        '';
+
+    // 6. Stock & inStock
+    final stockVal = json['stock'];
+    bool inStock = true;
+    if (stockVal is num) {
+      inStock = stockVal > 0;
+    } else if (stockVal is String) {
+      inStock = (int.tryParse(stockVal) ?? 1) > 0;
+    } else if (json['inStock'] != null) {
+      inStock = json['inStock'] == true;
+    }
+    if (json['is_active'] == false) {
+      inStock = false;
+    }
+
+    // 7. Order step & Min order qty
+    double orderStep = 1.0;
+    if (json['order_step'] is num) {
+      orderStep = (json['order_step'] as num).toDouble();
+    } else if (json['order_step'] is String) {
+      orderStep = double.tryParse(json['order_step'] as String) ?? 1.0;
+    }
+
+    double minOrderQty = 0.0;
+    if (json['min_order_qty'] is num) {
+      minOrderQty = (json['min_order_qty'] as num).toDouble();
+    } else if (json['min_order_qty'] is String) {
+      minOrderQty = double.tryParse(json['min_order_qty'] as String) ?? 0.0;
+    }
+
+    // 8. Tag or Discount
+    String tag = json['tag']?.toString() ?? '';
+    if (tag.isEmpty && parsedMrp > parsedPrice) {
+      tag = 'Save ₹${(parsedMrp - parsedPrice).toInt()}';
+    }
+
     return EcommerceProduct(
       id: json['id']?.toString() ?? '',
       name: json['name']?.toString() ?? '',
-      category: json['category']?.toString() ?? 'General',
-      price: (json['price'] as num?)?.toDouble() ?? 0.0,
-      mrp: (json['mrp'] as num?)?.toDouble() ?? 0.0,
-      unit: json['unit']?.toString() ?? '1 unit',
+      category: parsedCategory,
+      price: parsedPrice,
+      mrp: parsedMrp > 0 ? parsedMrp : parsedPrice,
+      unit: parsedUnit,
       rating: (json['rating'] as num?)?.toDouble() ?? 4.8,
       reviewsCount: (json['reviewsCount'] as num?)?.toInt() ?? 120,
-      inStock: json['inStock'] != false,
-      tag: json['tag']?.toString() ?? '',
-      imageUrl: json['imageUrl']?.toString() ?? '',
+      inStock: inStock,
+      tag: tag,
+      imageUrl: parsedImage,
       description: json['description']?.toString() ?? '',
+      minOrderQty: minOrderQty,
+      orderStep: orderStep,
     );
   }
 }
-
