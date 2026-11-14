@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 
 import '../../../core/network/api_client.dart';
 import '../models/ecommerce_product_model.dart';
+import '../models/freshinbasket_models.dart';
 import '../models/platform_category_model.dart';
 import '../models/universal_search_result_model.dart';
 
@@ -237,6 +238,38 @@ class PlatformApiService {
     return results;
   }
 
+  /// Fetches the live active delivery slot from FreshInBasket
+  Future<FreshInBasketDeliverySlot?> fetchFreshInBasketSlot() async {
+    try {
+      final fibDio = Dio(BaseOptions(
+        baseUrl: freshInBasketBaseUrl,
+        connectTimeout: const Duration(seconds: 6),
+        receiveTimeout: const Duration(seconds: 6),
+      ));
+      final res = await fibDio.get('/api/v1/delivery-slots/current/');
+      if (res.statusCode == 200 && res.data is Map) {
+        return FreshInBasketDeliverySlot.fromJson(Map<String, dynamic>.from(res.data));
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  /// Fetches live store information (delivery threshold, charges, radius) from FreshInBasket
+  Future<FreshInBasketStoreInfo> fetchFreshInBasketStoreInfo() async {
+    try {
+      final fibDio = Dio(BaseOptions(
+        baseUrl: freshInBasketBaseUrl,
+        connectTimeout: const Duration(seconds: 6),
+        receiveTimeout: const Duration(seconds: 6),
+      ));
+      final res = await fibDio.get('/api/v1/store-info/');
+      if (res.statusCode == 200 && res.data is Map) {
+        return FreshInBasketStoreInfo.fromJson(Map<String, dynamic>.from(res.data));
+      }
+    } catch (_) {}
+    return const FreshInBasketStoreInfo();
+  }
+
   /// Places an order for FreshInBasket / Fashion Basket items
   Future<Map<String, dynamic>?> placeOrder({
     required String categorySlug,
@@ -248,33 +281,44 @@ class PlatformApiService {
     required List<Map<String, dynamic>> items,
     required double totalAmount,
     String paymentMethod = 'COD',
+    String? deliverySlot,
+    String? deliveryNotes,
+    double? latitude,
+    double? longitude,
+    String? paymentId,
   }) async {
+    final payload = <String, dynamic>{
+      'categorySlug': categorySlug,
+      'categoryTitle': categoryTitle,
+      'customerName': customerName,
+      'customerPhone': customerPhone,
+      'deliveryAddress': deliveryAddress,
+      'city': city,
+      'items': items,
+      'totalAmount': totalAmount,
+      'paymentMethod': paymentMethod,
+    };
+    if (deliverySlot != null) payload['deliverySlot'] = deliverySlot;
+    if (deliveryNotes != null) payload['deliveryNotes'] = deliveryNotes;
+    if (latitude != null) payload['latitude'] = latitude;
+    if (longitude != null) payload['longitude'] = longitude;
+    if (paymentId != null) payload['paymentId'] = paymentId;
+
     try {
       final res = await _client.dio.post(
         '/api/v1/platform/orders',
-        data: {
-          'categorySlug': categorySlug,
-          'categoryTitle': categoryTitle,
-          'customerName': customerName,
-          'customerPhone': customerPhone,
-          'deliveryAddress': deliveryAddress,
-          'city': city,
-          'items': items,
-          'totalAmount': totalAmount,
-          'paymentMethod': paymentMethod,
-        },
+        data: payload,
       );
       if (res.data is Map && res.data['success'] == true) {
         return Map<String, dynamic>.from(res.data['order']);
       }
-    } catch (_) {}
-
-    // Fallback confirmation
-    return {
-      'orderNumber': 'FIB-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}',
-      'estimatedDelivery': '25 - 30 minutes',
-      'totalAmount': totalAmount,
-      'status': 'confirmed',
-    };
+      if (res.data is Map && res.data['error'] != null) {
+        throw Exception(res.data['error'].toString());
+      }
+    } on DioException catch (dioErr) {
+      final msg = dioErr.response?.data?['message'] ?? dioErr.message ?? 'Order placement failed';
+      throw Exception(msg);
+    }
+    return null;
   }
 }

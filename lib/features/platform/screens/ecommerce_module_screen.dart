@@ -3,8 +3,10 @@ import 'package:flutter/material.dart';
 import 'package:shimmer/shimmer.dart';
 
 import '../../../core/session/user_session.dart';
+import '../data/freshinbasket_api_service.dart';
 import '../data/platform_api_service.dart';
 import '../models/ecommerce_product_model.dart';
+import 'freshinbasket_checkout_screen.dart';
 
 class EcommerceModuleScreen extends StatefulWidget {
   final String categorySlug;
@@ -24,6 +26,7 @@ class EcommerceModuleScreen extends StatefulWidget {
 
 class _EcommerceModuleScreenState extends State<EcommerceModuleScreen> {
   final PlatformApiService _apiService = PlatformApiService();
+  final FreshInBasketApiService _fibApiService = FreshInBasketApiService();
   late Future<PlatformFeedResponse?> _feedFuture;
 
   String _selectedTag = 'All';
@@ -253,37 +256,24 @@ class _EcommerceModuleScreenState extends State<EcommerceModuleScreen> {
                   SizedBox(
                     width: double.infinity,
                     child: ElevatedButton(
-                      onPressed: () async {
-                        final itemsPayload = cartProducts.map((p) => {
-                          'productId': p.id,
-                          'name': p.name,
-                          'price': p.price,
-                          'unit': p.unit,
-                          'quantity': _cartQuantities[p.id] ?? 1,
-                          'imageUrl': p.imageUrl,
-                        }).toList();
-
+                      onPressed: () {
                         Navigator.pop(ctx);
-
-                        // Call Backend API to register express order
-                        final order = await _apiService.placeOrder(
-                          categorySlug: widget.categorySlug,
-                          categoryTitle: widget.categoryTitle,
-                          customerName: UserSession().name ?? 'Valued Customer',
-                          customerPhone: UserSession().phone ?? '',
-                          deliveryAddress: 'Home • ${UserSession().selectedCity}',
-                          city: UserSession().selectedCity.isNotEmpty ? UserSession().selectedCity : 'Bhilwara',
-                          items: itemsPayload,
-                          totalAmount: total,
-                          paymentMethod: 'COD',
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (context) => FreshInBasketCheckoutScreen(
+                              categorySlug: widget.categorySlug,
+                              categoryTitle: widget.categoryTitle,
+                              cartProducts: cartProducts,
+                              cartQuantities: _cartQuantities,
+                              themeColor: widget.themeColor,
+                              onOrderPlaced: () {
+                                setState(() {
+                                  _cartQuantities.clear();
+                                });
+                              },
+                            ),
+                          ),
                         );
-
-                        if (mounted) {
-                          _showOrderSuccessDialog(order, total);
-                          setState(() {
-                            _cartQuantities.clear();
-                          });
-                        }
                       },
                       style: ElevatedButton.styleFrom(
                         backgroundColor: widget.themeColor,
@@ -293,9 +283,16 @@ class _EcommerceModuleScreenState extends State<EcommerceModuleScreen> {
                           borderRadius: BorderRadius.circular(14),
                         ),
                       ),
-                      child: const Text(
-                        'Confirm & Place Order (Cash on Delivery) →',
-                        style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800),
+                      child: const Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text(
+                            'Proceed to Checkout',
+                            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
+                          ),
+                          SizedBox(width: 6),
+                          Icon(Icons.arrow_forward_rounded, size: 16),
+                        ],
                       ),
                     ),
                   ),
@@ -304,120 +301,6 @@ class _EcommerceModuleScreenState extends State<EcommerceModuleScreen> {
             ),
           );
         },
-      ),
-    );
-  }
-
-  void _showOrderSuccessDialog(Map<String, dynamic>? order, double total) {
-    final orderNumber = order?['orderNumber'] ?? 'FIB-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}';
-    final est = order?['estimatedDelivery'] ?? '25 - 30 minutes';
-
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (ctx) => Dialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
-        child: Padding(
-          padding: const EdgeInsets.all(22),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 64,
-                height: 64,
-                decoration: BoxDecoration(
-                  color: widget.themeColor.withValues(alpha: 0.12),
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(
-                  Icons.check_circle_rounded,
-                  color: widget.themeColor,
-                  size: 40,
-                ),
-              ),
-              const SizedBox(height: 16),
-              const Text(
-                'Order Confirmed!',
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w800,
-                  color: Color(0xFF0F172A),
-                ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                'Order ID: #$orderNumber',
-                style: const TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w700,
-                  color: Color(0xFF64748B),
-                ),
-              ),
-              const SizedBox(height: 16),
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF8FAFC),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: const Color(0xFFE2E8F0)),
-                ),
-                child: Column(
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        const Text(
-                          'Estimated Delivery',
-                          style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
-                        ),
-                        Text(
-                          est,
-                          style: const TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w800,
-                            color: Color(0xFF16A34A),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        const Text(
-                          'Amount to Pay (COD)',
-                          style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
-                        ),
-                        Text(
-                          '₹${total.toInt()}',
-                          style: const TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w900,
-                            color: Color(0xFF0F172A),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 20),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  onPressed: () => Navigator.pop(ctx),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: widget.themeColor,
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                  ),
-                  child: const Text('Done', style: TextStyle(fontWeight: FontWeight.w700)),
-                ),
-              ),
-            ],
-          ),
-        ),
       ),
     );
   }
@@ -812,6 +695,14 @@ class _EcommerceModuleScreenState extends State<EcommerceModuleScreen> {
                                                   setState(() {
                                                     _cartQuantities[product.id] = 1;
                                                   });
+                                                  final pId = int.tryParse(product.id);
+                                                  if (pId != null && widget.categorySlug == 'freshinbasket') {
+                                                    _fibApiService.addToCartApi(
+                                                      productId: pId,
+                                                      quantity: 1.0,
+                                                      token: UserSession().token,
+                                                    );
+                                                  }
                                                 },
                                                 style: OutlinedButton.styleFrom(
                                                   foregroundColor: widget.themeColor,
@@ -847,6 +738,21 @@ class _EcommerceModuleScreenState extends State<EcommerceModuleScreen> {
                                                           _cartQuantities.remove(product.id);
                                                         }
                                                       });
+                                                      final pId = int.tryParse(product.id);
+                                                      if (pId != null && widget.categorySlug == 'freshinbasket') {
+                                                        if (qty <= 1) {
+                                                          _fibApiService.removeFromCartApi(
+                                                            productId: pId,
+                                                            token: UserSession().token,
+                                                          );
+                                                        } else {
+                                                         _fibApiService.addToCartApi(
+                                                           productId: pId,
+                                                           quantity: -1.0,
+                                                           token: UserSession().token,
+                                                         );
+                                                       }
+                                                      }
                                                     },
                                                   ),
                                                   Text(
@@ -864,6 +770,14 @@ class _EcommerceModuleScreenState extends State<EcommerceModuleScreen> {
                                                       setState(() {
                                                         _cartQuantities[product.id] = qty + 1;
                                                       });
+                                                      final pId = int.tryParse(product.id);
+                                                      if (pId != null && widget.categorySlug == 'freshinbasket') {
+                                                        _fibApiService.addToCartApi(
+                                                          productId: pId,
+                                                          quantity: 1.0,
+                                                          token: UserSession().token,
+                                                        );
+                                                      }
                                                     },
                                                   ),
                                                 ],
