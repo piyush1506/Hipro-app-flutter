@@ -430,45 +430,39 @@ class _FreshInBasketCheckoutScreenState
           ],
         ),
       ),
+      bottomNavigationBar: _buildStickyBottomBar(),
       body: Form(
         key: _formKey,
-        child: Stack(
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
           children: [
-            ListView(
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 110),
-              children: [
-                // 1. Delivery Slot Card
-                _buildDeliverySlotSection(),
+            // 1. Delivery Slot Card
+            _buildDeliverySlotSection(),
 
-                const SizedBox(height: 14),
+            const SizedBox(height: 14),
 
-                // 2. Delivery Address & GPS Location Card
-                _buildAddressSection(),
+            // 2. Delivery Address & GPS Location Card
+            _buildAddressSection(),
 
-                const SizedBox(height: 14),
+            const SizedBox(height: 14),
 
-                // 3. Basket Items Review (Expandable)
-                _buildItemsReviewSection(),
+            // 3. Basket Items Review (Expandable)
+            _buildItemsReviewSection(),
 
-                const SizedBox(height: 14),
+            const SizedBox(height: 14),
 
-                // 4. Delivery Instructions
-                _buildDeliveryInstructionsSection(),
+            // 4. Delivery Instructions
+            _buildDeliveryInstructionsSection(),
 
-                const SizedBox(height: 14),
+            const SizedBox(height: 14),
 
-                // 5. Payment Method Card
-                _buildPaymentMethodSection(),
+            // 5. Payment Method Card
+            _buildPaymentMethodSection(),
 
-                const SizedBox(height: 14),
+            const SizedBox(height: 14),
 
-                // 6. Bill Summary & Savings
-                _buildBillSummarySection(),
-              ],
-            ),
-
-            // Sticky Bottom Checkout CTA Bar
-            _buildStickyBottomBar(),
+            // 6. Bill Summary & Savings
+            _buildBillSummarySection(),
           ],
         ),
       ),
@@ -484,8 +478,8 @@ class _FreshInBasketCheckoutScreenState
           _sectionHeader(
             icon: Icons.bolt_rounded,
             iconColor: const Color(0xFFEAB308),
-            title: 'Delivery Schedule (Live Slots)',
-            badge: 'FRESHINBASKET API',
+            title: 'Delivery Schedule',
+            badge: 'LIVE SLOTS',
           ),
           const SizedBox(height: 12),
           if (_loadingSlots) ...[
@@ -610,11 +604,14 @@ class _FreshInBasketCheckoutScreenState
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              _sectionHeader(
-                icon: Icons.location_on_rounded,
-                iconColor: const Color(0xFF0753ED),
-                title: 'Delivery Address',
+              Flexible(
+                child: _sectionHeader(
+                  icon: Icons.location_on_rounded,
+                  iconColor: const Color(0xFF0753ED),
+                  title: 'Delivery Address',
+                ),
               ),
+              const SizedBox(width: 8),
               InkWell(
                 onTap: _isLocating ? null : _detectCurrentLocation,
                 borderRadius: BorderRadius.circular(8),
@@ -762,11 +759,14 @@ class _FreshInBasketCheckoutScreenState
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              _sectionHeader(
-                icon: Icons.shopping_basket_rounded,
-                iconColor: widget.themeColor,
-                title: 'Basket Review (${_activeProducts.length} items)',
+              Flexible(
+                child: _sectionHeader(
+                  icon: Icons.shopping_basket_rounded,
+                  iconColor: widget.themeColor,
+                  title: 'Basket Review (${_activeProducts.length} items)',
+                ),
               ),
+              const SizedBox(width: 8),
               InkWell(
                 onTap: () => setState(() => _isItemsExpanded = !_isItemsExpanded),
                 child: Row(
@@ -1187,93 +1187,88 @@ class _FreshInBasketCheckoutScreenState
 
   // Sticky Bottom Bar
   Widget _buildStickyBottomBar() {
-    return Positioned(
-      left: 0,
-      right: 0,
-      bottom: 0,
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.08),
-              blurRadius: 16,
-              offset: const Offset(0, -4),
-            ),
-          ],
-        ),
-        child: SafeArea(
-          top: false,
-          child: Row(
-            children: [
-              Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'TOTAL PAYABLE',
-                    style: TextStyle(
-                      fontSize: 10,
-                      fontWeight: FontWeight.w700,
-                      color: Color(0xFF64748B),
-                      letterSpacing: 0.4,
-                    ),
-                  ),
-                  Text(
-                    '₹${_grandTotal.toInt()}',
-                    style: TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.w900,
-                      color: widget.themeColor,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: SizedBox(
-                  height: 48,
-                  child: ElevatedButton(
-                    onPressed: _isSubmitting ? null : _handlePlaceOrder,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: widget.themeColor,
-                      foregroundColor: Colors.white,
-                      elevation: 0,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
-                    child: _isSubmitting
-                        ? const SizedBox(
-                            width: 22,
-                            height: 22,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2.5,
-                              color: Colors.white,
-                            ),
-                          )
-                        : Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Text(
-                                _selectedPaymentMethod == 'ONLINE'
-                                    ? 'Pay ₹${_grandTotal.toInt()}'
-                                    : 'Place Order (COD)',
-                                style: const TextStyle(
-                                  fontSize: 14.5,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                              const SizedBox(width: 6),
-                              const Icon(Icons.arrow_forward_rounded, size: 16),
-                            ],
-                          ),
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.08),
+            blurRadius: 16,
+            offset: const Offset(0, -4),
+          ),
+        ],
+      ),
+      child: SafeArea(
+        top: false,
+        child: Row(
+          children: [
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'TOTAL PAYABLE',
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF64748B),
+                    letterSpacing: 0.4,
                   ),
                 ),
+                Text(
+                  '₹${_grandTotal.toInt()}',
+                  style: TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w900,
+                    color: widget.themeColor,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(width: 16),
+            Expanded(
+              child: SizedBox(
+                height: 48,
+                child: ElevatedButton(
+                  onPressed: _isSubmitting ? null : _handlePlaceOrder,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: widget.themeColor,
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  child: _isSubmitting
+                      ? const SizedBox(
+                          width: 22,
+                          height: 22,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2.5,
+                            color: Colors.white,
+                          ),
+                        )
+                      : Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Text(
+                              _selectedPaymentMethod == 'ONLINE'
+                                  ? 'Pay ₹${_grandTotal.toInt()}'
+                                  : 'Place Order (COD)',
+                              style: const TextStyle(
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            const Icon(Icons.arrow_forward_rounded, size: 16),
+                          ],
+                        ),
+                ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -1306,43 +1301,37 @@ class _FreshInBasketCheckoutScreenState
     String? badge,
   }) {
     return Row(
+      mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         Icon(icon, size: 18, color: iconColor),
         const SizedBox(width: 8),
-        Expanded(
-          child: Wrap(
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 8,
-            runSpacing: 2,
-            children: [
-              Text(
-                title,
-                style: const TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w800,
-                  color: Color(0xFF0F172A),
-                ),
-              ),
-              if (badge != null)
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFDCFCE7),
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: Text(
-                    badge,
-                    style: const TextStyle(
-                      fontSize: 9,
-                      fontWeight: FontWeight.w800,
-                      color: Color(0xFF15803D),
-                    ),
-                  ),
-                ),
-            ],
+        Text(
+          title,
+          style: const TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.w800,
+            color: Color(0xFF0F172A),
           ),
         ),
+        if (badge != null) ...[
+          const SizedBox(width: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            decoration: BoxDecoration(
+              color: const Color(0xFFDCFCE7),
+              borderRadius: BorderRadius.circular(6),
+            ),
+            child: Text(
+              badge,
+              style: const TextStyle(
+                fontSize: 9,
+                fontWeight: FontWeight.w800,
+                color: Color(0xFF15803D),
+              ),
+            ),
+          ),
+        ],
       ],
     );
   }
