@@ -149,6 +149,16 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
         child: Stack(
           children: [
+            // Skyline & Mountain atmospheric backdrop behind header and location bar
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              height: 180,
+              child: CustomPaint(
+                painter: _SkylineBackdropPainter(),
+              ),
+            ),
             // Top ambient glowing luminous orbs
             Positioned(
               top: -60,
@@ -1116,38 +1126,47 @@ class _HomeScreenState extends State<HomeScreen> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Container(
-                    width: 14,
+                    width: 15,
                     height: 5,
                     decoration: BoxDecoration(
                       color: Colors.white,
                       borderRadius: BorderRadius.circular(3),
                     ),
                   ),
-                  const SizedBox(width: 4),
+                  const SizedBox(width: 4.5),
                   Container(
-                    width: 5,
-                    height: 5,
+                    width: 5.5,
+                    height: 5.5,
                     decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.4),
                       shape: BoxShape.circle,
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.75),
+                        width: 1.0,
+                      ),
                     ),
                   ),
-                  const SizedBox(width: 4),
+                  const SizedBox(width: 4.5),
                   Container(
-                    width: 5,
-                    height: 5,
+                    width: 5.5,
+                    height: 5.5,
                     decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.4),
                       shape: BoxShape.circle,
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.75),
+                        width: 1.0,
+                      ),
                     ),
                   ),
-                  const SizedBox(width: 4),
+                  const SizedBox(width: 4.5),
                   Container(
-                    width: 5,
-                    height: 5,
+                    width: 5.5,
+                    height: 5.5,
                     decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.4),
                       shape: BoxShape.circle,
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.75),
+                        width: 1.0,
+                      ),
                     ),
                   ),
                 ],
@@ -1240,37 +1259,37 @@ class _HomeScreenState extends State<HomeScreen> {
       {
         'title': 'Hipro',
         'subtitle': 'Construction &\nHome Services',
-        'bgColor': const Color(0xFFE2ECFF),
-        'borderColor': const Color(0xFFCEDDFF),
+        'bgColor': const Color(0xFFEAF2FE),
+        'borderColor': const Color(0xFFD6E3F9),
         'btnColor': const Color(0xFF0753ED),
-        'icon': Icons.apartment_rounded,
+        'iconWidget': const _HiproCategoryIcon(size: 36),
         'action': () => widget.onSwitchTab?.call(1),
       },
       {
         'title': 'FreshInBasket',
         'subtitle': 'Fruits & Vegetables',
-        'bgColor': const Color(0xFFE4F6E9),
-        'borderColor': const Color(0xFFCEEBDA),
-        'btnColor': const Color(0xFF0E6289),
-        'icon': Icons.shopping_basket_rounded,
+        'bgColor': const Color(0xFFEBF8F1),
+        'borderColor': const Color(0xFFD0EFE0),
+        'btnColor': const Color(0xFF008954),
+        'iconWidget': const _FreshCategoryIcon(size: 36),
         'action': () => _showFreshInBasketSheet(context),
       },
       {
         'title': 'Fashion Basket',
         'subtitle': 'Fashion & Lifestyle',
-        'bgColor': const Color(0xFFFBE6F2),
-        'borderColor': const Color(0xFFF4D5E7),
-        'btnColor': const Color(0xFFD72A60),
-        'icon': Icons.checkroom_rounded,
+        'bgColor': const Color(0xFFFDF1F5),
+        'borderColor': const Color(0xFFFCDDE6),
+        'btnColor': const Color(0xFFD81B60),
+        'iconWidget': const _FashionCategoryIcon(size: 36),
         'action': () => _showFashionBasketSheet(context),
       },
       {
         'title': 'Adventure',
         'subtitle': 'Travel & Experiences',
-        'bgColor': const Color(0xFFFFF0DF),
-        'borderColor': const Color(0xFFF6DFCA),
-        'btnColor': const Color(0xFFC34B13),
-        'icon': Icons.terrain_rounded,
+        'bgColor': const Color(0xFFFFF6EB),
+        'borderColor': const Color(0xFFFDE8D1),
+        'btnColor': const Color(0xFFE65100),
+        'iconWidget': const _AdventureCategoryIcon(size: 36),
         'action': () => MainNavScreen.switchToAdventure(context),
       },
     ];
@@ -1340,11 +1359,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Center(
-                          child: Icon(
-                            cat['icon'] as IconData,
-                            size: 34,
-                            color: cat['btnColor'] as Color,
-                          ),
+                          child: cat['iconWidget'] as Widget,
                         ),
                         const SizedBox(height: 10),
                         Text(
@@ -1539,9 +1554,9 @@ class _HomeScreenState extends State<HomeScreen> {
           child: Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: const Color(0xFFF3F6FF),
+              color: const Color(0xFFEEF4FD),
               borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: const Color(0xFFBBD0FF)),
+              border: Border.all(color: const Color(0xFFD2E2FC)),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1672,9 +1687,9 @@ class _HomeScreenState extends State<HomeScreen> {
           child: Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: const Color(0xFFF2FBF5),
+              color: const Color(0xFFEAF7F0),
               borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: const Color(0xFFBBE4D0)),
+              border: Border.all(color: const Color(0xFFC8EED9)),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1810,34 +1825,13 @@ class _HomeScreenState extends State<HomeScreen> {
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(20),
-        color: const Color(0xFFFFD6DB),
-        border: Border.all(color: const Color(0xFFFCC5CD)),
+        color: const Color(0xFFFFF0F2),
+        border: Border.all(color: const Color(0xFFFED4DC)),
       ),
       child: Row(
         children: [
           // 3D Gift Box
-          Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              color: const Color(0xFFFEF08A),
-              borderRadius: BorderRadius.circular(12),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.red.withValues(alpha: 0.15),
-                  blurRadius: 6,
-                  offset: const Offset(0, 2),
-                ),
-              ],
-            ),
-            child: const Center(
-              child: Icon(
-                Icons.card_giftcard_rounded,
-                color: Color(0xFFDC2626),
-                size: 26,
-              ),
-            ),
-          ),
+          const _GiftBoxBadge(size: 46),
           const SizedBox(width: 12),
           const Expanded(
             child: Column(
@@ -2778,6 +2772,467 @@ class _HindustanBrandLogoPainter extends CustomPainter {
 
     final centerPaint = Paint()..color = const Color(0xFF2563EB);
     canvas.drawPath(centerPath, centerPaint);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+class _SkylineBackdropPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+
+    // Distant mountain layer (faint soft blue)
+    final backMountain = Path()
+      ..moveTo(0, h * 0.70)
+      ..cubicTo(w * 0.20, h * 0.45, w * 0.35, h * 0.65, w * 0.50, h * 0.42)
+      ..cubicTo(w * 0.65, h * 0.22, w * 0.80, h * 0.60, w, h * 0.35)
+      ..lineTo(w, h)
+      ..lineTo(0, h)
+      ..close();
+
+    final backPaint = Paint()
+      ..shader = LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [
+          const Color(0xFFD6E4F8).withValues(alpha: 0.38),
+          const Color(0xFFFAFCFF).withValues(alpha: 0.0),
+        ],
+      ).createShader(Rect.fromLTWH(0, 0, w, h));
+    canvas.drawPath(backMountain, backPaint);
+
+    // Closer skyline silhouette layer (subtle rooftops and hills)
+    final frontSkyline = Path()
+      ..moveTo(0, h * 0.82)
+      ..lineTo(w * 0.12, h * 0.82)
+      ..lineTo(w * 0.12, h * 0.72)
+      ..lineTo(w * 0.18, h * 0.72)
+      ..lineTo(w * 0.18, h * 0.82)
+      ..cubicTo(w * 0.30, h * 0.65, w * 0.42, h * 0.76, w * 0.55, h * 0.58)
+      ..lineTo(w * 0.62, h * 0.58)
+      ..lineTo(w * 0.62, h * 0.78)
+      ..cubicTo(w * 0.75, h * 0.62, w * 0.88, h * 0.72, w, h * 0.65)
+      ..lineTo(w, h)
+      ..lineTo(0, h)
+      ..close();
+
+    final frontPaint = Paint()
+      ..shader = LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [
+          const Color(0xFFC8DCF5).withValues(alpha: 0.32),
+          const Color(0xFFFAFCFF).withValues(alpha: 0.0),
+        ],
+      ).createShader(Rect.fromLTWH(0, 0, w, h));
+    canvas.drawPath(frontSkyline, frontPaint);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+class _HiproCategoryIcon extends StatelessWidget {
+  const _HiproCategoryIcon({this.size = 38});
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: size,
+      height: size,
+      child: CustomPaint(
+        painter: _HiproCategoryIconPainter(),
+      ),
+    );
+  }
+}
+
+class _HiproCategoryIconPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+
+    final wallPaint = Paint()..color = const Color(0xFF60A5FA);
+    final darkWallPaint = Paint()..color = const Color(0xFF3B82F6);
+    final roofPaint = Paint()..color = const Color(0xFF1D4ED8);
+    final windowPaint = Paint()..color = const Color(0xFF1E3A8A);
+
+    // Main house (left/center)
+    final mainRoof = Path()
+      ..moveTo(w * 0.12, h * 0.45)
+      ..lineTo(w * 0.45, h * 0.20)
+      ..lineTo(w * 0.78, h * 0.45)
+      ..close();
+    canvas.drawPath(mainRoof, roofPaint);
+
+    final mainWall = Rect.fromLTRB(w * 0.18, h * 0.44, w * 0.72, h * 0.90);
+    canvas.drawRRect(RRect.fromRectAndRadius(mainWall, const Radius.circular(2)), wallPaint);
+
+    // Secondary taller side wing
+    final sideRoof = Path()
+      ..moveTo(w * 0.55, h * 0.30)
+      ..lineTo(w * 0.88, h * 0.12)
+      ..lineTo(w * 0.98, h * 0.22)
+      ..lineTo(w * 0.70, h * 0.38)
+      ..close();
+    canvas.drawPath(sideRoof, roofPaint);
+
+    final sideWall = Rect.fromLTRB(w * 0.68, h * 0.35, w * 0.94, h * 0.90);
+    canvas.drawRRect(RRect.fromRectAndRadius(sideWall, const Radius.circular(2)), darkWallPaint);
+
+    // Windows on main wall
+    final win1 = RRect.fromRectAndRadius(Rect.fromLTWH(w * 0.26, h * 0.50, w * 0.14, h * 0.14), const Radius.circular(2));
+    final win2 = RRect.fromRectAndRadius(Rect.fromLTWH(w * 0.48, h * 0.50, w * 0.14, h * 0.14), const Radius.circular(2));
+    final win3 = RRect.fromRectAndRadius(Rect.fromLTWH(w * 0.26, h * 0.70, w * 0.14, h * 0.14), const Radius.circular(2));
+    final door = RRect.fromRectAndRadius(Rect.fromLTWH(w * 0.48, h * 0.68, w * 0.14, h * 0.22), const Radius.circular(2));
+
+    canvas.drawRRect(win1, windowPaint);
+    canvas.drawRRect(win2, windowPaint);
+    canvas.drawRRect(win3, windowPaint);
+    canvas.drawRRect(door, windowPaint);
+
+    // Windows on side wall
+    final win4 = RRect.fromRectAndRadius(Rect.fromLTWH(w * 0.75, h * 0.42, w * 0.12, h * 0.14), const Radius.circular(1.5));
+    final win5 = RRect.fromRectAndRadius(Rect.fromLTWH(w * 0.75, h * 0.62, w * 0.12, h * 0.14), const Radius.circular(1.5));
+    canvas.drawRRect(win4, windowPaint);
+    canvas.drawRRect(win5, windowPaint);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+class _FreshCategoryIcon extends StatelessWidget {
+  const _FreshCategoryIcon({this.size = 38});
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: size,
+      height: size,
+      child: CustomPaint(
+        painter: _FreshCategoryIconPainter(),
+      ),
+    );
+  }
+}
+
+class _FreshCategoryIconPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+
+    // Green leafy vegetables (broccoli / lettuce heads)
+    final leafPaint = Paint()..color = const Color(0xFF22C55E);
+    canvas.drawCircle(Offset(w * 0.40, h * 0.32), w * 0.16, leafPaint);
+    canvas.drawCircle(Offset(w * 0.58, h * 0.28), w * 0.14, leafPaint);
+
+    // Red tomato
+    final redPaint = Paint()..color = const Color(0xFFEF4444);
+    canvas.drawCircle(Offset(w * 0.72, h * 0.36), w * 0.12, redPaint);
+
+    // Carrot sticking out
+    final carrotPaint = Paint()..color = const Color(0xFFF97316);
+    final carrotPath = Path()
+      ..moveTo(w * 0.22, h * 0.16)
+      ..lineTo(w * 0.32, h * 0.20)
+      ..lineTo(w * 0.44, h * 0.45)
+      ..lineTo(w * 0.34, h * 0.48)
+      ..close();
+    canvas.drawPath(carrotPath, carrotPaint);
+
+    // Carrot greens
+    final carrotTopPaint = Paint()
+      ..color = const Color(0xFF16A34A)
+      ..strokeWidth = 2.0
+      ..style = PaintingStyle.stroke;
+    canvas.drawLine(Offset(w * 0.26, h * 0.18), Offset(w * 0.18, h * 0.10), carrotTopPaint);
+    canvas.drawLine(Offset(w * 0.28, h * 0.18), Offset(w * 0.24, h * 0.08), carrotTopPaint);
+
+    // Shopping Cart basket
+    final cartPaint = Paint()
+      ..color = const Color(0xFF0F766E)
+      ..strokeWidth = 2.4
+      ..strokeCap = StrokeCap.round
+      ..style = PaintingStyle.stroke;
+
+    final cartFill = Paint()..color = const Color(0xFFCCFBF1).withValues(alpha: 0.6);
+
+    final basket = Path()
+      ..moveTo(w * 0.12, h * 0.42)
+      ..lineTo(w * 0.88, h * 0.42)
+      ..lineTo(w * 0.78, h * 0.76)
+      ..lineTo(w * 0.24, h * 0.76)
+      ..close();
+    canvas.drawPath(basket, cartFill);
+    canvas.drawPath(basket, cartPaint);
+
+    // Basket grid lines
+    canvas.drawLine(Offset(w * 0.18, h * 0.58), Offset(w * 0.83, h * 0.58), cartPaint..strokeWidth = 1.4);
+    canvas.drawLine(Offset(w * 0.42, h * 0.42), Offset(w * 0.38, h * 0.76), cartPaint);
+    canvas.drawLine(Offset(w * 0.62, h * 0.42), Offset(w * 0.58, h * 0.76), cartPaint);
+
+    // Cart wheels
+    final wheelPaint = Paint()..color = const Color(0xFF0F766E);
+    canvas.drawCircle(Offset(w * 0.32, h * 0.88), w * 0.08, wheelPaint);
+    canvas.drawCircle(Offset(w * 0.70, h * 0.88), w * 0.08, wheelPaint);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+class _FashionCategoryIcon extends StatelessWidget {
+  const _FashionCategoryIcon({this.size = 38});
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: size,
+      height: size,
+      child: CustomPaint(
+        painter: _FashionCategoryIconPainter(),
+      ),
+    );
+  }
+}
+
+class _FashionCategoryIconPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+
+    // Hanger hook
+    final hangerPaint = Paint()
+      ..color = const Color(0xFF64748B)
+      ..strokeWidth = 2.0
+      ..style = PaintingStyle.stroke;
+
+    final hookPath = Path()
+      ..moveTo(w * 0.50, h * 0.22)
+      ..cubicTo(w * 0.50, h * 0.10, w * 0.62, h * 0.10, w * 0.62, h * 0.16)
+      ..cubicTo(w * 0.62, h * 0.20, w * 0.50, h * 0.20, w * 0.50, h * 0.26);
+    canvas.drawPath(hookPath, hangerPaint);
+
+    // Hanger triangular shoulder bar
+    canvas.drawLine(Offset(w * 0.26, h * 0.34), Offset(w * 0.50, h * 0.26), hangerPaint);
+    canvas.drawLine(Offset(w * 0.74, h * 0.34), Offset(w * 0.50, h * 0.26), hangerPaint);
+
+    // Dress bodice & skirt (flared pink sundress)
+    final dressPath = Path()
+      ..moveTo(w * 0.38, h * 0.30)
+      ..lineTo(w * 0.62, h * 0.30)
+      ..lineTo(w * 0.58, h * 0.48)
+      ..lineTo(w * 0.42, h * 0.48)
+      ..close();
+
+    final dressPaint = Paint()..color = const Color(0xFFF43F5E);
+    canvas.drawPath(dressPath, dressPaint);
+
+    // Flared skirt
+    final skirtPath = Path()
+      ..moveTo(w * 0.40, h * 0.48)
+      ..lineTo(w * 0.60, h * 0.48)
+      ..cubicTo(w * 0.70, h * 0.68, w * 0.86, h * 0.85, w * 0.86, h * 0.90)
+      ..lineTo(w * 0.14, h * 0.90)
+      ..cubicTo(w * 0.14, h * 0.85, w * 0.30, h * 0.68, w * 0.40, h * 0.48)
+      ..close();
+
+    final skirtGrad = Paint()
+      ..shader = const LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [Color(0xFFFB7185), Color(0xFFE11D48)],
+      ).createShader(Rect.fromLTWH(0, h * 0.48, w, h * 0.42));
+    canvas.drawPath(skirtPath, skirtGrad);
+
+    // Waist ribbon band (white/soft pink accent)
+    final beltPaint = Paint()
+      ..color = Colors.white.withValues(alpha: 0.9)
+      ..strokeWidth = 2.5
+      ..style = PaintingStyle.stroke;
+    canvas.drawLine(Offset(w * 0.39, h * 0.48), Offset(w * 0.61, h * 0.48), beltPaint);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+class _AdventureCategoryIcon extends StatelessWidget {
+  const _AdventureCategoryIcon({this.size = 38});
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: size,
+      height: size,
+      child: CustomPaint(
+        painter: _AdventureCategoryIconPainter(),
+      ),
+    );
+  }
+}
+
+class _AdventureCategoryIconPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+
+    // Golden sun in the background
+    final sunPaint = Paint()..color = const Color(0xFFFBBF24);
+    canvas.drawCircle(Offset(w * 0.66, h * 0.36), w * 0.18, sunPaint);
+
+    // Sun rays
+    final rayPaint = Paint()
+      ..color = const Color(0xFFFCD34D)
+      ..strokeWidth = 2.0
+      ..strokeCap = StrokeCap.round;
+    canvas.drawLine(Offset(w * 0.66, h * 0.12), Offset(w * 0.66, h * 0.04), rayPaint);
+    canvas.drawLine(Offset(w * 0.86, h * 0.22), Offset(w * 0.94, h * 0.16), rayPaint);
+    canvas.drawLine(Offset(w * 0.88, h * 0.36), Offset(w * 0.96, h * 0.36), rayPaint);
+
+    // Left mountain peak (dark slate)
+    final leftPeak = Path()
+      ..moveTo(w * 0.06, h * 0.88)
+      ..lineTo(w * 0.42, h * 0.26)
+      ..lineTo(w * 0.74, h * 0.88)
+      ..close();
+    final leftPaint = Paint()..color = const Color(0xFF334155);
+    canvas.drawPath(leftPeak, leftPaint);
+
+    // Left peak snow cap
+    final leftSnow = Path()
+      ..moveTo(w * 0.42, h * 0.26)
+      ..lineTo(w * 0.52, h * 0.44)
+      ..lineTo(w * 0.46, h * 0.40)
+      ..lineTo(w * 0.42, h * 0.45)
+      ..lineTo(w * 0.36, h * 0.40)
+      ..lineTo(w * 0.32, h * 0.44)
+      ..close();
+    canvas.drawPath(leftSnow, Paint()..color = Colors.white);
+
+    // Right mountain peak (overlapping, lighter slate)
+    final rightPeak = Path()
+      ..moveTo(w * 0.36, h * 0.88)
+      ..lineTo(w * 0.68, h * 0.36)
+      ..lineTo(w * 0.96, h * 0.88)
+      ..close();
+    final rightPaint = Paint()..color = const Color(0xFF475569);
+    canvas.drawPath(rightPeak, rightPaint);
+
+    // Right peak snow cap
+    final rightSnow = Path()
+      ..moveTo(w * 0.68, h * 0.36)
+      ..lineTo(w * 0.77, h * 0.50)
+      ..lineTo(w * 0.72, h * 0.46)
+      ..lineTo(w * 0.68, h * 0.51)
+      ..lineTo(w * 0.62, h * 0.46)
+      ..lineTo(w * 0.58, h * 0.50)
+      ..close();
+    canvas.drawPath(rightSnow, Paint()..color = Colors.white);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+class _GiftBoxBadge extends StatelessWidget {
+  const _GiftBoxBadge({this.size = 46});
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: size,
+      height: size,
+      child: CustomPaint(
+        painter: _GiftBoxBadgePainter(),
+      ),
+    );
+  }
+}
+
+class _GiftBoxBadgePainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+
+    // Gift box container (warm golden yellow)
+    final boxRect = RRect.fromRectAndRadius(
+      Rect.fromLTWH(w * 0.14, h * 0.28, w * 0.72, h * 0.64),
+      const Radius.circular(8),
+    );
+    final boxPaint = Paint()
+      ..shader = const LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [Color(0xFFFEF08A), Color(0xFFEAB308)],
+      ).createShader(boxRect.outerRect);
+    canvas.drawRRect(boxRect, boxPaint);
+
+    // Lid border/lip
+    final lidRect = RRect.fromRectAndRadius(
+      Rect.fromLTWH(w * 0.10, h * 0.24, w * 0.80, h * 0.16),
+      const Radius.circular(5),
+    );
+    final lidPaint = Paint()
+      ..shader = const LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [Color(0xFFFFF59D), Color(0xFFFBC02D)],
+      ).createShader(lidRect.outerRect);
+    canvas.drawRRect(lidRect, lidPaint);
+
+    // Vertical red ribbon
+    final vertRibbon = Paint()..color = const Color(0xFFDC2626);
+    canvas.drawRect(Rect.fromLTWH(w * 0.44, h * 0.24, w * 0.12, h * 0.68), vertRibbon);
+
+    // Horizontal red ribbon
+    canvas.drawRect(Rect.fromLTWH(w * 0.14, h * 0.52, w * 0.72, h * 0.12), vertRibbon);
+
+    // Red Bow loops on top
+    final bowPaint = Paint()..color = const Color(0xFFDC2626);
+    final leftLoop = Path()
+      ..moveTo(w * 0.50, h * 0.24)
+      ..cubicTo(w * 0.32, h * 0.08, w * 0.24, h * 0.16, w * 0.50, h * 0.24);
+    final rightLoop = Path()
+      ..moveTo(w * 0.50, h * 0.24)
+      ..cubicTo(w * 0.68, h * 0.08, w * 0.76, h * 0.16, w * 0.50, h * 0.24);
+    canvas.drawPath(leftLoop, bowPaint);
+    canvas.drawPath(rightLoop, bowPaint);
+    canvas.drawCircle(Offset(w * 0.50, h * 0.24), w * 0.07, bowPaint);
+
+    // Sparkle stars around the box
+    final starPaint = Paint()..color = const Color(0xFFF59E0B);
+    _drawSparkle(canvas, Offset(w * 0.08, h * 0.16), w * 0.06, starPaint);
+    _drawSparkle(canvas, Offset(w * 0.90, h * 0.24), w * 0.05, starPaint);
+    _drawSparkle(canvas, Offset(w * 0.12, h * 0.82), w * 0.04, starPaint);
+  }
+
+  void _drawSparkle(Canvas canvas, Offset center, double r, Paint paint) {
+    final path = Path()
+      ..moveTo(center.dx, center.dy - r)
+      ..lineTo(center.dx + r * 0.3, center.dy - r * 0.3)
+      ..lineTo(center.dx + r, center.dy)
+      ..lineTo(center.dx + r * 0.3, center.dy + r * 0.3)
+      ..lineTo(center.dx, center.dy + r)
+      ..lineTo(center.dx - r * 0.3, center.dy + r * 0.3)
+      ..lineTo(center.dx - r, center.dy)
+      ..lineTo(center.dx - r * 0.3, center.dy - r * 0.3)
+      ..close();
+    canvas.drawPath(path, paint);
   }
 
   @override
