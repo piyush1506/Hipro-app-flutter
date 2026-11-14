@@ -876,7 +876,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 style: TextStyle(
                   color: Color(0xFF07358D),
                   fontSize: 22,
-                  fontWeight: FontWeight.w900,
+                  fontWeight: FontWeight.w700,
                   letterSpacing: -0.5,
                   height: 1.1,
                 ),
@@ -887,7 +887,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 style: TextStyle(
                   color: Color(0xFF062A79),
                   fontSize: 11.5,
-                  fontWeight: FontWeight.w500,
+                  fontWeight: FontWeight.w400,
                 ),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -937,7 +937,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       style: const TextStyle(
                         color: Colors.white,
                         fontSize: 9,
-                        fontWeight: FontWeight.w800,
+                        fontWeight: FontWeight.w700,
                         height: 1,
                       ),
                     ),
@@ -971,7 +971,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     style: const TextStyle(
                       color: Color(0xFF0753ED),
                       fontSize: 12,
-                      fontWeight: FontWeight.w800,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
                 ),
@@ -1030,7 +1030,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     style: const TextStyle(
                       color: Color(0xFF10183F),
                       fontSize: 13,
-                      fontWeight: FontWeight.w700,
+                      fontWeight: FontWeight.w600,
                     ),
                   );
                 },
@@ -1164,7 +1164,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     text: const TextSpan(
                       style: TextStyle(
                         fontSize: 20,
-                        fontWeight: FontWeight.w900,
+                        fontWeight: FontWeight.w700,
                         color: Colors.white,
                         letterSpacing: -0.4,
                         height: 1.15,
@@ -1184,7 +1184,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     style: TextStyle(
                       color: Colors.white,
                       fontSize: 10.5,
-                      fontWeight: FontWeight.w500,
+                      fontWeight: FontWeight.w400,
                     ),
                   ),
                   const SizedBox(height: 12),
@@ -1212,7 +1212,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             style: TextStyle(
                               color: Color(0xFF10337A),
                               fontSize: 11.5,
-                              fontWeight: FontWeight.w800,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
                           SizedBox(width: 4),
@@ -1286,7 +1286,7 @@ class _HomeScreenState extends State<HomeScreen> {
               style: TextStyle(
                 color: Color(0xFF10183F),
                 fontSize: 18,
-                fontWeight: FontWeight.w800,
+                fontWeight: FontWeight.w700,
                 letterSpacing: -0.3,
               ),
             ),
@@ -1300,7 +1300,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     style: TextStyle(
                       color: Color(0xFF0753ED),
                       fontSize: 13,
-                      fontWeight: FontWeight.w700,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                   SizedBox(width: 3),
@@ -1352,7 +1352,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           style: const TextStyle(
                             color: Color(0xFF10183F),
                             fontSize: 12,
-                            fontWeight: FontWeight.w800,
+                            fontWeight: FontWeight.w600,
                           ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -1366,7 +1366,7 @@ class _HomeScreenState extends State<HomeScreen> {
                               color: Color(0xFF485A86),
                               fontSize: 9.5,
                               height: 1.2,
-                              fontWeight: FontWeight.w500,
+                              fontWeight: FontWeight.w400,
                             ),
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
@@ -1468,7 +1468,7 @@ class _HomeScreenState extends State<HomeScreen> {
           style: TextStyle(
             color: Color(0xFF10183F),
             fontSize: 18,
-            fontWeight: FontWeight.w800,
+            fontWeight: FontWeight.w700,
             letterSpacing: -0.3,
           ),
         ),
@@ -1513,7 +1513,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           style: const TextStyle(
                             color: Color(0xFF10183F),
                             fontSize: 10.5,
-                            fontWeight: FontWeight.w700,
+                            fontWeight: FontWeight.w500,
                           ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -1555,7 +1555,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         style: TextStyle(
                           color: Color(0xFF10275D),
                           fontSize: 11,
-                          fontWeight: FontWeight.w800,
+                          fontWeight: FontWeight.w600,
                         ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -1571,7 +1571,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             style: TextStyle(
                               color: Color(0xFF0753ED),
                               fontSize: 10,
-                              fontWeight: FontWeight.w700,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
                           Icon(
@@ -1614,7 +1614,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             style: TextStyle(
                               color: Color(0xFF10183F),
                               fontSize: 11,
-                              fontWeight: FontWeight.w800,
+                              fontWeight: FontWeight.w600,
                               height: 1.2,
                             ),
                             maxLines: 2,
@@ -1631,7 +1631,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                   style: TextStyle(
                                     color: Color(0xFF1C346B),
                                     fontSize: 9.5,
-                                    fontWeight: FontWeight.w600,
+                                    fontWeight: FontWeight.w500,
                                   ),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
@@ -1654,7 +1654,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             ),
                             child: const Text(
                               'Book Now',
-                              style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700),
+                              style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600),
                             ),
                           ),
                         ],
@@ -1688,7 +1688,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         style: TextStyle(
                           color: Color(0xFF0B4126),
                           fontSize: 11,
-                          fontWeight: FontWeight.w800,
+                          fontWeight: FontWeight.w600,
                         ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -1704,7 +1704,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             style: TextStyle(
                               color: Color(0xFF008954),
                               fontSize: 10,
-                              fontWeight: FontWeight.w700,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
                           Icon(
@@ -1747,7 +1747,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             style: TextStyle(
                               color: Color(0xFF10183F),
                               fontSize: 11,
-                              fontWeight: FontWeight.w800,
+                              fontWeight: FontWeight.w600,
                               height: 1.2,
                             ),
                             maxLines: 2,
@@ -1764,7 +1764,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                   style: TextStyle(
                                     color: Color(0xFF1C346B),
                                     fontSize: 9.5,
-                                    fontWeight: FontWeight.w600,
+                                    fontWeight: FontWeight.w500,
                                   ),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
@@ -1787,7 +1787,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             ),
                             child: const Text(
                               'Shop Now',
-                              style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700),
+                              style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600),
                             ),
                           ),
                         ],
@@ -1848,7 +1848,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   style: TextStyle(
                     color: Color(0xFF10183F),
                     fontSize: 13.5,
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
                 SizedBox(height: 2),
@@ -1857,6 +1857,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   style: TextStyle(
                     color: Color(0xFF485A86),
                     fontSize: 11,
+                    fontWeight: FontWeight.w400,
                   ),
                 ),
               ],
@@ -1884,7 +1885,7 @@ class _HomeScreenState extends State<HomeScreen> {
               children: [
                 Text(
                   'Explore Offers',
-                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800),
+                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
                 ),
                 SizedBox(width: 3),
                 Icon(Icons.arrow_forward_rounded, size: 12),
@@ -2198,7 +2199,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     'Search Results (${services.length})',
                     style: const TextStyle(
                       fontSize: 15,
-                      fontWeight: FontWeight.w700,
+                      fontWeight: FontWeight.w600,
                       color: Color(0xFF10183F),
                     ),
                   ),
@@ -2303,7 +2304,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                 style: const TextStyle(
                                   color: Color(0xFF10183F),
                                   fontSize: 13.5,
-                                  fontWeight: FontWeight.w700,
+                                  fontWeight: FontWeight.w600,
                                 ),
                               ),
                               if (service.shortDescription.isNotEmpty) ...[
@@ -2350,7 +2351,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                 style: TextStyle(
                                   color: Colors.white,
                                   fontSize: 12,
-                                  fontWeight: FontWeight.w700,
+                                  fontWeight: FontWeight.w600,
                                 ),
                               ),
                               SizedBox(width: 3),
@@ -2476,7 +2477,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             style: const TextStyle(
                               color: Color(0xFF0753ED),
                               fontSize: 12,
-                              fontWeight: FontWeight.w700,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
                           const SizedBox(width: 4),
@@ -2623,7 +2624,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 style: const TextStyle(
                   color: Color(0xFF10183F),
                   fontSize: 13,
-                  fontWeight: FontWeight.w700,
+                  fontWeight: FontWeight.w600,
                   height: 1.2,
                 ),
               ),
@@ -2701,7 +2702,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 style: const TextStyle(
                   color: Color(0xFF10183F),
                   fontSize: 12.5,
-                  fontWeight: FontWeight.w600,
+                  fontWeight: FontWeight.w500,
                   height: 1.2,
                 ),
               ),

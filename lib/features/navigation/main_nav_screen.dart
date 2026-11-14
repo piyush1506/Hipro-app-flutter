@@ -511,7 +511,7 @@ class _ModernNavigationItem extends StatelessWidget {
                   style: TextStyle(
                     color: selected ? activeColor : inactiveColor,
                     fontSize: 11,
-                    fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
                     letterSpacing: -0.1,
                   ),
                 ),
