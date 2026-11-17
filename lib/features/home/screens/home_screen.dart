@@ -1334,85 +1334,96 @@ class _HomeScreenState extends State<HomeScreen> {
           ],
         ),
         const SizedBox(height: 12),
-        Row(
-          children: List.generate(categories.length, (index) {
-            final cat = categories[index];
-            return Expanded(
-              child: Padding(
-                padding: EdgeInsets.only(
-                  right: index < categories.length - 1 ? 8 : 0,
-                ),
-                child: InkWell(
-                  onTap: cat['action'] as VoidCallback,
-                  borderRadius: BorderRadius.circular(16),
-                  child: Container(
-                    padding: const EdgeInsets.fromLTRB(10, 14, 10, 10),
-                    decoration: BoxDecoration(
-                      color: cat['bgColor'] as Color,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(
-                        color: cat['borderColor'] as Color,
-                        width: 1.0,
-                      ),
+        Column(
+          children: [
+            for (int i = 0; i < categories.length; i += 2) ...[
+              if (i > 0) const SizedBox(height: 10),
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(
+                      child: _buildCategoryCard(context, categories[i]),
                     ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Center(
-                          child: cat['iconWidget'] as Widget,
-                        ),
-                        const SizedBox(height: 10),
-                        Text(
-                          cat['title'] as String,
-                          style: const TextStyle(
-                            color: Color(0xFF10183F),
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        const SizedBox(height: 2),
-                        SizedBox(
-                          height: 26,
-                          child: Text(
-                            cat['subtitle'] as String,
-                            style: const TextStyle(
-                              color: Color(0xFF485A86),
-                              fontSize: 9.5,
-                              height: 1.2,
-                              fontWeight: FontWeight.w400,
-                            ),
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Align(
-                          alignment: Alignment.bottomRight,
-                          child: Container(
-                            width: 22,
-                            height: 22,
-                            decoration: const BoxDecoration(
-                              color: Colors.white,
-                              shape: BoxShape.circle,
-                            ),
-                            child: Icon(
-                              Icons.arrow_forward_rounded,
-                              size: 13,
-                              color: cat['btnColor'] as Color,
-                            ),
-                          ),
-                        ),
-                      ],
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: (i + 1 < categories.length)
+                          ? _buildCategoryCard(context, categories[i + 1])
+                          : const SizedBox.shrink(),
                     ),
-                  ),
+                  ],
                 ),
               ),
-            );
-          }),
+            ],
+          ],
         ),
       ],
+    );
+  }
+
+  Widget _buildCategoryCard(BuildContext context, Map<String, dynamic> cat) {
+    return InkWell(
+      onTap: cat['action'] as VoidCallback,
+      borderRadius: BorderRadius.circular(16),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
+        decoration: BoxDecoration(
+          color: cat['bgColor'] as Color,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: cat['borderColor'] as Color,
+            width: 1.0,
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                cat['iconWidget'] as Widget,
+                Container(
+                  width: 26,
+                  height: 26,
+                  decoration: const BoxDecoration(
+                    color: Colors.white,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    Icons.arrow_forward_rounded,
+                    size: 14,
+                    color: cat['btnColor'] as Color,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Text(
+              cat['title'] as String,
+              style: const TextStyle(
+                color: Color(0xFF10183F),
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            const SizedBox(height: 3),
+            Text(
+              (cat['subtitle'] as String).replaceAll('\n', ' '),
+              style: const TextStyle(
+                color: Color(0xFF485A86),
+                fontSize: 11.5,
+                height: 1.25,
+                fontWeight: FontWeight.w400,
+              ),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ],
+        ),
+      ),
     );
   }
 
