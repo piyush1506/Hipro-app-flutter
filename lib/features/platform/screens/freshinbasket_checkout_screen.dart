@@ -640,7 +640,14 @@ class _FreshInBasketCheckoutScreenState
       final orderNumber =
           order['orderNumber']?.toString() ??
           order['order_number']?.toString() ??
+          order['order_id']?.toString() ??
           order['id']?.toString() ??
+          (order['order'] is Map
+              ? (order['order']['orderNumber']?.toString() ??
+                  order['order']['order_number']?.toString() ??
+                  order['order']['order_id']?.toString() ??
+                  order['order']['id']?.toString())
+              : null) ??
           '';
       final deliveryAddress = _deliveryAddress;
       final itemCount = _activeProducts.length;
@@ -729,13 +736,29 @@ class _FreshInBasketCheckoutScreenState
       setState(() => _isSubmitting = false);
       final orderNumber = orderData['order_number']?.toString() ??
           orderData['orderNumber']?.toString() ??
+          orderData['order_id']?.toString() ??
           orderData['id']?.toString() ??
+          (orderData['order'] is Map
+              ? (orderData['order']['order_number']?.toString() ??
+                  orderData['order']['orderNumber']?.toString() ??
+                  orderData['order']['order_id']?.toString() ??
+                  orderData['order']['id']?.toString())
+              : null) ??
+          (orderData['data'] is Map
+              ? (orderData['data']['order_number']?.toString() ??
+                  orderData['data']['orderNumber']?.toString() ??
+                  orderData['data']['order_id']?.toString() ??
+                  orderData['data']['id']?.toString())
+              : null) ??
           '';
+      final orderId = orderData['order_id']?.toString() ??
+          orderData['id']?.toString() ??
+          orderNumber;
       final deliverySlot =
           orderData['delivery_slot']?.toString() ?? _slotLabel;
 
       _navigateToSuccess(
-        orderId: orderNumber,
+        orderId: orderNumber.isNotEmpty ? orderNumber : orderId,
         deliverySlot: deliverySlot,
         paymentMethod: 'COD',
         totalAmount: cart.payableTotal > 0 ? cart.payableTotal : _grandTotal,
@@ -871,13 +894,29 @@ class _FreshInBasketCheckoutScreenState
       setState(() => _isSubmitting = false);
       final orderNumber = orderData['order_number']?.toString() ??
           orderData['orderNumber']?.toString() ??
+          orderData['order_id']?.toString() ??
           orderData['id']?.toString() ??
-          razorpayOrderId;
+          (orderData['order'] is Map
+              ? (orderData['order']['order_number']?.toString() ??
+                  orderData['order']['orderNumber']?.toString() ??
+                  orderData['order']['order_id']?.toString() ??
+                  orderData['order']['id']?.toString())
+              : null) ??
+          (orderData['data'] is Map
+              ? (orderData['data']['order_number']?.toString() ??
+                  orderData['data']['orderNumber']?.toString() ??
+                  orderData['data']['order_id']?.toString() ??
+                  orderData['data']['id']?.toString())
+              : null) ??
+          '';
+      final orderId = orderData['order_id']?.toString() ??
+          orderData['id']?.toString() ??
+          (orderNumber.isNotEmpty ? orderNumber : razorpayOrderId);
       final deliverySlot =
           orderData['delivery_slot']?.toString() ?? _slotLabel;
 
       _navigateToSuccess(
-        orderId: orderNumber,
+        orderId: orderNumber.isNotEmpty ? orderNumber : orderId,
         deliverySlot: deliverySlot,
         paymentMethod: 'ONLINE',
         totalAmount: paymentOrder.amount > 0

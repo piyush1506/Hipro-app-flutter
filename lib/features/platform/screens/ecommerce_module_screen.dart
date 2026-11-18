@@ -516,224 +516,255 @@ class _EcommerceModuleScreenState extends State<EcommerceModuleScreen> {
             return true;
           }).toList();
 
-          return Column(
-            children: [
-              // Search Input
-              Container(
-                color: Colors.white,
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-                child: Container(
-                  height: 42,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF1F5F9),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: TextField(
-                    onChanged: (val) =>
-                        setState(() => _searchQuery = val.trim()),
-                    decoration: InputDecoration(
-                      hintText: 'Search in ${widget.categoryTitle}...',
-                      hintStyle: const TextStyle(
-                        color: Color(0xFF94A3B8),
-                        fontSize: 13,
+          return RefreshIndicator(
+            onRefresh: () async {
+              setState(() {
+                _feedFuture = _apiService.fetchCategoryFeed(
+                  widget.categorySlug,
+                );
+              });
+              await _feedFuture;
+            },
+            color: widget.themeColor,
+            backgroundColor: Colors.white,
+            child: CustomScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              slivers: [
+                // 1. Search Input (scrolls naturally with page)
+                SliverToBoxAdapter(
+                  child: Container(
+                    color: Colors.white,
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
+                    child: Container(
+                      height: 42,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF1F5F9),
+                        borderRadius: BorderRadius.circular(12),
                       ),
-                      prefixIcon: const Icon(
-                        Icons.search_rounded,
-                        size: 20,
-                        color: Color(0xFF64748B),
+                      child: TextField(
+                        onChanged: (val) =>
+                            setState(() => _searchQuery = val.trim()),
+                        decoration: InputDecoration(
+                          hintText: 'Search in ${widget.categoryTitle}...',
+                          hintStyle: const TextStyle(
+                            color: Color(0xFF94A3B8),
+                            fontSize: 13,
+                          ),
+                          prefixIcon: const Icon(
+                            Icons.search_rounded,
+                            size: 20,
+                            color: Color(0xFF64748B),
+                          ),
+                          border: InputBorder.none,
+                          contentPadding:
+                              const EdgeInsets.symmetric(vertical: 10),
+                        ),
                       ),
-                      border: InputBorder.none,
-                      contentPadding: const EdgeInsets.symmetric(vertical: 10),
-                    ),
-                  ),
-                ),
-              ),
-
-              // Horizontal Category Filter Pills
-              if (feed != null && feed.tags.isNotEmpty)
-                Container(
-                  color: Colors.white,
-                  height: 42,
-                  child: ListView.separated(
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    itemCount: feed.tags.length,
-                    separatorBuilder: (_, _) => const SizedBox(width: 8),
-                    itemBuilder: (context, idx) {
-                      final tag = feed.tags[idx];
-                      final isSelected = tag == _selectedTag;
-                      return ChoiceChip(
-                        label: Text(tag),
-                        selected: isSelected,
-                        onSelected: (val) {
-                          if (val) setState(() => _selectedTag = tag);
-                        },
-                        selectedColor: widget.themeColor.withValues(
-                          alpha: 0.14,
-                        ),
-                        backgroundColor: const Color(0xFFF8FAFC),
-                        labelStyle: TextStyle(
-                          color: isSelected
-                              ? widget.themeColor
-                              : const Color(0xFF475569),
-                          fontWeight: isSelected
-                              ? FontWeight.w800
-                              : FontWeight.w500,
-                          fontSize: 12,
-                        ),
-                        side: BorderSide(
-                          color: isSelected
-                              ? widget.themeColor
-                              : const Color(0xFFE2E8F0),
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                      );
-                    },
-                  ),
-                ),
-
-              // Promotional Slide/Banner if available
-              if (feed != null &&
-                  feed.banner != null &&
-                  feed.banner!['imageUrl'] != null &&
-                  feed.banner!['imageUrl'].toString().isNotEmpty &&
-                  _searchQuery.isEmpty &&
-                  _selectedTag == 'All')
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(16),
-                    child: Stack(
-                      children: [
-                        CachedNetworkImage(
-                          imageUrl: feed.banner!['imageUrl'],
-                          height: 125,
-                          width: double.infinity,
-                          fit: BoxFit.cover,
-                          placeholder: (_, _) => Container(
-                            height: 125,
-                            color: widget.themeColor.withValues(alpha: 0.1),
-                          ),
-                          errorWidget: (_, _, _) => const SizedBox.shrink(),
-                        ),
-                        Positioned.fill(
-                          child: Container(
-                            decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                colors: [
-                                  Colors.black.withValues(alpha: 0.55),
-                                  Colors.transparent,
-                                ],
-                                begin: Alignment.bottomCenter,
-                                end: Alignment.topCenter,
-                              ),
-                            ),
-                          ),
-                        ),
-                        if (feed.banner!['title'] != null &&
-                            feed.banner!['title'].toString().isNotEmpty)
-                          Positioned(
-                            bottom: 12,
-                            left: 14,
-                            right: 14,
-                            child: Text(
-                              feed.banner!['title'].toString(),
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.w700,
-                                fontSize: 14,
-                              ),
-                            ),
-                          ),
-                      ],
                     ),
                   ),
                 ),
 
-              const SizedBox(height: 8),
-
-              // Product Grid
-              Expanded(
-                child: products.isEmpty
-                    ? Center(
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(
-                              Icons.inventory_2_outlined,
-                              size: 48,
-                              color: Colors.grey[400],
-                            ),
-                            const SizedBox(height: 12),
-                            Text(
-                              'Could not load ${widget.categoryTitle} products',
-                              style: const TextStyle(
-                                color: Color(0xFF0F172A),
-                                fontWeight: FontWeight.w600,
-                                fontSize: 14,
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            ElevatedButton(
-                              onPressed: () {
-                                setState(() {
-                                  _feedFuture = _apiService.fetchCategoryFeed(
-                                    widget.categorySlug,
-                                  );
-                                });
+                // 2. Horizontal Category Filter Pills (pinned for easy switching)
+                if (feed != null && feed.tags.isNotEmpty)
+                  SliverPersistentHeader(
+                    pinned: true,
+                    delegate: _CategoryPillsHeaderDelegate(
+                      height: 44,
+                      child: Container(
+                        color: Colors.white,
+                        height: 44,
+                        alignment: Alignment.centerLeft,
+                        child: ListView.separated(
+                          scrollDirection: Axis.horizontal,
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          itemCount: feed.tags.length,
+                          separatorBuilder: (_, _) => const SizedBox(width: 8),
+                          itemBuilder: (context, idx) {
+                            final tag = feed.tags[idx];
+                            final isSelected = tag == _selectedTag;
+                            return ChoiceChip(
+                              label: Text(tag),
+                              selected: isSelected,
+                              onSelected: (val) {
+                                if (val) setState(() => _selectedTag = tag);
                               },
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: widget.themeColor,
+                              selectedColor: widget.themeColor.withValues(
+                                alpha: 0.14,
                               ),
-                              child: const Text(
-                                'Retry',
-                                style: TextStyle(color: Colors.white),
+                              backgroundColor: const Color(0xFFF8FAFC),
+                              labelStyle: TextStyle(
+                                color: isSelected
+                                    ? widget.themeColor
+                                    : const Color(0xFF475569),
+                                fontWeight: isSelected
+                                    ? FontWeight.w800
+                                    : FontWeight.w500,
+                                fontSize: 12,
                               ),
-                            ),
-                          ],
+                              side: BorderSide(
+                                color: isSelected
+                                    ? widget.themeColor
+                                    : const Color(0xFFE2E8F0),
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(20),
+                              ),
+                            );
+                          },
                         ),
-                      )
-                    : filtered.isEmpty
-                    ? Center(
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
+                      ),
+                    ),
+                  ),
+
+                // 3. Promotional Slide/Banner (scrolls away flexibly with products)
+                if (feed != null &&
+                    feed.banner != null &&
+                    feed.banner!['imageUrl'] != null &&
+                    feed.banner!['imageUrl'].toString().isNotEmpty &&
+                    _searchQuery.isEmpty &&
+                    _selectedTag == 'All')
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(16),
+                        child: Stack(
                           children: [
-                            Icon(
-                              Icons.search_off_rounded,
-                              size: 48,
-                              color: Colors.grey[400],
+                            CachedNetworkImage(
+                              imageUrl: feed.banner!['imageUrl'],
+                              height: 125,
+                              width: double.infinity,
+                              fit: BoxFit.cover,
+                              placeholder: (_, _) => Container(
+                                height: 125,
+                                color: widget.themeColor.withValues(alpha: 0.1),
+                              ),
+                              errorWidget: (_, _, _) => const SizedBox.shrink(),
                             ),
-                            const SizedBox(height: 12),
-                            Text(
-                              'No products found matching "$_searchQuery"',
-                              style: TextStyle(
-                                color: Colors.grey[600],
-                                fontWeight: FontWeight.w600,
+                            Positioned.fill(
+                              child: Container(
+                                decoration: BoxDecoration(
+                                  gradient: LinearGradient(
+                                    colors: [
+                                      Colors.black.withValues(alpha: 0.55),
+                                      Colors.transparent,
+                                    ],
+                                    begin: Alignment.bottomCenter,
+                                    end: Alignment.topCenter,
+                                  ),
+                                ),
                               ),
                             ),
+                            if (feed.banner!['title'] != null &&
+                                feed.banner!['title'].toString().isNotEmpty)
+                              Positioned(
+                                bottom: 12,
+                                left: 14,
+                                right: 14,
+                                child: Text(
+                                  feed.banner!['title'].toString(),
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 14,
+                                  ),
+                                ),
+                              ),
                           ],
                         ),
-                      )
-                    : GridView.builder(
-                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 90),
-                        gridDelegate:
-                            const SliverGridDelegateWithFixedCrossAxisCount(
-                              crossAxisCount: 2,
-                              childAspectRatio: 0.60,
-                              crossAxisSpacing: 12,
-                              mainAxisSpacing: 12,
+                      ),
+                    ),
+                  ),
+
+                const SliverToBoxAdapter(child: SizedBox(height: 6)),
+
+                // 4. Product Grid / Empty States
+                if (products.isEmpty)
+                  SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: Center(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            Icons.inventory_2_outlined,
+                            size: 48,
+                            color: Colors.grey[400],
+                          ),
+                          const SizedBox(height: 12),
+                          Text(
+                            'Could not load ${widget.categoryTitle} products',
+                            style: const TextStyle(
+                              color: Color(0xFF0F172A),
+                              fontWeight: FontWeight.w600,
+                              fontSize: 14,
                             ),
-                        itemCount: filtered.length,
-                        itemBuilder: (context, idx) {
+                          ),
+                          const SizedBox(height: 8),
+                          ElevatedButton(
+                            onPressed: () {
+                              setState(() {
+                                _feedFuture = _apiService.fetchCategoryFeed(
+                                  widget.categorySlug,
+                                );
+                              });
+                            },
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: widget.themeColor,
+                            ),
+                            child: const Text(
+                              'Retry',
+                              style: TextStyle(color: Colors.white),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                else if (filtered.isEmpty)
+                  SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: Center(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            Icons.search_off_rounded,
+                            size: 48,
+                            color: Colors.grey[400],
+                          ),
+                          const SizedBox(height: 12),
+                          Text(
+                            'No products found matching "$_searchQuery"',
+                            style: TextStyle(
+                              color: Colors.grey[600],
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                else
+                  SliverPadding(
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 90),
+                    sliver: SliverGrid(
+                      gridDelegate:
+                          const SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: 2,
+                            childAspectRatio: 0.70,
+                            crossAxisSpacing: 10,
+                            mainAxisSpacing: 10,
+                          ),
+                      delegate: SliverChildBuilderDelegate(
+                        (context, idx) {
                           final product = filtered[idx];
                           final qty = _cartQuantities[product.id] ?? 0;
 
                           return Container(
                             decoration: BoxDecoration(
                               color: Colors.white,
-                              borderRadius: BorderRadius.circular(16),
+                              borderRadius: BorderRadius.circular(14),
                               border: Border.all(
                                 color: const Color(0xFFE2E8F0),
                               ),
@@ -748,16 +779,17 @@ class _EcommerceModuleScreenState extends State<EcommerceModuleScreen> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                // Thumbnail with Badge
+                                // Compact Thumbnail with Badge
                                 Stack(
                                   children: [
                                     ClipRRect(
-                                      borderRadius: const BorderRadius.vertical(
-                                        top: Radius.circular(16),
+                                      borderRadius:
+                                          const BorderRadius.vertical(
+                                        top: Radius.circular(14),
                                       ),
                                       child: CachedNetworkImage(
                                         imageUrl: product.imageUrl,
-                                        height: 114,
+                                        height: 92,
                                         width: double.infinity,
                                         fit: BoxFit.cover,
                                         placeholder: (_, _) =>
@@ -769,12 +801,12 @@ class _EcommerceModuleScreenState extends State<EcommerceModuleScreen> {
                                                 0xFFF8FAFC,
                                               ),
                                               child: Container(
-                                                height: 114,
+                                                height: 92,
                                                 color: Colors.white,
                                               ),
                                             ),
                                         errorWidget: (_, _, _) => Container(
-                                          height: 114,
+                                          height: 92,
                                           color: const Color(0xFFF1F5F9),
                                           child: const Icon(
                                             Icons.image_not_supported_outlined,
@@ -785,24 +817,23 @@ class _EcommerceModuleScreenState extends State<EcommerceModuleScreen> {
                                     ),
                                     if (product.discountPercent > 0)
                                       Positioned(
-                                        top: 8,
-                                        left: 8,
+                                        top: 6,
+                                        left: 6,
                                         child: Container(
                                           padding: const EdgeInsets.symmetric(
-                                            horizontal: 6,
+                                            horizontal: 5,
                                             vertical: 2,
                                           ),
                                           decoration: BoxDecoration(
                                             color: const Color(0xFFEF4444),
-                                            borderRadius: BorderRadius.circular(
-                                              6,
-                                            ),
+                                            borderRadius:
+                                                BorderRadius.circular(5),
                                           ),
                                           child: Text(
                                             '${product.discountPercent.toInt()}% OFF',
                                             style: const TextStyle(
                                               color: Colors.white,
-                                              fontSize: 9.5,
+                                              fontSize: 9,
                                               fontWeight: FontWeight.w800,
                                             ),
                                           ),
@@ -811,82 +842,103 @@ class _EcommerceModuleScreenState extends State<EcommerceModuleScreen> {
                                   ],
                                 ),
 
-                                // Details
+                                // Details (flexible and safely bounded)
                                 Expanded(
                                   child: Padding(
-                                    padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+                                    padding: const EdgeInsets.fromLTRB(
+                                      9,
+                                      6,
+                                      9,
+                                      8,
+                                    ),
                                     child: Column(
                                       crossAxisAlignment:
                                           CrossAxisAlignment.start,
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.spaceBetween,
                                       children: [
-                                        Text(
-                                          product.name,
-                                          maxLines: 2,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(
-                                            fontSize: 12.5,
-                                            fontWeight: FontWeight.w700,
-                                            color: Color(0xFF0F172A),
-                                            height: 1.25,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 2),
-                                        Text(
-                                          product.unit,
-                                          style: const TextStyle(
-                                            color: Color(0xFF64748B),
-                                            fontSize: 11,
-                                            fontWeight: FontWeight.w500,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 4),
-                                        Row(
+                                        Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          mainAxisSize: MainAxisSize.min,
                                           children: [
                                             Text(
-                                              '₹${_formatMoney(product.price)}',
-                                              style: TextStyle(
-                                                fontSize: 14,
-                                                fontWeight: FontWeight.w900,
-                                                color: widget.themeColor,
+                                              product.name,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.w700,
+                                                color: Color(0xFF0F172A),
+                                                height: 1.2,
                                               ),
                                             ),
-                                            if (product.mrp > product.price) ...[
-                                              const SizedBox(width: 4),
-                                              Text(
-                                                '₹${_formatMoney(product.mrp)}',
-                                                style: const TextStyle(
-                                                  fontSize: 11,
-                                                  color: Color(0xFF94A3B8),
-                                                  decoration:
-                                                      TextDecoration.lineThrough,
-                                                ),
+                                            const SizedBox(height: 2),
+                                            Text(
+                                              product.unit,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(
+                                                color: Color(0xFF64748B),
+                                                fontSize: 10.5,
+                                                fontWeight: FontWeight.w500,
                                               ),
-                                            ],
+                                            ),
+                                            const SizedBox(height: 3),
+                                            Row(
+                                              children: [
+                                                Text(
+                                                  '₹${_formatMoney(product.price)}',
+                                                  style: TextStyle(
+                                                    fontSize: 13.5,
+                                                    fontWeight: FontWeight.w900,
+                                                    color: widget.themeColor,
+                                                  ),
+                                                ),
+                                                if (product.mrp >
+                                                    product.price) ...[
+                                                  const SizedBox(width: 4),
+                                                  Text(
+                                                    '₹${_formatMoney(product.mrp)}',
+                                                    style: const TextStyle(
+                                                      fontSize: 10.5,
+                                                      color: Color(0xFF94A3B8),
+                                                      decoration:
+                                                          TextDecoration
+                                                              .lineThrough,
+                                                    ),
+                                                  ),
+                                                ],
+                                              ],
+                                            ),
                                           ],
                                         ),
-                                        const Spacer(),
 
                                         // Add to Cart Button or Stepper
                                         qty == 0
                                             ? SizedBox(
                                                 width: double.infinity,
-                                                height: 32,
+                                                height: 28,
                                                 child: OutlinedButton(
                                                   onPressed: product.inStock
-                                                      ? () => _incrementQuantity(
-                                                          product,
-                                                        )
+                                                      ? () =>
+                                                          _incrementQuantity(
+                                                            product,
+                                                          )
                                                       : null,
-                                                  style: OutlinedButton.styleFrom(
+                                                  style:
+                                                      OutlinedButton.styleFrom(
                                                     foregroundColor:
                                                         widget.themeColor,
                                                     side: BorderSide(
                                                       color: widget.themeColor,
+                                                      width: 1.2,
                                                     ),
-                                                    shape: RoundedRectangleBorder(
+                                                    shape:
+                                                        RoundedRectangleBorder(
                                                       borderRadius:
                                                           BorderRadius.circular(
-                                                            8,
+                                                            7,
                                                           ),
                                                     ),
                                                     padding: EdgeInsets.zero,
@@ -896,18 +948,19 @@ class _EcommerceModuleScreenState extends State<EcommerceModuleScreen> {
                                                         ? 'ADD'
                                                         : 'OUT OF STOCK',
                                                     style: const TextStyle(
-                                                      fontSize: 11.5,
-                                                      fontWeight: FontWeight.w800,
+                                                      fontSize: 11,
+                                                      fontWeight:
+                                                          FontWeight.w800,
                                                     ),
                                                   ),
                                                 ),
                                               )
                                             : Container(
-                                                height: 32,
+                                                height: 28,
                                                 decoration: BoxDecoration(
                                                   color: widget.themeColor,
                                                   borderRadius:
-                                                      BorderRadius.circular(8),
+                                                      BorderRadius.circular(7),
                                                 ),
                                                 child: Row(
                                                   mainAxisAlignment:
@@ -916,9 +969,12 @@ class _EcommerceModuleScreenState extends State<EcommerceModuleScreen> {
                                                   children: [
                                                     InkWell(
                                                       borderRadius:
-                                                          const BorderRadius.horizontal(
-                                                            left: Radius.circular(8),
-                                                          ),
+                                                          const BorderRadius
+                                                              .horizontal(
+                                                        left: Radius.circular(
+                                                          7,
+                                                        ),
+                                                      ),
                                                       onTap: () =>
                                                           _decrementQuantity(
                                                             product,
@@ -926,12 +982,12 @@ class _EcommerceModuleScreenState extends State<EcommerceModuleScreen> {
                                                       child: const Padding(
                                                         padding:
                                                             EdgeInsets.symmetric(
-                                                              horizontal: 8,
-                                                              vertical: 6,
-                                                            ),
+                                                          horizontal: 7,
+                                                          vertical: 4,
+                                                        ),
                                                         child: Icon(
                                                           Icons.remove,
-                                                          size: 15,
+                                                          size: 14,
                                                           color: Colors.white,
                                                         ),
                                                       ),
@@ -939,19 +995,22 @@ class _EcommerceModuleScreenState extends State<EcommerceModuleScreen> {
                                                     Expanded(
                                                       child: Padding(
                                                         padding:
-                                                            const EdgeInsets.symmetric(
-                                                              horizontal: 2,
-                                                            ),
+                                                            const EdgeInsets
+                                                                .symmetric(
+                                                          horizontal: 2,
+                                                        ),
                                                         child: FittedBox(
                                                           fit: BoxFit.scaleDown,
                                                           child: Text(
                                                             '${_formatQty(qty)}${product.unit.trim().isNotEmpty ? ' ${product.unit.trim()}' : ''}',
                                                             style:
                                                                 const TextStyle(
-                                                              color: Colors.white,
+                                                              color:
+                                                                  Colors.white,
                                                               fontWeight:
-                                                                  FontWeight.w800,
-                                                              fontSize: 12,
+                                                                  FontWeight
+                                                                      .w800,
+                                                              fontSize: 11.5,
                                                             ),
                                                           ),
                                                         ),
@@ -959,9 +1018,12 @@ class _EcommerceModuleScreenState extends State<EcommerceModuleScreen> {
                                                     ),
                                                     InkWell(
                                                       borderRadius:
-                                                          const BorderRadius.horizontal(
-                                                            right: Radius.circular(8),
-                                                          ),
+                                                          const BorderRadius
+                                                              .horizontal(
+                                                        right: Radius.circular(
+                                                          7,
+                                                        ),
+                                                      ),
                                                       onTap: () =>
                                                           _incrementQuantity(
                                                             product,
@@ -969,12 +1031,12 @@ class _EcommerceModuleScreenState extends State<EcommerceModuleScreen> {
                                                       child: const Padding(
                                                         padding:
                                                             EdgeInsets.symmetric(
-                                                              horizontal: 8,
-                                                              vertical: 6,
-                                                            ),
+                                                          horizontal: 7,
+                                                          vertical: 4,
+                                                        ),
                                                         child: Icon(
                                                           Icons.add,
-                                                          size: 15,
+                                                          size: 14,
                                                           color: Colors.white,
                                                         ),
                                                       ),
@@ -990,9 +1052,12 @@ class _EcommerceModuleScreenState extends State<EcommerceModuleScreen> {
                             ),
                           );
                         },
+                        childCount: filtered.length,
                       ),
-              ),
-            ],
+                    ),
+                  ),
+              ],
+            ),
           );
         },
       ),
@@ -1052,5 +1117,35 @@ class _EcommerceModuleScreenState extends State<EcommerceModuleScreen> {
             )
           : null,
     );
+  }
+}
+
+class _CategoryPillsHeaderDelegate extends SliverPersistentHeaderDelegate {
+  final double height;
+  final Widget child;
+
+  const _CategoryPillsHeaderDelegate({
+    required this.height,
+    required this.child,
+  });
+
+  @override
+  double get minExtent => height;
+
+  @override
+  double get maxExtent => height;
+
+  @override
+  Widget build(
+    BuildContext context,
+    double shrinkOffset,
+    bool overlapsContent,
+  ) {
+    return child;
+  }
+
+  @override
+  bool shouldRebuild(covariant _CategoryPillsHeaderDelegate oldDelegate) {
+    return oldDelegate.height != height || oldDelegate.child != child;
   }
 }

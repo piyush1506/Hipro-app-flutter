@@ -73,10 +73,11 @@ class _FreshInBasketOrderSuccessScreenState
   }
 
   Future<void> _trackOrder() async {
-    final id = widget.orderId.trim().isNotEmpty
+    final rawId = widget.orderId.trim().isNotEmpty
         ? widget.orderId.trim()
         : widget.orderNumber.trim();
-    final uri = Uri.parse('${FibConfig.webBaseUrl}/order-success/$id');
+    final cleanId = rawId.replaceAll('#', '').trim();
+    final uri = Uri.parse('${FibConfig.webBaseUrl}/order-success/$cleanId');
     try {
       final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
       if (!opened && mounted) _showTrackingFallback(uri);
@@ -196,7 +197,13 @@ class _FreshInBasketOrderSuccessScreenState
                             _buildSummaryRow(
                               icon: Icons.receipt_long_rounded,
                               label: 'Order ID',
-                              value: '#${widget.orderNumber}',
+                              value: () {
+                                final id = widget.orderNumber.trim().isNotEmpty
+                                    ? widget.orderNumber.trim()
+                                    : widget.orderId.trim();
+                                if (id.isEmpty) return 'Confirmed';
+                                return id.startsWith('#') ? id : '#$id';
+                              }(),
                               isBold: true,
                             ),
                             if (widget.deliverySlot.trim().isNotEmpty) ...[
