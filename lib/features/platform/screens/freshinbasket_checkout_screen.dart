@@ -31,7 +31,7 @@ class FreshInBasketCheckoutScreen extends StatefulWidget {
     required this.categoryTitle,
     required this.cartProducts,
     required this.cartQuantities,
-    this.themeColor = const Color(0xFF16A34A),
+    this.themeColor = const Color(0xFF2E7D32),
     required this.onOrderPlaced,
     this.onQuantitiesChanged,
   });
@@ -940,7 +940,12 @@ class _FreshInBasketCheckoutScreenState
 
   String _messageFor(Object error) {
     if (error is FibApiException) return error.message;
-    return error.toString().replaceFirst('Exception: ', '');
+    final str = error.toString().replaceFirst('Exception: ', '').trim();
+    if (str.contains("subtype of type 'int' of 'index'") ||
+        str.contains('TypeError')) {
+      return 'Unexpected response from FreshInBasket server. Please try again.';
+    }
+    return str;
   }
 
   bool _isAuthError(Object error) =>
@@ -1313,7 +1318,7 @@ class _FreshInBasketCheckoutScreenState
                         : Icons.check_circle_outline_rounded,
                     color: _isOutOfDeliveryRadius
                         ? const Color(0xFFDC2626)
-                        : const Color(0xFF16A34A),
+                        : widget.themeColor,
                     size: 16,
                   ),
                   const SizedBox(width: 8),
@@ -1434,6 +1439,7 @@ class _FreshInBasketCheckoutScreenState
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               Expanded(
                 child: _sectionHeader(
@@ -1448,8 +1454,9 @@ class _FreshInBasketCheckoutScreenState
                   onPressed: _disconnectFibAccount,
                   style: TextButton.styleFrom(
                     foregroundColor: const Color(0xFFDC2626),
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    minimumSize: const Size(0, 32),
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    minimumSize: const Size(0, 30),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   ),
                   child: const Text(
                     'Sign out',
@@ -1472,9 +1479,9 @@ class _FreshInBasketCheckoutScreenState
                     color: Color(0xFFDCFCE7),
                     shape: BoxShape.circle,
                   ),
-                  child: const Icon(
+                  child: Icon(
                     Icons.check_rounded,
-                    color: Color(0xFF16A34A),
+                    color: widget.themeColor,
                     size: 20,
                   ),
                 ),
@@ -1615,9 +1622,9 @@ class _FreshInBasketCheckoutScreenState
                           width: 48,
                           height: 48,
                           color: const Color(0xFFF1F5F9),
-                          child: const Icon(
+                          child: Icon(
                             Icons.eco_rounded,
-                            color: Color(0xFF16A34A),
+                            color: widget.themeColor,
                             size: 24,
                           ),
                         ),
@@ -1905,6 +1912,7 @@ class _FreshInBasketCheckoutScreenState
                 ],
               ),
             ),
+            const SizedBox(width: 8),
             Icon(
               isSelected
                   ? Icons.check_circle_rounded
@@ -2154,32 +2162,39 @@ class _FreshInBasketCheckoutScreenState
       children: [
         Icon(icon, size: 18, color: iconColor),
         const SizedBox(width: 8),
-        Text(
-          title,
-          style: const TextStyle(
-            fontSize: 14,
-            fontWeight: FontWeight.w800,
-            color: Color(0xFF0F172A),
+        Flexible(
+          child: Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 6,
+            runSpacing: 4,
+            children: [
+              Text(
+                title,
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w800,
+                  color: Color(0xFF0F172A),
+                ),
+              ),
+              if (badge != null)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFDCFCE7),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Text(
+                    badge,
+                    style: TextStyle(
+                      fontSize: 9,
+                      fontWeight: FontWeight.w800,
+                      color: widget.themeColor,
+                    ),
+                  ),
+                ),
+            ],
           ),
         ),
-        if (badge != null) ...[
-          const SizedBox(width: 8),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-            decoration: BoxDecoration(
-              color: const Color(0xFFDCFCE7),
-              borderRadius: BorderRadius.circular(6),
-            ),
-            child: Text(
-              badge,
-              style: const TextStyle(
-                fontSize: 9,
-                fontWeight: FontWeight.w800,
-                color: Color(0xFF15803D),
-              ),
-            ),
-          ),
-        ],
       ],
     );
   }
@@ -2197,7 +2212,7 @@ class _FreshInBasketCheckoutScreenState
           style: TextStyle(
             fontSize: 13,
             fontWeight: isFree ? FontWeight.w800 : FontWeight.w600,
-            color: isFree ? const Color(0xFF16A34A) : const Color(0xFF0F172A),
+            color: isFree ? widget.themeColor : const Color(0xFF0F172A),
           ),
         ),
       ],

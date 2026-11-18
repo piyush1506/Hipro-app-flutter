@@ -42,7 +42,7 @@ class _FreshInBasketOrderSuccessScreenState
   late Animation<double> _scaleAnimation;
   late Animation<double> _fadeAnimation;
 
-  static const Color _green = Color(0xFF16A34A);
+  static const Color _green = Color(0xFF2E7D32);
 
   @override
   void initState() {

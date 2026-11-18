@@ -1800,7 +1800,7 @@ class _HomeScreenState extends State<HomeScreen> {
         builder: (context) => const EcommerceModuleScreen(
           categorySlug: 'freshinbasket',
           categoryTitle: 'FreshInBasket',
-          themeColor: Color(0xFF16A34A),
+          themeColor: Color(0xFF2E7D32),
         ),
       ),
     );

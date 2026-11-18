@@ -36,7 +36,7 @@ class FibLoginSheet extends StatefulWidget {
 }
 
 class _FibLoginSheetState extends State<FibLoginSheet> {
-  static const Color _green = Color(0xFF16A34A);
+  static const Color _green = Color(0xFF2E7D32);
 
   final FibAuthService _auth = FibAuthService.instance;
   final TextEditingController _phoneCtrl = TextEditingController();

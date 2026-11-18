@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hipro_app/features/platform/data/fib_auth_service.dart';
 import 'package:hipro_app/features/platform/models/ecommerce_product_model.dart';
@@ -199,6 +200,20 @@ void main() {
         '9876543210',
       );
       expect(const FibUser().displayName, 'FreshInBasket customer');
+    });
+
+    test('extracts error from list responses without throwing index error', () {
+      final dioErr = DioException(
+        requestOptions: RequestOptions(path: '/api/v1/payment/cod/'),
+        response: Response(
+          requestOptions: RequestOptions(path: '/api/v1/payment/cod/'),
+          statusCode: 400,
+          data: ['Cart cannot be empty', 'Please add items'],
+        ),
+      );
+      final ex = fibExceptionFromDio(dioErr);
+      expect(ex.message, 'Cart cannot be empty');
+      expect(ex.statusCode, 400);
     });
   });
 }

@@ -16,7 +16,7 @@ class EcommerceModuleScreen extends StatefulWidget {
     super.key,
     required this.categorySlug,
     required this.categoryTitle,
-    this.themeColor = const Color(0xFF16A34A),
+    this.themeColor = const Color(0xFF2E7D32),
   });
 
   @override

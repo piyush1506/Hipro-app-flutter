@@ -464,6 +464,15 @@ class FibAuthService {
           }
         }
       }
+    } else if (data is List && data.isNotEmpty) {
+      final first = data.first;
+      if (first is Map) {
+        message = first['message']?.toString() ??
+            first['detail']?.toString() ??
+            first['error']?.toString();
+      } else {
+        message = first.toString();
+      }
     } else if (data is String &&
         data.trim().isNotEmpty &&
         !data.trim().startsWith('<')) {
