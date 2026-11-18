@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../data/fib_config.dart';
+import 'freshinbasket_order_tracking_screen.dart';
 
 class FreshInBasketOrderSuccessScreen extends StatefulWidget {
   final String orderNumber;
@@ -72,7 +73,19 @@ class _FreshInBasketOrderSuccessScreenState
     return amount.toStringAsFixed(2);
   }
 
-  Future<void> _trackOrder() async {
+  void _trackOrder() {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => FreshInBasketOrderTrackingScreen(
+          orderId: widget.orderId,
+          orderNumber: widget.orderNumber,
+          themeColor: _green,
+        ),
+      ),
+    );
+  }
+
+  void _openWebTracking() async {
     final rawId = widget.orderId.trim().isNotEmpty
         ? widget.orderId.trim()
         : widget.orderNumber.trim();
@@ -259,9 +272,9 @@ class _FreshInBasketOrderSuccessScreenState
                               Icons.local_shipping_outlined,
                               size: 18,
                             ),
-                            label: Text(
-                              'Track on ${widget.merchantName}',
-                              style: const TextStyle(
+                            label: const Text(
+                              'Track Order Live',
+                              style: TextStyle(
                                 fontSize: 15,
                                 fontWeight: FontWeight.w700,
                               ),
@@ -273,6 +286,22 @@ class _FreshInBasketOrderSuccessScreenState
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(14),
                               ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        TextButton.icon(
+                          onPressed: _openWebTracking,
+                          icon: const Icon(
+                            Icons.open_in_browser_rounded,
+                            size: 16,
+                          ),
+                          label: Text(
+                            'View on ${widget.merchantName} Website',
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                              color: Color(0xFF64748B),
                             ),
                           ),
                         ),

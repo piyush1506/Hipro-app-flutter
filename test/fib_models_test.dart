@@ -216,4 +216,89 @@ void main() {
       expect(ex.statusCode, 400);
     });
   });
+
+  group('FibOrder & FibOrderItem', () {
+    test('parses FIB order with items and calculates tracking steps', () {
+      final json = {
+        'id': 789,
+        'order_number': 'ORD-98765',
+        'status': 'OUT_FOR_DELIVERY',
+        'subtotal': '250.00',
+        'delivery_charge': '30.00',
+        'total_amount': '280.00',
+        'delivery_address': 'Flat 101, Green Heights, Bhilwara',
+        'delivery_slot': 'Morning (07:00 - 10:00)',
+        'is_paid': true,
+        'payment_method': 'ONLINE',
+        'created_at': '2026-11-18T10:30:00Z',
+        'items': [
+          {
+            'id': 1,
+            'product': {'id': 10, 'name': 'Fresh Apples', 'image_url': 'https://example.com/apple.jpg'},
+            'quantity': '2.0',
+            'unit_name': 'kg',
+            'unit_price': '100.00',
+            'total_price': '200.00',
+          },
+          {
+            'id': 2,
+            'product_id': 20,
+            'product_name': 'Fresh Mint (Pudina)',
+            'quantity': 1,
+            'unit': 'bunch',
+            'price': '50.00',
+          },
+        ],
+      };
+
+      final order = FibOrder.fromJson(json);
+
+      expect(order.id, 789);
+      expect(order.orderNumber, 'ORD-98765');
+      expect(order.displayOrderNumber, 'ORD-98765');
+      expect(order.status, 'OUT_FOR_DELIVERY');
+      expect(order.statusDisplay, 'Out for Delivery');
+      expect(order.trackingStepIndex, 2);
+      expect(order.isCancellable, isFalse);
+      expect(order.isDelivered, isFalse);
+      expect(order.isCancelled, isFalse);
+      expect(order.subtotal, 250.0);
+      expect(order.deliveryCharge, 30.0);
+      expect(order.totalAmount, 280.0);
+      expect(order.isPaid, isTrue);
+      expect(order.items.length, 2);
+
+      final item1 = order.items[0];
+      expect(item1.productId, 10);
+      expect(item1.productName, 'Fresh Apples');
+      expect(item1.quantity, 2.0);
+      expect(item1.unitName, 'kg');
+      expect(item1.unitPrice, 100.0);
+      expect(item1.totalPrice, 200.0);
+
+      final item2 = order.items[1];
+      expect(item2.productId, 20);
+      expect(item2.productName, 'Fresh Mint (Pudina)');
+      expect(item2.quantity, 1.0);
+      expect(item2.unitName, 'bunch');
+      expect(item2.unitPrice, 50.0);
+      expect(item2.totalPrice, 50.0);
+    });
+
+    test('marks PENDING and CONFIRMED orders as cancellable', () {
+      final pending = FibOrder.fromJson({'id': 1, 'status': 'PENDING'});
+      final confirmed = FibOrder.fromJson({'id': 2, 'status': 'CONFIRMED'});
+      final cancelled = FibOrder.fromJson({'id': 3, 'status': 'CANCELLED'});
+
+      expect(pending.isCancellable, isTrue);
+      expect(pending.trackingStepIndex, 0);
+
+      expect(confirmed.isCancellable, isTrue);
+      expect(confirmed.trackingStepIndex, 1);
+
+      expect(cancelled.isCancellable, isFalse);
+      expect(cancelled.isCancelled, isTrue);
+      expect(cancelled.trackingStepIndex, -1);
+    });
+  });
 }

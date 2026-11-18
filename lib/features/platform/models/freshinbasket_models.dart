@@ -1,3 +1,5 @@
+import 'package:intl/intl.dart';
+
 double? _optionalDouble(dynamic value) {
   if (value == null) return null;
   if (value is num) return value.toDouble();
@@ -264,6 +266,203 @@ class FibPaymentOrder {
           : int.tryParse(json['amount']?.toString() ?? '') ?? 0,
       currency: json['currency']?.toString() ?? 'INR',
       orderId: json['order_id']?.toString() ?? '',
+    );
+  }
+}
+
+class FibOrderItem {
+  final int id;
+  final int productId;
+  final String productName;
+  final String productImageUrl;
+  final double quantity;
+  final String unitName;
+  final double unitPrice;
+  final double totalPrice;
+  final double taxPercentage;
+
+  const FibOrderItem({
+    required this.id,
+    required this.productId,
+    required this.productName,
+    this.productImageUrl = '',
+    required this.quantity,
+    this.unitName = 'kg',
+    required this.unitPrice,
+    required this.totalPrice,
+    this.taxPercentage = 0,
+  });
+
+  factory FibOrderItem.fromJson(Map<String, dynamic> json) {
+    final rawProduct = json['product'];
+    final productId = rawProduct is Map
+        ? _asInt(rawProduct['id'])
+        : _asInt(rawProduct ?? json['product_id']);
+
+    final rawImageUrl = (json['product_image_url'] ??
+            json['image'] ??
+            json['image_url'] ??
+            (rawProduct is Map ? rawProduct['image_url'] : null))
+        ?.toString() ??
+        '';
+
+    return FibOrderItem(
+      id: _asInt(json['id']),
+      productId: productId,
+      productName: (json['product_name'] ??
+              json['name'] ??
+              (rawProduct is Map ? rawProduct['name'] : null))
+          ?.toString() ??
+          'Product #$productId',
+      productImageUrl: rawImageUrl,
+      quantity: _asDouble(json['quantity'], 1.0),
+      unitName: _unitName(
+        json['unit_name'] ??
+            json['unit'] ??
+            (rawProduct is Map ? rawProduct['unit'] : null),
+      ),
+      unitPrice: _asDouble(json['unit_price'] ?? json['price'], 0.0),
+      totalPrice: _asDouble(
+        json['total_price'] ??
+            ((_asDouble(json['unit_price'] ?? json['price'], 0.0)) *
+                _asDouble(json['quantity'], 1.0)),
+        0.0,
+      ),
+      taxPercentage: _asDouble(json['tax_percentage'], 0.0),
+    );
+  }
+}
+
+class FibOrder {
+  final int id;
+  final String orderNumber;
+  final String status;
+  final String deliveryAddress;
+  final double subtotal;
+  final double deliveryCharge;
+  final double totalAmount;
+  final bool isPaid;
+  final String paymentMethod;
+  final String deliverySlot;
+  final String createdAt;
+  final String? deliveryLatitude;
+  final String? deliveryLongitude;
+  final List<FibOrderItem> items;
+
+  const FibOrder({
+    required this.id,
+    required this.orderNumber,
+    this.status = 'PENDING',
+    this.deliveryAddress = '',
+    this.subtotal = 0.0,
+    this.deliveryCharge = 0.0,
+    this.totalAmount = 0.0,
+    this.isPaid = false,
+    this.paymentMethod = 'COD',
+    this.deliverySlot = '',
+    this.createdAt = '',
+    this.deliveryLatitude,
+    this.deliveryLongitude,
+    this.items = const [],
+  });
+
+  String get displayOrderNumber =>
+      orderNumber.trim().isNotEmpty ? orderNumber.trim() : '$id';
+
+  String get statusDisplay {
+    switch (status.toUpperCase()) {
+      case 'PENDING':
+        return 'Order Placed';
+      case 'CONFIRMED':
+        return 'Confirmed';
+      case 'OUT_FOR_DELIVERY':
+        return 'Out for Delivery';
+      case 'DELIVERED':
+        return 'Delivered';
+      case 'CANCELLED':
+        return 'Cancelled';
+      case 'UNDELIVERED':
+        return 'Undelivered';
+      default:
+        return status;
+    }
+  }
+
+  bool get isCancelled => status.toUpperCase() == 'CANCELLED';
+  bool get isDelivered => status.toUpperCase() == 'DELIVERED';
+  bool get isCancellable =>
+      status.toUpperCase() == 'PENDING' || status.toUpperCase() == 'CONFIRMED';
+
+  /// 0 = Placed, 1 = Confirmed, 2 = Out for Delivery, 3 = Delivered, -1 = Cancelled
+  int get trackingStepIndex {
+    switch (status.toUpperCase()) {
+      case 'PENDING':
+        return 0;
+      case 'CONFIRMED':
+        return 1;
+      case 'OUT_FOR_DELIVERY':
+        return 2;
+      case 'DELIVERED':
+        return 3;
+      case 'CANCELLED':
+      case 'UNDELIVERED':
+        return -1;
+      default:
+        return 0;
+    }
+  }
+
+  String get formattedDate {
+    if (createdAt.trim().isEmpty) return '';
+    try {
+      final dt = DateTime.parse(createdAt).toLocal();
+      return DateFormat('dd MMM yyyy, hh:mm a').format(dt);
+    } catch (_) {
+      return createdAt;
+    }
+  }
+
+  int get itemCount => items.isNotEmpty ? items.length : 1;
+
+  double get totalQuantity =>
+      items.fold(0.0, (sum, item) => sum + item.quantity);
+
+  factory FibOrder.fromJson(Map<String, dynamic> json) {
+    final rawItems = json['items'];
+    final itemsList = rawItems is List
+        ? rawItems
+            .whereType<Map>()
+            .map((i) => FibOrderItem.fromJson(Map<String, dynamic>.from(i)))
+            .toList()
+        : const <FibOrderItem>[];
+
+    final subtotalVal = _asDouble(json['subtotal'], 0.0);
+    final deliveryVal = _asDouble(json['delivery_charge'], 0.0);
+    var totalVal = _asDouble(json['total_amount'], 0.0);
+    if (totalVal <= 0.0 && subtotalVal > 0) {
+      totalVal = subtotalVal + deliveryVal;
+    }
+
+    return FibOrder(
+      id: _asInt(json['id']),
+      orderNumber: (json['order_number'] ?? json['orderNumber'] ?? '')
+          ?.toString() ??
+          '',
+      status: (json['status'] ?? json['Status'] ?? 'PENDING')
+          ?.toString()
+          .toUpperCase() ??
+          'PENDING',
+      deliveryAddress: json['delivery_address']?.toString() ?? '',
+      subtotal: subtotalVal,
+      deliveryCharge: deliveryVal,
+      totalAmount: totalVal,
+      isPaid: _asBool(json['is_paid']),
+      paymentMethod: json['payment_method']?.toString() ?? 'COD',
+      deliverySlot: json['delivery_slot']?.toString() ?? '',
+      createdAt: json['created_at']?.toString() ?? '',
+      deliveryLatitude: json['delivery_latitude']?.toString(),
+      deliveryLongitude: json['delivery_longitude']?.toString(),
+      items: itemsList,
     );
   }
 }

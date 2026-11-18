@@ -327,6 +327,74 @@ class FreshInBasketApiService {
     }
   }
 
+  /// Fetch all orders placed by the current FreshInBasket user.
+  Future<List<FibOrder>> fetchOrders() async {
+    try {
+      final res = await _auth.withAuth(
+        (token) => _dio.get(
+          '/api/v1/orders/',
+          options: Options(headers: {'Authorization': 'Bearer $token'}),
+        ),
+      );
+      final list = _asList(res.data);
+      return list
+          .map((item) => FibOrder.fromJson(Map<String, dynamic>.from(item)))
+          .toList();
+    } on DioException catch (e) {
+      throw fibExceptionFromDio(e);
+    }
+  }
+
+  /// Fetch order details for a specific order.
+  Future<FibOrder> fetchOrder(dynamic orderId) async {
+    final cleanId = orderId.toString().replaceAll('#', '').trim();
+    try {
+      final res = await _auth.withAuth(
+        (token) => _dio.get(
+          '/api/v1/orders/$cleanId/',
+          options: Options(headers: {'Authorization': 'Bearer $token'}),
+        ),
+      );
+      return FibOrder.fromJson(_asMap(res.data));
+    } on DioException catch (e) {
+      throw fibExceptionFromDio(e);
+    }
+  }
+
+  /// Cancel an order if it is still PENDING or CONFIRMED.
+  Future<void> cancelOrder(dynamic orderId) async {
+    final cleanId = orderId.toString().replaceAll('#', '').trim();
+    try {
+      await _auth.withAuth(
+        (token) => _dio.post(
+          '/api/v1/orders/$cleanId/cancel/',
+          options: Options(headers: {'Authorization': 'Bearer $token'}),
+        ),
+      );
+    } on DioException catch (e) {
+      throw fibExceptionFromDio(e);
+    }
+  }
+
+  /// Update delivery address for an order.
+  Future<void> updateOrderAddress({
+    required dynamic orderId,
+    required String deliveryAddress,
+  }) async {
+    final cleanId = orderId.toString().replaceAll('#', '').trim();
+    try {
+      await _auth.withAuth(
+        (token) => _dio.patch(
+          '/api/v1/orders/$cleanId/',
+          data: {'delivery_address': deliveryAddress},
+          options: Options(headers: {'Authorization': 'Bearer $token'}),
+        ),
+      );
+    } on DioException catch (e) {
+      throw fibExceptionFromDio(e);
+    }
+  }
+
   static List<Map<dynamic, dynamic>> _asList(dynamic data) {
     if (data is List) return data.whereType<Map>().toList();
     if (data is Map && data['results'] is List) {

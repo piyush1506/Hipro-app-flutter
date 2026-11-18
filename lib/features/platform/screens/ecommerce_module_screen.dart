@@ -6,6 +6,7 @@ import '../../../core/session/user_session.dart';
 import '../data/platform_api_service.dart';
 import '../models/ecommerce_product_model.dart';
 import 'freshinbasket_checkout_screen.dart';
+import 'freshinbasket_orders_screen.dart';
 
 class EcommerceModuleScreen extends StatefulWidget {
   final String categorySlug;
@@ -444,6 +445,23 @@ class _EcommerceModuleScreenState extends State<EcommerceModuleScreen> {
           ],
         ),
         actions: [
+          if (widget.categorySlug.toLowerCase().contains('freshinbasket'))
+            IconButton(
+              icon: const Icon(
+                Icons.receipt_long_outlined,
+                color: Color(0xFF0F172A),
+              ),
+              tooltip: 'My Orders',
+              onPressed: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => FreshInBasketOrdersScreen(
+                      themeColor: widget.themeColor,
+                    ),
+                  ),
+                );
+              },
+            ),
           Stack(
             children: [
               IconButton(
