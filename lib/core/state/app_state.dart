@@ -5,6 +5,7 @@ import 'package:flutter/scheduler.dart';
 import '../../features/home/data/service_api_service.dart';
 import '../network/api_client.dart';
 import '../services/push_notification_service.dart';
+import '../session/user_session.dart';
 import '../widgets/app_ui.dart';
 import '../widgets/chat_sheet.dart';
 import '../../features/home/data/slider_api_service.dart';
@@ -108,14 +109,15 @@ class AppState extends ChangeNotifier {
     _notificationApi = NotificationApiService(apiClient);
     _directBookingApi = DirectBookingApiService(apiClient);
 
-    refreshAll();
     _startNotificationPolling();
   }
 
   void _startNotificationPolling() {
     _notificationPollTimer?.cancel();
-    _notificationPollTimer = Timer.periodic(const Duration(seconds: 4), (_) {
-      pollNotificationsSilently();
+    _notificationPollTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (UserSession().isLoggedIn) {
+        pollNotificationsSilently();
+      }
     });
   }
 
@@ -239,6 +241,7 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> pollNotificationsSilently() async {
+    if (!UserSession().isLoggedIn) return;
     try {
       final list = await _notificationApi.fetchNotifications();
       if (list.isEmpty) return;

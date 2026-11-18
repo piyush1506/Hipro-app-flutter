@@ -45,30 +45,21 @@ class _HomeScreenState extends State<HomeScreen> {
   String? _dismissedQuotationId;
   List<ServiceItem> _loadedServices = [];
 
-  Future<List<ServiceItem>> _fetchServicesWithPrecache() {
+  Future<List<ServiceItem>> _fetchServices() {
     final currentCity = UserSession().selectedCity;
     return _apiService.fetchServices(city: currentCity).then((services) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        for (final s in services) {
+      if (mounted) {
+        // Precache at most the first 4 visible category thumbnails for smooth display
+        for (final s in services.take(4)) {
           if (s.imageUrl.isNotEmpty && s.imageUrl.startsWith('http')) {
             precacheImage(
               CachedNetworkImageProvider(s.imageUrl),
               context,
-              onError: (e, s) {},
+              onError: (_, _) {},
             );
           }
-          for (final sub in s.subServices) {
-            if (sub.image != null && sub.image!.isNotEmpty && sub.image!.startsWith('http')) {
-              precacheImage(
-                CachedNetworkImageProvider(sub.image!),
-                context,
-                onError: (e, s) {},
-              );
-            }
-          }
         }
-      });
+      }
       return services;
     });
   }
@@ -77,14 +68,20 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     _searchController = TextEditingController();
-    _servicesFuture = _fetchServicesWithPrecache();
+    _servicesFuture = _fetchServices();
     _slidesFuture = _apiService.fetchSlides(section: 'services');
     _offersFuture = _apiService.fetchOffers(section: 'services');
     UserSession().selectedCityNotifier.addListener(_onCityChanged);
-    appState.fetchRequests();
-    appState.fetchQuotations();
-    appState.fetchNotifications();
-    appState.fetchDirectBookings();
+
+    // Fetch user background records asynchronously without blocking the UI thread
+    if (UserSession().isLoggedIn) {
+      Future.microtask(() {
+        appState.fetchRequests();
+        appState.fetchQuotations();
+        appState.fetchNotifications();
+        appState.fetchDirectBookings();
+      });
+    }
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!UserSession().hasSelectedCity && mounted) {
@@ -108,7 +105,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void _reloadServices() {
     setState(() {
-      _servicesFuture = _fetchServicesWithPrecache();
+      _servicesFuture = _fetchServices();
       _slidesFuture = _apiService.fetchSlides(section: 'services');
       _offersFuture = _apiService.fetchOffers(section: 'services');
     });
