@@ -11,7 +11,6 @@ import '../../../main.dart';
 import '../../inspections/models/request_model.dart';
 import '../../inspections/screens/customer_requests_screen.dart';
 import '../../navigation/main_nav_screen.dart';
-import '../../notifications/screens/notifications_screen.dart';
 import '../../offers/models/offer_model.dart';
 import '../../offers/screens/offers_screen.dart';
 import '../../quotations/models/quotation_model.dart';
@@ -117,19 +116,6 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final user = UserSession();
-    final photo = user.photoUrl;
-    final String displayName = (user.name != null && user.name!.isNotEmpty)
-        ? user.name!
-        : 'User';
-    final initials = displayName
-        .trim()
-        .split(' ')
-        .map((e) => e.isNotEmpty ? e[0] : '')
-        .take(2)
-        .join()
-        .toUpperCase();
-
     return Scaffold(
       backgroundColor: const Color(0xFFFAFCFF),
       body: Container(
@@ -251,17 +237,12 @@ class _HomeScreenState extends State<HomeScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      // 1. Top Header: Hindustan Logo + Notifications + User Avatar
-                      _buildHindustanHeader(photo, initials),
+                      // 1. Top Header: Hindustan Logo + Location Dropdown
+                      _buildHindustanHeader(context),
 
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 14),
 
-                      // 2. Location Pill: Bhilwara, Rajasthan
-                      _buildLocationPill(context),
-
-                      const SizedBox(height: 12),
-
-                      // 3. Search Bar: Search services, products or experiences...
+                      // 2. Search Bar: Search services, products or experiences...
                       _buildEnhancedSearchBar(),
 
                       const SizedBox(height: 16),
@@ -869,8 +850,8 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  // 1. Top Header: Hindustan Brand Logo + Notification Bell + User Avatar
-  Widget _buildHindustanHeader(String? photo, String initials) {
+  // 1. Top Header: Hindustan Brand Logo + Location Dropdown
+  Widget _buildHindustanHeader(BuildContext context) {
     return Row(
       children: [
         // Brand Logo
@@ -905,156 +886,66 @@ class _HomeScreenState extends State<HomeScreen> {
             ],
           ),
         ),
-        // Notification Bell Icon with Badge
-        ListenableBuilder(
-          listenable: appState,
-          builder: (context, _) {
-            final unreadCount = appState.unreadNotificationsCount;
-            final displayCount = unreadCount > 0 ? unreadCount : 2;
-            return Stack(
-              clipBehavior: Clip.none,
-              children: [
-                IconButton(
-                  onPressed: () {
-                    Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (context) => const NotificationsScreen(),
-                      ),
-                    );
-                  },
-                  padding: const EdgeInsets.all(8),
-                  constraints: const BoxConstraints(),
-                  icon: const Icon(
-                    Icons.notifications_none_rounded,
-                    color: Color(0xFF10183F),
-                    size: 26,
-                  ),
-                ),
-                Positioned(
-                  right: 4,
-                  top: 4,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 4.5, vertical: 2),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFEF4444),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: Colors.white, width: 1.5),
-                    ),
-                    constraints: const BoxConstraints(minWidth: 16, minHeight: 16),
-                    child: Text(
-                      '$displayCount',
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 9,
-                        fontWeight: FontWeight.w700,
-                        height: 1,
-                      ),
-                    ),
-                  ),
+        const SizedBox(width: 8),
+        // Location Dropdown (replaces notification bell & profile avatar)
+        InkWell(
+          onTap: () => CitySelectionSheet.show(context),
+          borderRadius: BorderRadius.circular(20),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6.5),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF8FAFF),
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: const Color(0xFFDDE5FF), width: 0.8),
+              boxShadow: [
+                BoxShadow(
+                  color: const Color(0xFF10183F).withValues(alpha: 0.04),
+                  blurRadius: 6,
+                  offset: const Offset(0, 2),
                 ),
               ],
-            );
-          },
-        ),
-        const SizedBox(width: 6),
-        // User Avatar with small chevron down
-        InkWell(
-          onTap: widget.onOpenDrawer ?? () => widget.onSwitchTab?.call(4),
-          borderRadius: BorderRadius.circular(20),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  border: Border.all(color: const Color(0xFF0753ED), width: 1.5),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(
+                  Icons.location_on_rounded,
+                  color: Color(0xFF0753ED),
+                  size: 15,
                 ),
-                child: CircleAvatar(
-                  radius: 17,
-                  backgroundColor: const Color(0xFFEFF6FF),
-                  foregroundImage: (photo != null && photo.isNotEmpty)
-                      ? NetworkImage(photo)
-                      : null,
-                  child: Text(
-                    initials.isEmpty ? 'H' : initials,
-                    style: const TextStyle(
-                      color: Color(0xFF0753ED),
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                    ),
+                const SizedBox(width: 4),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 105),
+                  child: ValueListenableBuilder<String>(
+                    valueListenable: UserSession().selectedCityNotifier,
+                    builder: (context, city, _) {
+                      final displayCity = city.isNotEmpty
+                          ? (city.contains(',') ? city.split(',').first.trim() : city)
+                          : 'Bhilwara';
+                      return Text(
+                        displayCity,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Color(0xFF10183F),
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      );
+                    },
                   ),
                 ),
-              ),
-              const SizedBox(width: 2),
-              const Icon(
-                Icons.keyboard_arrow_down_rounded,
-                size: 16,
-                color: Color(0xFF10183F),
-              ),
-            ],
+                const SizedBox(width: 2),
+                const Icon(
+                  Icons.keyboard_arrow_down_rounded,
+                  color: Color(0xFF10183F),
+                  size: 16,
+                ),
+              ],
+            ),
           ),
         ),
       ],
-    );
-  }
-
-  // 2. Location Pill: Bhilwara, Rajasthan
-  Widget _buildLocationPill(BuildContext context) {
-    return Align(
-      alignment: Alignment.centerLeft,
-      child: InkWell(
-        onTap: () => CitySelectionSheet.show(context),
-        borderRadius: BorderRadius.circular(30),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-          decoration: BoxDecoration(
-            color: const Color(0xFFF8FAFF),
-            borderRadius: BorderRadius.circular(30),
-            border: Border.all(color: const Color(0xFFDDE5FF), width: 0.8),
-            boxShadow: [
-              BoxShadow(
-                color: const Color(0xFF10183F).withValues(alpha: 0.04),
-                blurRadius: 8,
-                offset: const Offset(0, 2),
-              ),
-            ],
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(
-                Icons.location_on_rounded,
-                color: Color(0xFF0753ED),
-                size: 16,
-              ),
-              const SizedBox(width: 6),
-              ValueListenableBuilder<String>(
-                valueListenable: UserSession().selectedCityNotifier,
-                builder: (context, city, _) {
-                  final displayCity = city.isNotEmpty
-                      ? (city.contains(',') ? city : '$city, Rajasthan')
-                      : 'Bhilwara, Rajasthan';
-                  return Text(
-                    displayCity,
-                    style: const TextStyle(
-                      color: Color(0xFF10183F),
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  );
-                },
-              ),
-              const SizedBox(width: 4),
-              const Icon(
-                Icons.keyboard_arrow_down_rounded,
-                color: Color(0xFF10183F),
-                size: 18,
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 
