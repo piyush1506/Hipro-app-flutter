@@ -850,40 +850,91 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  // 1. Top Header: Hindustan Brand Logo + Location Dropdown
+  // 1. Top Header: User Profile Avatar & Name + Location Dropdown
   Widget _buildHindustanHeader(BuildContext context) {
+    final user = UserSession();
+    final photo = user.photoUrl;
+    final String displayName =
+        (user.name != null && user.name!.trim().isNotEmpty)
+            ? user.name!.trim()
+            : 'User';
+    final initials = displayName
+        .split(' ')
+        .map((e) => e.isNotEmpty ? e[0] : '')
+        .take(2)
+        .join()
+        .toUpperCase();
+
     return Row(
       children: [
-        // Brand Logo
-        const _HindustanBrandLogo(size: 38),
-        const SizedBox(width: 10),
-        // Title & Subtitle
-        const Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Hindustan',
-                style: TextStyle(
-                  color: Color(0xFF07358D),
-                  fontSize: 22,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: -0.5,
-                  height: 1.1,
+        // User Profile Avatar & Name (replaces Hindustan Brand Logo & Title)
+        Expanded(
+          child: InkWell(
+            onTap: widget.onOpenDrawer ?? () => widget.onSwitchTab?.call(4),
+            borderRadius: BorderRadius.circular(12),
+            child: Row(
+              children: [
+                Container(
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(color: const Color(0xFF0753ED), width: 1.5),
+                  ),
+                  child: CircleAvatar(
+                    radius: 19,
+                    backgroundColor: const Color(0xFFEFF6FF),
+                    foregroundImage: (photo != null && photo.isNotEmpty)
+                        ? NetworkImage(photo)
+                        : null,
+                    child: (photo == null || photo.isEmpty) && initials.isEmpty
+                        ? const Icon(
+                            Icons.person_rounded,
+                            size: 20,
+                            color: Color(0xFF0753ED),
+                          )
+                        : Text(
+                            initials.isEmpty ? 'U' : initials,
+                            style: const TextStyle(
+                              color: Color(0xFF0753ED),
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                  ),
                 ),
-              ),
-              SizedBox(height: 2),
-              Text(
-                'Everything You Need, In One App',
-                style: TextStyle(
-                  color: Color(0xFF062A79),
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w400,
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        displayName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Color(0xFF07358D),
+                          fontSize: 19,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: -0.4,
+                          height: 1.15,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      const Text(
+                        'Everything You Need, In One App',
+                        style: TextStyle(
+                          color: Color(0xFF062A79),
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w400,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
                 ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ],
+              ],
+            ),
           ),
         ),
         const SizedBox(width: 8),
@@ -2610,75 +2661,6 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 }
 
-class _HindustanBrandLogo extends StatelessWidget {
-  final double size;
-  const _HindustanBrandLogo({this.size = 38});
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      width: size,
-      height: size,
-      child: CustomPaint(
-        painter: _HindustanBrandLogoPainter(),
-      ),
-    );
-  }
-}
-
-class _HindustanBrandLogoPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final w = size.width;
-    final h = size.height;
-
-    // Left vertical bar (Gradient cyan to royal blue)
-    final leftPath = Path()
-      ..moveTo(0, h * 0.12)
-      ..lineTo(w * 0.36, 0)
-      ..lineTo(w * 0.36, h * 0.88)
-      ..lineTo(0, h)
-      ..close();
-
-    final leftPaint = Paint()
-      ..shader = const LinearGradient(
-        colors: [Color(0xFF38BDF8), Color(0xFF1D4ED8)],
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-      ).createShader(Rect.fromLTWH(0, 0, w * 0.36, h));
-    canvas.drawPath(leftPath, leftPaint);
-
-    // Right vertical bar (Gradient royal blue to deep navy)
-    final rightPath = Path()
-      ..moveTo(w * 0.64, 0)
-      ..lineTo(w, h * 0.12)
-      ..lineTo(w, h)
-      ..lineTo(w * 0.64, h * 0.88)
-      ..close();
-
-    final rightPaint = Paint()
-      ..shader = const LinearGradient(
-        colors: [Color(0xFF1D4ED8), Color(0xFF1E3A8A)],
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-      ).createShader(Rect.fromLTWH(w * 0.64, 0, w * 0.36, h));
-    canvas.drawPath(rightPath, rightPaint);
-
-    // Connecting horizontal chevron crossbar
-    final centerPath = Path()
-      ..moveTo(w * 0.36, h * 0.38)
-      ..lineTo(w * 0.64, h * 0.38)
-      ..lineTo(w * 0.64, h * 0.62)
-      ..lineTo(w * 0.36, h * 0.62)
-      ..close();
-
-    final centerPaint = Paint()..color = const Color(0xFF2563EB);
-    canvas.drawPath(centerPath, centerPaint);
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
-}
 
 class _SkylineBackdropPainter extends CustomPainter {
   @override
