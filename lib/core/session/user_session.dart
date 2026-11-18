@@ -18,12 +18,16 @@ import '../services/push_notification_service.dart';
   String? phone;
   String? city;
 
+  static const String defaultCity = 'Bhilwara';
+
   /// Global reactive notifier for selected city
-  final ValueNotifier<String> selectedCityNotifier = ValueNotifier<String>('');
+  final ValueNotifier<String> selectedCityNotifier =
+      ValueNotifier<String>(defaultCity);
 
   String? get userId => id;
-  String get selectedCity => city ?? '';
-  bool get hasSelectedCity => city != null && city!.trim().isNotEmpty;
+  String get selectedCity =>
+      (city != null && city!.trim().isNotEmpty) ? city! : defaultCity;
+  bool get hasSelectedCity => true;
 
   static const String _keyId = 'user_id';
   static const String _keyName = 'user_name';
@@ -44,7 +48,10 @@ import '../services/push_notification_service.dart';
     instance.token = _prefs?.getString(_keyToken);
     instance.photoUrl = _prefs?.getString(_keyPhoto);
     instance.phone = _prefs?.getString(_keyPhone);
-    instance.city = _prefs?.getString(_keyCity) ?? '';
+    final savedCity = _prefs?.getString(_keyCity);
+    instance.city = (savedCity != null && savedCity.trim().isNotEmpty)
+        ? savedCity.trim()
+        : defaultCity;
     instance.selectedCityNotifier.value = instance.city!;
 
     if (instance.token != null && instance.token!.isNotEmpty) {

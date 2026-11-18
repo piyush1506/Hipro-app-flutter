@@ -82,12 +82,6 @@ class _HomeScreenState extends State<HomeScreen> {
         appState.fetchDirectBookings();
       });
     }
-
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!UserSession().hasSelectedCity && mounted) {
-        CitySelectionSheet.show(context);
-      }
-    });
   }
 
   void _onCityChanged() {
@@ -114,128 +108,30 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFFAFCFF),
-      body: Container(
-        decoration: const BoxDecoration(
-          color: Color(0xFFFAFCFF),
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
-              Color(0xFFEBF2FD), // Soft airy ambient blue at the top
-              Color(0xFFF3F7FD), // Gentle transitional tint
-              Color(0xFFFAFCFF), // Crisp ultra-light base
-              Color(0xFFFAFCFF), // Clean base bottom
-            ],
-            stops: [0.0, 0.16, 0.45, 1.0],
-          ),
-        ),
-        child: Stack(
-          children: [
-            // Skyline & Mountain atmospheric backdrop behind header and location bar
-            Positioned(
-              top: 0,
-              left: 0,
-              right: 0,
-              height: 180,
-              child: CustomPaint(
-                painter: _SkylineBackdropPainter(),
-              ),
-            ),
-            // Top ambient glowing luminous orbs
-            Positioned(
-              top: -60,
-              left: -40,
-              child: Container(
-                width: 240,
-                height: 240,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: RadialGradient(
-                    colors: [
-                      const Color(0xFF0753ED).withValues(alpha: 0.08),
-                      const Color(0xFF0753ED).withValues(alpha: 0.0),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            Positioned(
-              top: 40,
-              right: -50,
-              child: Container(
-                width: 220,
-                height: 220,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: RadialGradient(
-                    colors: [
-                      const Color(0xFF38BDF8).withValues(alpha: 0.09),
-                      const Color(0xFF38BDF8).withValues(alpha: 0.0),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            // Bottom ambient glowing luminous orbs
-            Positioned(
-              bottom: -60,
-              right: -40,
-              child: Container(
-                width: 250,
-                height: 250,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: RadialGradient(
-                    colors: [
-                      const Color(0xFF0753ED).withValues(alpha: 0.07),
-                      const Color(0xFF0753ED).withValues(alpha: 0.0),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            Positioned(
-              bottom: 30,
-              left: -50,
-              child: Container(
-                width: 210,
-                height: 210,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: RadialGradient(
-                    colors: [
-                      const Color(0xFF38BDF8).withValues(alpha: 0.08),
-                      const Color(0xFF38BDF8).withValues(alpha: 0.0),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            // Main Content
-            SafeArea(
-              child: RefreshIndicator(
-                onRefresh: () async {
-                  _reloadServices();
-                  await Future.wait([
-                    _servicesFuture,
-                    _slidesFuture,
-                    _offersFuture,
-                    appState.fetchRequests(),
-                    appState.fetchQuotations(),
-                    appState.fetchNotifications(),
-                  ]);
-                },
-                color: const Color(0xFF0753ED),
-                backgroundColor: Colors.white,
-                child: SingleChildScrollView(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      // 1. Top Header: Hindustan Logo + Location Dropdown
-                      _buildHindustanHeader(context),
+      backgroundColor: const Color(0xFFF8FAFC),
+      body: SafeArea(
+        child: RefreshIndicator(
+          onRefresh: () async {
+            _reloadServices();
+            await Future.wait([
+              _servicesFuture,
+              _slidesFuture,
+              _offersFuture,
+              appState.fetchRequests(),
+              appState.fetchQuotations(),
+              appState.fetchNotifications(),
+            ]);
+          },
+          color: const Color(0xFF0F172A),
+          backgroundColor: Colors.white,
+          child: SingleChildScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // 1. Top Header: User Profile Avatar & Name + Location Dropdown
+                _buildHindustanHeader(context),
 
                       const SizedBox(height: 14),
 
@@ -378,11 +274,8 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
             ),
-          ],
-        ),
-      ),
-    );
-  }
+          );
+        }
 
   void _showImagePreviewDialog(
     BuildContext context,
@@ -874,11 +767,11 @@ class _HomeScreenState extends State<HomeScreen> {
                 Container(
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    border: Border.all(color: const Color(0xFF0753ED), width: 1.5),
+                    border: Border.all(color: const Color(0xFFE2E8F0), width: 1.5),
                   ),
                   child: CircleAvatar(
                     radius: 19,
-                    backgroundColor: const Color(0xFFEFF6FF),
+                    backgroundColor: const Color(0xFFF1F5F9),
                     foregroundImage: (photo != null && photo.isNotEmpty)
                         ? NetworkImage(photo)
                         : null,
@@ -886,12 +779,12 @@ class _HomeScreenState extends State<HomeScreen> {
                         ? const Icon(
                             Icons.person_rounded,
                             size: 20,
-                            color: Color(0xFF0753ED),
+                            color: Color(0xFF475569),
                           )
                         : Text(
                             initials.isEmpty ? 'U' : initials,
                             style: const TextStyle(
-                              color: Color(0xFF0753ED),
+                              color: Color(0xFF0F172A),
                               fontSize: 13,
                               fontWeight: FontWeight.w700,
                             ),
@@ -909,8 +802,8 @@ class _HomeScreenState extends State<HomeScreen> {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
-                          color: Color(0xFF07358D),
-                          fontSize: 19,
+                          color: Color(0xFF0F172A),
+                          fontSize: 18,
                           fontWeight: FontWeight.w700,
                           letterSpacing: -0.4,
                           height: 1.15,
@@ -920,7 +813,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       const Text(
                         'Everything You Need, In One App',
                         style: TextStyle(
-                          color: Color(0xFF062A79),
+                          color: Color(0xFF64748B),
                           fontSize: 11.5,
                           fontWeight: FontWeight.w400,
                         ),
@@ -942,12 +835,12 @@ class _HomeScreenState extends State<HomeScreen> {
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6.5),
             decoration: BoxDecoration(
-              color: const Color(0xFFF8FAFF),
+              color: Colors.white,
               borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: const Color(0xFFDDE5FF), width: 0.8),
+              border: Border.all(color: const Color(0xFFE2E8F0), width: 1.0),
               boxShadow: [
                 BoxShadow(
-                  color: const Color(0xFF10183F).withValues(alpha: 0.04),
+                  color: Colors.black.withValues(alpha: 0.03),
                   blurRadius: 6,
                   offset: const Offset(0, 2),
                 ),
@@ -958,7 +851,7 @@ class _HomeScreenState extends State<HomeScreen> {
               children: [
                 const Icon(
                   Icons.location_on_rounded,
-                  color: Color(0xFF0753ED),
+                  color: Color(0xFF0F172A),
                   size: 15,
                 ),
                 const SizedBox(width: 4),
@@ -975,7 +868,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
-                          color: Color(0xFF10183F),
+                          color: Color(0xFF0F172A),
                           fontSize: 12.5,
                           fontWeight: FontWeight.w600,
                         ),
@@ -986,7 +879,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 const SizedBox(width: 2),
                 const Icon(
                   Icons.keyboard_arrow_down_rounded,
-                  color: Color(0xFF10183F),
+                  color: Color(0xFF64748B),
                   size: 16,
                 ),
               ],
@@ -1198,36 +1091,36 @@ class _HomeScreenState extends State<HomeScreen> {
       {
         'title': 'Hipro',
         'subtitle': 'Construction &\nHome Services',
-        'bgColor': const Color(0xFFEAF2FE),
-        'borderColor': const Color(0xFFD6E3F9),
-        'btnColor': const Color(0xFF0753ED),
+        'bgColor': Colors.white,
+        'borderColor': const Color(0xFFE2E8F0),
+        'btnColor': const Color(0xFF64748B),
         'iconWidget': const _HiproCategoryIcon(size: 36),
         'action': () => widget.onSwitchTab?.call(1),
       },
       {
         'title': 'FreshInBasket',
         'subtitle': 'Fruits & Vegetables',
-        'bgColor': const Color(0xFFEBF8F1),
-        'borderColor': const Color(0xFFD0EFE0),
-        'btnColor': const Color(0xFF008954),
+        'bgColor': Colors.white,
+        'borderColor': const Color(0xFFE2E8F0),
+        'btnColor': const Color(0xFF64748B),
         'iconWidget': const _FreshCategoryIcon(size: 36),
         'action': () => _showFreshInBasketSheet(context),
       },
       {
         'title': 'Fashion Basket',
         'subtitle': 'Fashion & Lifestyle',
-        'bgColor': const Color(0xFFFDF1F5),
-        'borderColor': const Color(0xFFFCDDE6),
-        'btnColor': const Color(0xFFD81B60),
+        'bgColor': Colors.white,
+        'borderColor': const Color(0xFFE2E8F0),
+        'btnColor': const Color(0xFF64748B),
         'iconWidget': const _FashionCategoryIcon(size: 36),
         'action': () => _showFashionBasketSheet(context),
       },
       {
         'title': 'Adventure',
         'subtitle': 'Travel & Experiences',
-        'bgColor': const Color(0xFFFFF6EB),
-        'borderColor': const Color(0xFFFDE8D1),
-        'btnColor': const Color(0xFFE65100),
+        'bgColor': Colors.white,
+        'borderColor': const Color(0xFFE2E8F0),
+        'btnColor': const Color(0xFF64748B),
         'iconWidget': const _AdventureCategoryIcon(size: 36),
         'action': () => MainNavScreen.switchToAdventure(context),
       },
@@ -1242,7 +1135,7 @@ class _HomeScreenState extends State<HomeScreen> {
             const Text(
               'Explore Categories',
               style: TextStyle(
-                color: Color(0xFF10183F),
+                color: Color(0xFF0F172A),
                 fontSize: 18,
                 fontWeight: FontWeight.w700,
                 letterSpacing: -0.3,
@@ -1256,7 +1149,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   Text(
                     'View All',
                     style: TextStyle(
-                      color: Color(0xFF0753ED),
+                      color: Color(0xFF0F172A),
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
                     ),
@@ -1264,7 +1157,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   SizedBox(width: 3),
                   Icon(
                     Icons.arrow_forward_rounded,
-                    color: Color(0xFF0753ED),
+                    color: Color(0xFF0F172A),
                     size: 14,
                   ),
                 ],
@@ -1307,12 +1200,19 @@ class _HomeScreenState extends State<HomeScreen> {
       child: Container(
         padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
         decoration: BoxDecoration(
-          color: cat['bgColor'] as Color,
+          color: Colors.white,
           borderRadius: BorderRadius.circular(16),
           border: Border.all(
-            color: cat['borderColor'] as Color,
+            color: const Color(0xFFE2E8F0),
             width: 1.0,
           ),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.02),
+              blurRadius: 8,
+              offset: const Offset(0, 2),
+            ),
+          ],
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1326,13 +1226,13 @@ class _HomeScreenState extends State<HomeScreen> {
                   width: 26,
                   height: 26,
                   decoration: const BoxDecoration(
-                    color: Colors.white,
+                    color: Color(0xFFF1F5F9),
                     shape: BoxShape.circle,
                   ),
-                  child: Icon(
+                  child: const Icon(
                     Icons.arrow_forward_rounded,
                     size: 14,
-                    color: cat['btnColor'] as Color,
+                    color: Color(0xFF64748B),
                   ),
                 ),
               ],
@@ -1341,9 +1241,9 @@ class _HomeScreenState extends State<HomeScreen> {
             Text(
               cat['title'] as String,
               style: const TextStyle(
-                color: Color(0xFF10183F),
+                color: Color(0xFF0F172A),
                 fontSize: 14,
-                fontWeight: FontWeight.w600,
+                fontWeight: FontWeight.w700,
               ),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
@@ -1352,7 +1252,7 @@ class _HomeScreenState extends State<HomeScreen> {
             Text(
               (cat['subtitle'] as String).replaceAll('\n', ' '),
               style: const TextStyle(
-                color: Color(0xFF485A86),
+                color: Color(0xFF64748B),
                 fontSize: 11.5,
                 height: 1.25,
                 fontWeight: FontWeight.w400,
@@ -1372,7 +1272,7 @@ class _HomeScreenState extends State<HomeScreen> {
       {
         'title': 'My Requests',
         'icon': Icons.assignment_outlined,
-        'color': const Color(0xFF0753ED),
+        'color': const Color(0xFF334155),
         'onTap': () {
           Navigator.of(context).push(
             MaterialPageRoute(
@@ -1384,7 +1284,7 @@ class _HomeScreenState extends State<HomeScreen> {
       {
         'title': 'My Orders',
         'icon': Icons.shopping_bag_outlined,
-        'color': const Color(0xFF0753ED),
+        'color': const Color(0xFF334155),
         'onTap': () {
           Navigator.of(context).push(
             MaterialPageRoute(
@@ -1396,7 +1296,7 @@ class _HomeScreenState extends State<HomeScreen> {
       {
         'title': 'Offers & Deals',
         'icon': Icons.percent_rounded,
-        'color': const Color(0xFF0753ED),
+        'color': const Color(0xFF334155),
         'onTap': () {
           Navigator.of(context).push(
             MaterialPageRoute(
@@ -1408,13 +1308,13 @@ class _HomeScreenState extends State<HomeScreen> {
       {
         'title': 'Reviews',
         'icon': Icons.star_rounded,
-        'color': const Color(0xFFFFAB00),
+        'color': const Color(0xFFD97706),
         'onTap': () => _showReviewsSheet(context),
       },
       {
         'title': 'Support',
         'icon': Icons.headset_mic_outlined,
-        'color': const Color(0xFF0753ED),
+        'color': const Color(0xFF334155),
         'onTap': () {
           ChatSheet.show(
             context,
@@ -1431,7 +1331,7 @@ class _HomeScreenState extends State<HomeScreen> {
         const Text(
           'Quick Access',
           style: TextStyle(
-            color: Color(0xFF10183F),
+            color: Color(0xFF0F172A),
             fontSize: 18,
             fontWeight: FontWeight.w700,
             letterSpacing: -0.3,
@@ -1454,10 +1354,10 @@ class _HomeScreenState extends State<HomeScreen> {
                     decoration: BoxDecoration(
                       color: Colors.white,
                       borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: const Color(0xFFDDE5FF)),
+                      border: Border.all(color: const Color(0xFFE2E8F0)),
                       boxShadow: [
                         BoxShadow(
-                          color: const Color(0xFF10183F).withValues(alpha: 0.03),
+                          color: Colors.black.withValues(alpha: 0.02),
                           blurRadius: 6,
                           offset: const Offset(0, 2),
                         ),
@@ -1476,7 +1376,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           item['title'] as String,
                           textAlign: TextAlign.center,
                           style: const TextStyle(
-                            color: Color(0xFF10183F),
+                            color: Color(0xFF334155),
                             fontSize: 10.5,
                             fontWeight: FontWeight.w500,
                           ),
@@ -1504,9 +1404,16 @@ class _HomeScreenState extends State<HomeScreen> {
           child: Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: const Color(0xFFEEF4FD),
+              color: Colors.white,
               borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: const Color(0xFFD2E2FC)),
+              border: Border.all(color: const Color(0xFFE2E8F0)),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.02),
+                  blurRadius: 8,
+                  offset: const Offset(0, 2),
+                ),
+              ],
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1518,7 +1425,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       child: Text(
                         'Popular Services – Hipro',
                         style: TextStyle(
-                          color: Color(0xFF10275D),
+                          color: Color(0xFF0F172A),
                           fontSize: 11,
                           fontWeight: FontWeight.w600,
                         ),
@@ -1534,7 +1441,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           Text(
                             'View All',
                             style: TextStyle(
-                              color: Color(0xFF0753ED),
+                              color: Color(0xFF0F172A),
                               fontSize: 10,
                               fontWeight: FontWeight.w600,
                             ),
@@ -1542,7 +1449,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           Icon(
                             Icons.arrow_forward_rounded,
                             size: 10,
-                            color: Color(0xFF0753ED),
+                            color: Color(0xFF0F172A),
                           ),
                         ],
                       ),
@@ -1565,7 +1472,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           width: 62,
                           height: 62,
                           color: Colors.white,
-                          child: const Icon(Icons.home_work_outlined, color: Color(0xFF0753ED)),
+                          child: const Icon(Icons.home_work_outlined, color: Color(0xFF64748B)),
                         ),
                       ),
                     ),
@@ -1577,7 +1484,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           const Text(
                             'Interior Design &\nHome Renovation',
                             style: TextStyle(
-                              color: Color(0xFF10183F),
+                              color: Color(0xFF0F172A),
                               fontSize: 11,
                               fontWeight: FontWeight.w600,
                               height: 1.2,
@@ -1588,13 +1495,13 @@ class _HomeScreenState extends State<HomeScreen> {
                           const SizedBox(height: 4),
                           const Row(
                             children: [
-                              Icon(Icons.star_rounded, color: Color(0xFFFFAB00), size: 13),
+                              Icon(Icons.star_rounded, color: Color(0xFFF59E0B), size: 13),
                               SizedBox(width: 2),
                               Expanded(
                                 child: Text(
                                   '4.8 (1.2k reviews)',
                                   style: TextStyle(
-                                    color: Color(0xFF1C346B),
+                                    color: Color(0xFF64748B),
                                     fontSize: 9.5,
                                     fontWeight: FontWeight.w500,
                                   ),
@@ -1608,7 +1515,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           ElevatedButton(
                             onPressed: () => widget.onSwitchTab?.call(1),
                             style: ElevatedButton.styleFrom(
-                              backgroundColor: const Color(0xFF0753ED),
+                              backgroundColor: const Color(0xFF0F172A),
                               foregroundColor: Colors.white,
                               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                               minimumSize: Size.zero,
@@ -1637,9 +1544,16 @@ class _HomeScreenState extends State<HomeScreen> {
           child: Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: const Color(0xFFEAF7F0),
+              color: Colors.white,
               borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: const Color(0xFFC8EED9)),
+              border: Border.all(color: const Color(0xFFE2E8F0)),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.02),
+                  blurRadius: 8,
+                  offset: const Offset(0, 2),
+                ),
+              ],
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1651,7 +1565,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       child: Text(
                         'Fresh Picks – FreshInBasket',
                         style: TextStyle(
-                          color: Color(0xFF0B4126),
+                          color: Color(0xFF0F172A),
                           fontSize: 11,
                           fontWeight: FontWeight.w600,
                         ),
@@ -1667,7 +1581,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           Text(
                             'View All',
                             style: TextStyle(
-                              color: Color(0xFF008954),
+                              color: Color(0xFF0F172A),
                               fontSize: 10,
                               fontWeight: FontWeight.w600,
                             ),
@@ -1675,7 +1589,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           Icon(
                             Icons.arrow_forward_rounded,
                             size: 10,
-                            color: Color(0xFF008954),
+                            color: Color(0xFF0F172A),
                           ),
                         ],
                       ),
@@ -1698,7 +1612,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           width: 62,
                           height: 62,
                           color: Colors.white,
-                          child: const Icon(Icons.shopping_basket_outlined, color: Color(0xFF008954)),
+                          child: const Icon(Icons.shopping_basket_outlined, color: Color(0xFF2E7D32)),
                         ),
                       ),
                     ),
@@ -1710,7 +1624,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           const Text(
                             'Fresh Fruits &\nVegetables',
                             style: TextStyle(
-                              color: Color(0xFF10183F),
+                              color: Color(0xFF0F172A),
                               fontSize: 11,
                               fontWeight: FontWeight.w600,
                               height: 1.2,
@@ -1721,13 +1635,13 @@ class _HomeScreenState extends State<HomeScreen> {
                           const SizedBox(height: 4),
                           const Row(
                             children: [
-                              Icon(Icons.star_rounded, color: Color(0xFFFFAB00), size: 13),
+                              Icon(Icons.star_rounded, color: Color(0xFFF59E0B), size: 13),
                               SizedBox(width: 2),
                               Expanded(
                                 child: Text(
                                   '4.7 (856 reviews)',
                                   style: TextStyle(
-                                    color: Color(0xFF1C346B),
+                                    color: Color(0xFF64748B),
                                     fontSize: 9.5,
                                     fontWeight: FontWeight.w500,
                                   ),
@@ -1741,7 +1655,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           ElevatedButton(
                             onPressed: () => _showFreshInBasketSheet(context),
                             style: ElevatedButton.styleFrom(
-                              backgroundColor: const Color(0xFF008954),
+                              backgroundColor: const Color(0xFF2E7D32),
                               foregroundColor: Colors.white,
                               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                               minimumSize: Size.zero,
@@ -1775,8 +1689,15 @@ class _HomeScreenState extends State<HomeScreen> {
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(20),
-        color: const Color(0xFFFFF0F2),
-        border: Border.all(color: const Color(0xFFFED4DC)),
+        color: Colors.white,
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.02),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
       ),
       child: Row(
         children: [
@@ -1790,7 +1711,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 Text(
                   'Special Offers for You!',
                   style: TextStyle(
-                    color: Color(0xFF10183F),
+                    color: Color(0xFF0F172A),
                     fontSize: 13.5,
                     fontWeight: FontWeight.w700,
                   ),
@@ -1799,7 +1720,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 Text(
                   'Save more across all categories',
                   style: TextStyle(
-                    color: Color(0xFF485A86),
+                    color: Color(0xFF64748B),
                     fontSize: 11,
                     fontWeight: FontWeight.w400,
                   ),
@@ -1816,7 +1737,7 @@ class _HomeScreenState extends State<HomeScreen> {
               );
             },
             style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFFE8242B),
+              backgroundColor: const Color(0xFF0F172A),
               foregroundColor: Colors.white,
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               elevation: 0,
@@ -1959,10 +1880,10 @@ class _HomeScreenState extends State<HomeScreen> {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(30),
-        border: Border.all(color: const Color(0xFFDDE5FF)),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF10183F).withValues(alpha: 0.04),
+            color: Colors.black.withValues(alpha: 0.03),
             blurRadius: 10,
             offset: const Offset(0, 3),
           ),
@@ -1972,7 +1893,7 @@ class _HomeScreenState extends State<HomeScreen> {
         controller: _searchController,
         onChanged: (val) => setState(() => _searchQuery = val.trim()),
         style: const TextStyle(
-          color: Color(0xFF10183F),
+          color: Color(0xFF0F172A),
           fontSize: 13.5,
           fontWeight: FontWeight.w500,
         ),
@@ -1983,7 +1904,7 @@ class _HomeScreenState extends State<HomeScreen> {
           contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           prefixIcon: const Icon(
             Icons.search_rounded,
-            color: Color(0xFF485A86),
+            color: Color(0xFF64748B),
             size: 21,
           ),
           suffixIcon: _searchQuery.isNotEmpty
@@ -1991,7 +1912,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   splashRadius: 18,
                   icon: const Icon(
                     Icons.close_rounded,
-                    color: Color(0xFF485A86),
+                    color: Color(0xFF64748B),
                     size: 18,
                   ),
                   onPressed: () {
@@ -2002,7 +1923,7 @@ class _HomeScreenState extends State<HomeScreen> {
               : null,
           hintText: 'Search services, products or experiences...',
           hintStyle: const TextStyle(
-            color: Color(0xFF485A86),
+            color: Color(0xFF94A3B8),
             fontSize: 13.5,
             fontWeight: FontWeight.w400,
           ),
@@ -2656,64 +2577,6 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
   }
-}
-
-
-class _SkylineBackdropPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final w = size.width;
-    final h = size.height;
-
-    // Distant mountain layer (faint soft blue)
-    final backMountain = Path()
-      ..moveTo(0, h * 0.70)
-      ..cubicTo(w * 0.20, h * 0.45, w * 0.35, h * 0.65, w * 0.50, h * 0.42)
-      ..cubicTo(w * 0.65, h * 0.22, w * 0.80, h * 0.60, w, h * 0.35)
-      ..lineTo(w, h)
-      ..lineTo(0, h)
-      ..close();
-
-    final backPaint = Paint()
-      ..shader = LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: [
-          const Color(0xFFD6E4F8).withValues(alpha: 0.38),
-          const Color(0xFFFAFCFF).withValues(alpha: 0.0),
-        ],
-      ).createShader(Rect.fromLTWH(0, 0, w, h));
-    canvas.drawPath(backMountain, backPaint);
-
-    // Closer skyline silhouette layer (subtle rooftops and hills)
-    final frontSkyline = Path()
-      ..moveTo(0, h * 0.82)
-      ..lineTo(w * 0.12, h * 0.82)
-      ..lineTo(w * 0.12, h * 0.72)
-      ..lineTo(w * 0.18, h * 0.72)
-      ..lineTo(w * 0.18, h * 0.82)
-      ..cubicTo(w * 0.30, h * 0.65, w * 0.42, h * 0.76, w * 0.55, h * 0.58)
-      ..lineTo(w * 0.62, h * 0.58)
-      ..lineTo(w * 0.62, h * 0.78)
-      ..cubicTo(w * 0.75, h * 0.62, w * 0.88, h * 0.72, w, h * 0.65)
-      ..lineTo(w, h)
-      ..lineTo(0, h)
-      ..close();
-
-    final frontPaint = Paint()
-      ..shader = LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: [
-          const Color(0xFFC8DCF5).withValues(alpha: 0.32),
-          const Color(0xFFFAFCFF).withValues(alpha: 0.0),
-        ],
-      ).createShader(Rect.fromLTWH(0, 0, w, h));
-    canvas.drawPath(frontSkyline, frontPaint);
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
 class _HiproCategoryIcon extends StatelessWidget {
