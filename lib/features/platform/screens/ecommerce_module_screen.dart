@@ -715,7 +715,7 @@ class _EcommerceModuleScreenState extends State<EcommerceModuleScreen> {
                         gridDelegate:
                             const SliverGridDelegateWithFixedCrossAxisCount(
                               crossAxisCount: 2,
-                              childAspectRatio: 0.68,
+                              childAspectRatio: 0.60,
                               crossAxisSpacing: 12,
                               mainAxisSpacing: 12,
                             ),
@@ -751,7 +751,7 @@ class _EcommerceModuleScreenState extends State<EcommerceModuleScreen> {
                                       ),
                                       child: CachedNetworkImage(
                                         imageUrl: product.imageUrl,
-                                        height: 124,
+                                        height: 114,
                                         width: double.infinity,
                                         fit: BoxFit.cover,
                                         placeholder: (_, _) =>
@@ -763,12 +763,12 @@ class _EcommerceModuleScreenState extends State<EcommerceModuleScreen> {
                                                 0xFFF8FAFC,
                                               ),
                                               child: Container(
-                                                height: 124,
+                                                height: 114,
                                                 color: Colors.white,
                                               ),
                                             ),
                                         errorWidget: (_, _, _) => Container(
-                                          height: 124,
+                                          height: 114,
                                           color: const Color(0xFFF1F5F9),
                                           child: const Icon(
                                             Icons.image_not_supported_outlined,
@@ -806,144 +806,146 @@ class _EcommerceModuleScreenState extends State<EcommerceModuleScreen> {
                                 ),
 
                                 // Details
-                                Padding(
-                                  padding: const EdgeInsets.all(10),
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        product.name,
-                                        maxLines: 2,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
-                                          fontSize: 12.5,
-                                          fontWeight: FontWeight.w700,
-                                          color: Color(0xFF0F172A),
-                                          height: 1.25,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 3),
-                                      Text(
-                                        product.unit,
-                                        style: const TextStyle(
-                                          color: Color(0xFF64748B),
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.w500,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 8),
-                                      Row(
-                                        children: [
-                                          Text(
-                                            '₹${_formatMoney(product.price)}',
-                                            style: TextStyle(
-                                              fontSize: 14,
-                                              fontWeight: FontWeight.w900,
-                                              color: widget.themeColor,
-                                            ),
+                                Expanded(
+                                  child: Padding(
+                                    padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          product.name,
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            fontSize: 12.5,
+                                            fontWeight: FontWeight.w700,
+                                            color: Color(0xFF0F172A),
+                                            height: 1.25,
                                           ),
-                                          if (product.mrp > product.price) ...[
-                                            const SizedBox(width: 4),
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          product.unit,
+                                          style: const TextStyle(
+                                            color: Color(0xFF64748B),
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w500,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 4),
+                                        Row(
+                                          children: [
                                             Text(
-                                              '₹${_formatMoney(product.mrp)}',
-                                              style: const TextStyle(
-                                                fontSize: 11,
-                                                color: Color(0xFF94A3B8),
-                                                decoration:
-                                                    TextDecoration.lineThrough,
-                                              ),
-                                            ),
-                                          ],
-                                        ],
-                                      ),
-                                      const SizedBox(height: 8),
-
-                                      // Add to Cart Button or Stepper
-                                      qty == 0
-                                          ? SizedBox(
-                                              width: double.infinity,
-                                              height: 32,
-                                              child: OutlinedButton(
-                                                onPressed: product.inStock
-                                                    ? () => _incrementQuantity(
-                                                        product,
-                                                      )
-                                                    : null,
-                                                style: OutlinedButton.styleFrom(
-                                                  foregroundColor:
-                                                      widget.themeColor,
-                                                  side: BorderSide(
-                                                    color: widget.themeColor,
-                                                  ),
-                                                  shape: RoundedRectangleBorder(
-                                                    borderRadius:
-                                                        BorderRadius.circular(
-                                                          8,
-                                                        ),
-                                                  ),
-                                                  padding: EdgeInsets.zero,
-                                                ),
-                                                child: Text(
-                                                  product.inStock
-                                                      ? 'ADD'
-                                                      : 'OUT OF STOCK',
-                                                  style: const TextStyle(
-                                                    fontSize: 11.5,
-                                                    fontWeight: FontWeight.w800,
-                                                  ),
-                                                ),
-                                              ),
-                                            )
-                                          : Container(
-                                              height: 32,
-                                              decoration: BoxDecoration(
+                                              '₹${_formatMoney(product.price)}',
+                                              style: TextStyle(
+                                                fontSize: 14,
+                                                fontWeight: FontWeight.w900,
                                                 color: widget.themeColor,
-                                                borderRadius:
-                                                    BorderRadius.circular(8),
-                                              ),
-                                              child: Row(
-                                                mainAxisAlignment:
-                                                    MainAxisAlignment
-                                                        .spaceBetween,
-                                                children: [
-                                                  IconButton(
-                                                    padding: EdgeInsets.zero,
-                                                    icon: const Icon(
-                                                      Icons.remove,
-                                                      size: 16,
-                                                      color: Colors.white,
-                                                    ),
-                                                    onPressed: () =>
-                                                        _decrementQuantity(
-                                                          product,
-                                                        ),
-                                                  ),
-                                                  Text(
-                                                    _formatQty(qty),
-                                                    style: const TextStyle(
-                                                      color: Colors.white,
-                                                      fontWeight:
-                                                          FontWeight.w800,
-                                                      fontSize: 12,
-                                                    ),
-                                                  ),
-                                                  IconButton(
-                                                    padding: EdgeInsets.zero,
-                                                    icon: const Icon(
-                                                      Icons.add,
-                                                      size: 16,
-                                                      color: Colors.white,
-                                                    ),
-                                                    onPressed: () =>
-                                                        _incrementQuantity(
-                                                          product,
-                                                        ),
-                                                  ),
-                                                ],
                                               ),
                                             ),
-                                    ],
+                                            if (product.mrp > product.price) ...[
+                                              const SizedBox(width: 4),
+                                              Text(
+                                                '₹${_formatMoney(product.mrp)}',
+                                                style: const TextStyle(
+                                                  fontSize: 11,
+                                                  color: Color(0xFF94A3B8),
+                                                  decoration:
+                                                      TextDecoration.lineThrough,
+                                                ),
+                                              ),
+                                            ],
+                                          ],
+                                        ),
+                                        const Spacer(),
+
+                                        // Add to Cart Button or Stepper
+                                        qty == 0
+                                            ? SizedBox(
+                                                width: double.infinity,
+                                                height: 32,
+                                                child: OutlinedButton(
+                                                  onPressed: product.inStock
+                                                      ? () => _incrementQuantity(
+                                                          product,
+                                                        )
+                                                      : null,
+                                                  style: OutlinedButton.styleFrom(
+                                                    foregroundColor:
+                                                        widget.themeColor,
+                                                    side: BorderSide(
+                                                      color: widget.themeColor,
+                                                    ),
+                                                    shape: RoundedRectangleBorder(
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                            8,
+                                                          ),
+                                                    ),
+                                                    padding: EdgeInsets.zero,
+                                                  ),
+                                                  child: Text(
+                                                    product.inStock
+                                                        ? 'ADD'
+                                                        : 'OUT OF STOCK',
+                                                    style: const TextStyle(
+                                                      fontSize: 11.5,
+                                                      fontWeight: FontWeight.w800,
+                                                    ),
+                                                  ),
+                                                ),
+                                              )
+                                            : Container(
+                                                height: 32,
+                                                decoration: BoxDecoration(
+                                                  color: widget.themeColor,
+                                                  borderRadius:
+                                                      BorderRadius.circular(8),
+                                                ),
+                                                child: Row(
+                                                  mainAxisAlignment:
+                                                      MainAxisAlignment
+                                                          .spaceBetween,
+                                                  children: [
+                                                    IconButton(
+                                                      padding: EdgeInsets.zero,
+                                                      icon: const Icon(
+                                                        Icons.remove,
+                                                        size: 16,
+                                                        color: Colors.white,
+                                                      ),
+                                                      onPressed: () =>
+                                                          _decrementQuantity(
+                                                            product,
+                                                          ),
+                                                    ),
+                                                    Text(
+                                                      _formatQty(qty),
+                                                      style: const TextStyle(
+                                                        color: Colors.white,
+                                                        fontWeight:
+                                                            FontWeight.w800,
+                                                        fontSize: 12,
+                                                      ),
+                                                    ),
+                                                    IconButton(
+                                                      padding: EdgeInsets.zero,
+                                                      icon: const Icon(
+                                                        Icons.add,
+                                                        size: 16,
+                                                        color: Colors.white,
+                                                      ),
+                                                      onPressed: () =>
+                                                          _incrementQuantity(
+                                                            product,
+                                                          ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                      ],
+                                    ),
                                   ),
                                 ),
                               ],
