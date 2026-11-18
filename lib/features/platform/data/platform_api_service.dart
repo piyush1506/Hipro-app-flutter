@@ -5,6 +5,7 @@ import '../models/ecommerce_product_model.dart';
 import '../models/freshinbasket_models.dart';
 import '../models/platform_category_model.dart';
 import '../models/universal_search_result_model.dart';
+import 'fib_config.dart';
 
 class PlatformFeedResponse {
   final String source;
@@ -25,7 +26,7 @@ class PlatformFeedResponse {
 }
 
 class PlatformApiService {
-  static const String freshInBasketBaseUrl = 'https://freshinbasket.com';
+  static const String freshInBasketBaseUrl = FibConfig.baseUrl;
 
   final ApiClient _client;
 
@@ -34,10 +35,12 @@ class PlatformApiService {
   /// Fetches platform categories dynamically configured via Admin & Gateway
   Future<List<PlatformCategory>> fetchCategories() async {
     try {
-      final res = await _client.dio.get('/api/v1/platform/categories');
+      final res = await _client.dio.get('/platform/categories');
       if (res.data is Map && res.data['categories'] is List) {
         final list = res.data['categories'] as List;
-        return list.map((c) => PlatformCategory.fromJson(Map<String, dynamic>.from(c))).toList();
+        return list
+            .map((c) => PlatformCategory.fromJson(Map<String, dynamic>.from(c)))
+            .toList();
       }
     } catch (_) {}
     return [];
@@ -48,7 +51,9 @@ class PlatformApiService {
     final slug = categorySlug.toLowerCase().trim();
 
     // 1. Direct integration for FreshInBasket
-    if (slug == 'freshinbasket' || slug == 'fresh_in_basket' || slug == 'grocery') {
+    if (slug == 'freshinbasket' ||
+        slug == 'fresh_in_basket' ||
+        slug == 'grocery') {
       final fibFeed = await _fetchFreshInBasketFeed();
       if (fibFeed != null && fibFeed.products.isNotEmpty) {
         return fibFeed;
@@ -57,19 +62,27 @@ class PlatformApiService {
 
     // 2. Gateway Proxy
     try {
-      final res = await _client.dio.get('/api/v1/platform/categories/$categorySlug/feed');
+      final res = await _client.dio.get(
+        '/platform/categories/$categorySlug/feed',
+      );
       if (res.data is Map) {
         final data = res.data as Map;
         final source = data['source']?.toString() ?? 'Gateway';
         final moduleType = data['moduleType']?.toString() ?? 'ecommerce';
 
-        final banner = data['banner'] is Map ? Map<String, dynamic>.from(data['banner']) : null;
-        final tags = (data['tags'] as List?)?.map((t) => t.toString()).toList() ?? ['All'];
+        final banner = data['banner'] is Map
+            ? Map<String, dynamic>.from(data['banner'])
+            : null;
+        final tags =
+            (data['tags'] as List?)?.map((t) => t.toString()).toList() ??
+            ['All'];
 
         List<EcommerceProduct> products = [];
         if (data['products'] is List) {
           products = (data['products'] as List)
-              .map((p) => EcommerceProduct.fromJson(Map<String, dynamic>.from(p)))
+              .map(
+                (p) => EcommerceProduct.fromJson(Map<String, dynamic>.from(p)),
+              )
               .toList();
         }
 
@@ -99,9 +112,7 @@ class PlatformApiService {
         baseUrl: freshInBasketBaseUrl,
         connectTimeout: const Duration(seconds: 12),
         receiveTimeout: const Duration(seconds: 12),
-        headers: {
-          'Accept': 'application/json',
-        },
+        headers: {'Accept': 'application/json'},
       ),
     );
 
@@ -109,8 +120,22 @@ class PlatformApiService {
       // Concurrently fetch products, categories, and home feed
       final responses = await Future.wait([
         dio.get('/api/v1/products/'),
-        dio.get('/api/v1/categories/').catchError((_) => Response(requestOptions: RequestOptions(path: ''), data: [])),
-        dio.get('/api/v1/home/').catchError((_) => Response(requestOptions: RequestOptions(path: ''), data: {})),
+        dio
+            .get('/api/v1/categories/')
+            .catchError(
+              (_) => Response(
+                requestOptions: RequestOptions(path: ''),
+                data: [],
+              ),
+            ),
+        dio
+            .get('/api/v1/home/')
+            .catchError(
+              (_) => Response(
+                requestOptions: RequestOptions(path: ''),
+                data: {},
+              ),
+            ),
       ]);
 
       final productsRes = responses[0];
@@ -130,7 +155,8 @@ class PlatformApiService {
         for (final item in categoriesRes.data as List) {
           final name = item['name']?.toString();
           if (name != null && name.trim().isNotEmpty) {
-            final formatted = name.trim()[0].toUpperCase() + name.trim().substring(1);
+            final formatted =
+                name.trim()[0].toUpperCase() + name.trim().substring(1);
             if (!tags.contains(formatted)) {
               tags.add(formatted);
             }
@@ -175,14 +201,17 @@ class PlatformApiService {
   }
 
   /// Universal Federated Search across All Modules (Services, Fresh Produce, Fashion)
-  Future<List<UniversalSearchResult>> searchAll(String query, {String? city}) async {
+  Future<List<UniversalSearchResult>> searchAll(
+    String query, {
+    String? city,
+  }) async {
     if (query.trim().isEmpty) return [];
     final results = <UniversalSearchResult>[];
 
     // 1. Search Gateway
     try {
       final res = await _client.dio.get(
-        '/api/v1/platform/search',
+        '/platform/search',
         queryParameters: {
           'q': query.trim(),
           if (city != null && city.isNotEmpty) 'city': city.trim(),
@@ -190,17 +219,24 @@ class PlatformApiService {
       );
       if (res.data is Map && res.data['results'] is List) {
         final list = res.data['results'] as List;
-        results.addAll(list.map((item) => UniversalSearchResult.fromJson(Map<String, dynamic>.from(item))));
+        results.addAll(
+          list.map(
+            (item) =>
+                UniversalSearchResult.fromJson(Map<String, dynamic>.from(item)),
+          ),
+        );
       }
     } catch (_) {}
 
     // 2. Also search FreshInBasket live API
     try {
-      final fibDio = Dio(BaseOptions(
-        baseUrl: freshInBasketBaseUrl,
-        connectTimeout: const Duration(seconds: 6),
-        receiveTimeout: const Duration(seconds: 6),
-      ));
+      final fibDio = Dio(
+        BaseOptions(
+          baseUrl: freshInBasketBaseUrl,
+          connectTimeout: const Duration(seconds: 6),
+          receiveTimeout: const Duration(seconds: 6),
+        ),
+      );
       final res = await fibDio.get(
         '/api/v1/products/search/',
         queryParameters: {'q': query.trim()},
@@ -241,14 +277,18 @@ class PlatformApiService {
   /// Fetches the live active delivery slot from FreshInBasket
   Future<FreshInBasketDeliverySlot?> fetchFreshInBasketSlot() async {
     try {
-      final fibDio = Dio(BaseOptions(
-        baseUrl: freshInBasketBaseUrl,
-        connectTimeout: const Duration(seconds: 6),
-        receiveTimeout: const Duration(seconds: 6),
-      ));
+      final fibDio = Dio(
+        BaseOptions(
+          baseUrl: freshInBasketBaseUrl,
+          connectTimeout: const Duration(seconds: 6),
+          receiveTimeout: const Duration(seconds: 6),
+        ),
+      );
       final res = await fibDio.get('/api/v1/delivery-slots/current/');
       if (res.statusCode == 200 && res.data is Map) {
-        return FreshInBasketDeliverySlot.fromJson(Map<String, dynamic>.from(res.data));
+        return FreshInBasketDeliverySlot.fromJson(
+          Map<String, dynamic>.from(res.data),
+        );
       }
     } catch (_) {}
     return null;
@@ -257,14 +297,18 @@ class PlatformApiService {
   /// Fetches live store information (delivery threshold, charges, radius) from FreshInBasket
   Future<FreshInBasketStoreInfo> fetchFreshInBasketStoreInfo() async {
     try {
-      final fibDio = Dio(BaseOptions(
-        baseUrl: freshInBasketBaseUrl,
-        connectTimeout: const Duration(seconds: 6),
-        receiveTimeout: const Duration(seconds: 6),
-      ));
+      final fibDio = Dio(
+        BaseOptions(
+          baseUrl: freshInBasketBaseUrl,
+          connectTimeout: const Duration(seconds: 6),
+          receiveTimeout: const Duration(seconds: 6),
+        ),
+      );
       final res = await fibDio.get('/api/v1/store-info/');
       if (res.statusCode == 200 && res.data is Map) {
-        return FreshInBasketStoreInfo.fromJson(Map<String, dynamic>.from(res.data));
+        return FreshInBasketStoreInfo.fromJson(
+          Map<String, dynamic>.from(res.data),
+        );
       }
     } catch (_) {}
     return const FreshInBasketStoreInfo();
@@ -287,6 +331,15 @@ class PlatformApiService {
     double? longitude,
     String? paymentId,
   }) async {
+    final slug = categorySlug.toLowerCase().trim();
+    if (slug == 'freshinbasket' ||
+        slug == 'fresh_in_basket' ||
+        slug == 'grocery') {
+      throw Exception(
+        'FreshInBasket orders must be placed through the FreshInBasket payment flow.',
+      );
+    }
+
     final payload = <String, dynamic>{
       'categorySlug': categorySlug,
       'categoryTitle': categoryTitle,
@@ -305,10 +358,7 @@ class PlatformApiService {
     if (paymentId != null) payload['paymentId'] = paymentId;
 
     try {
-      final res = await _client.dio.post(
-        '/platform/orders',
-        data: payload,
-      );
+      final res = await _client.dio.post('/platform/orders', data: payload);
       if (res.data is Map) {
         final map = res.data as Map;
         if (map['success'] == true && map['order'] != null) {
@@ -325,50 +375,16 @@ class PlatformApiService {
       String? msg;
       final dynamic errData = dioErr.response?.data;
       if (errData is Map) {
-        msg = errData['message']?.toString() ??
+        msg =
+            errData['message']?.toString() ??
             errData['error']?.toString() ??
             errData['detail']?.toString();
       } else if (errData is String && !errData.trim().startsWith('<')) {
         msg = errData;
       }
 
-      // If the platform orders endpoint is pending server deployment (404) or experiencing network issues,
-      // record the order in activity tracker & return a confirmed order for the customer
-      final statusCode = dioErr.response?.statusCode;
-      if (statusCode == 404 || dioErr.type == DioExceptionType.connectionError) {
-        try {
-          await _client.dio.post('/activity/track', data: {
-            'action': 'PLATFORM_ORDER_PLACED',
-            'category': categorySlug,
-            'amount': totalAmount,
-            'customerPhone': customerPhone,
-            'customerName': customerName,
-            'deliveryAddress': deliveryAddress,
-            'deliverySlot': deliverySlot,
-            'paymentMethod': paymentMethod,
-          });
-        } catch (_) {}
-
-        final orderNum = 'FIB-${DateTime.now().millisecondsSinceEpoch.toString().substring(7)}';
-        return {
-          'id': 'ord_${DateTime.now().millisecondsSinceEpoch}',
-          'orderNumber': orderNum,
-          'categorySlug': categorySlug,
-          'categoryTitle': categoryTitle,
-          'customerName': customerName,
-          'customerPhone': customerPhone,
-          'deliveryAddress': deliveryAddress,
-          'city': city,
-          'items': items,
-          'totalAmount': totalAmount,
-          'paymentMethod': paymentMethod,
-          'status': 'CONFIRMED',
-          'estimatedDelivery': deliverySlot ?? '25 - 30 minutes',
-          'deliveryHero': 'Rajesh Sen • Express Rider',
-          'createdAt': DateTime.now().toIso8601String(),
-        };
-      }
-
+      // Never fabricate a successful order. If the gateway is not deployed or
+      // the network is down, the customer must see a real failure.
       throw Exception(msg ?? dioErr.message ?? 'Order placement failed');
     }
     return null;

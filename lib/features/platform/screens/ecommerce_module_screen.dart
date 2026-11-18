@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:shimmer/shimmer.dart';
 
 import '../../../core/session/user_session.dart';
-import '../data/freshinbasket_api_service.dart';
 import '../data/platform_api_service.dart';
 import '../models/ecommerce_product_model.dart';
 import 'freshinbasket_checkout_screen.dart';
@@ -26,12 +25,11 @@ class EcommerceModuleScreen extends StatefulWidget {
 
 class _EcommerceModuleScreenState extends State<EcommerceModuleScreen> {
   final PlatformApiService _apiService = PlatformApiService();
-  final FreshInBasketApiService _fibApiService = FreshInBasketApiService();
   late Future<PlatformFeedResponse?> _feedFuture;
 
   String _selectedTag = 'All';
   String _searchQuery = '';
-  final Map<String, int> _cartQuantities = {};
+  final Map<String, double> _cartQuantities = {};
 
   @override
   void initState() {
@@ -39,23 +37,80 @@ class _EcommerceModuleScreenState extends State<EcommerceModuleScreen> {
     _feedFuture = _apiService.fetchCategoryFeed(widget.categorySlug);
   }
 
-  int get _totalCartCount =>
-      _cartQuantities.values.fold(0, (sum, count) => sum + count);
+  int get _cartItemCount =>
+      _cartQuantities.values.where((quantity) => quantity > 0.0001).length;
+
+  String _formatQty(double quantity) {
+    if ((quantity - quantity.roundToDouble()).abs() < 0.0001) {
+      return quantity.round().toString();
+    }
+    return quantity
+        .toStringAsFixed(2)
+        .replaceFirst(RegExp(r'0+$'), '')
+        .replaceFirst(RegExp(r'\.$'), '');
+  }
+
+  String _formatMoney(double amount) {
+    if ((amount - amount.roundToDouble()).abs() < 0.0001) {
+      return amount.round().toString();
+    }
+    return amount.toStringAsFixed(2);
+  }
+
+  void _setQuantity(EcommerceProduct product, double quantity) {
+    setState(() {
+      _cartQuantities[product.id] = product.clampQuantity(quantity);
+    });
+  }
+
+  void _incrementQuantity(EcommerceProduct product) {
+    final current = _cartQuantities[product.id] ?? 0;
+    if (current <= 0.0001) {
+      _setQuantity(product, product.minimumQuantity);
+      return;
+    }
+
+    final next = current + product.quantityStep;
+    if (product.hasStockLimit && next > product.stock + 0.0001) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Only ${_formatQty(product.stock)} ${product.unit} of ${product.name} available.',
+          ),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+    _setQuantity(product, next);
+  }
+
+  void _decrementQuantity(EcommerceProduct product) {
+    final current = _cartQuantities[product.id] ?? 0;
+    if (current <= 0.0001) return;
+
+    final next = current - product.quantityStep;
+    if (next < product.minimumQuantity - 0.0001) {
+      setState(() => _cartQuantities.remove(product.id));
+      return;
+    }
+    _setQuantity(product, next);
+  }
 
   void _showCartCheckoutSheet(List<EcommerceProduct> allProducts) {
-    final cartProducts = allProducts
-        .where((p) => (_cartQuantities[p.id] ?? 0) > 0)
-        .toList();
-
+    final navigator = Navigator.of(context);
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (ctx) => StatefulBuilder(
         builder: (context, setSheetState) {
-          final total = cartProducts.fold(
+          final cartProducts = allProducts
+              .where((p) => (_cartQuantities[p.id] ?? 0) > 0.0001)
+              .toList();
+          final total = cartProducts.fold<double>(
             0.0,
-            (sum, p) => sum + (p.price * (_cartQuantities[p.id] ?? 1)),
+            (sum, p) => sum + (p.price * (_cartQuantities[p.id] ?? 0)),
           );
 
           return Container(
@@ -100,10 +155,8 @@ class _EcommerceModuleScreenState extends State<EcommerceModuleScreen> {
                 if (cartProducts.isEmpty) ...[
                   const Padding(
                     padding: EdgeInsets.symmetric(vertical: 24),
-                    child: Center(
-                      child: Text('Your basket is empty.'),
-                    ),
-                  )
+                    child: Center(child: Text('Your basket is empty.')),
+                  ),
                 ] else ...[
                   ConstrainedBox(
                     constraints: const BoxConstraints(maxHeight: 280),
@@ -113,7 +166,8 @@ class _EcommerceModuleScreenState extends State<EcommerceModuleScreen> {
                       separatorBuilder: (_, _) => const Divider(height: 1),
                       itemBuilder: (context, idx) {
                         final item = cartProducts[idx];
-                        final qty = _cartQuantities[item.id] ?? 1;
+                        final qty =
+                            _cartQuantities[item.id] ?? item.minimumQuantity;
                         return Padding(
                           padding: const EdgeInsets.symmetric(vertical: 10),
                           child: Row(
@@ -142,7 +196,7 @@ class _EcommerceModuleScreenState extends State<EcommerceModuleScreen> {
                                       ),
                                     ),
                                     Text(
-                                      '₹${item.price.toInt()} / ${item.unit}',
+                                      '₹${item.price.toStringAsFixed(item.price == item.price.roundToDouble() ? 0 : 2)} / ${item.unit}',
                                       style: const TextStyle(
                                         color: Color(0xFF64748B),
                                         fontSize: 11.5,
@@ -154,28 +208,28 @@ class _EcommerceModuleScreenState extends State<EcommerceModuleScreen> {
                               Row(
                                 children: [
                                   IconButton(
-                                    icon: const Icon(Icons.remove_circle_outline, size: 20),
+                                    icon: const Icon(
+                                      Icons.remove_circle_outline,
+                                      size: 20,
+                                    ),
                                     onPressed: () {
-                                      setState(() {
-                                        if (qty > 1) {
-                                          _cartQuantities[item.id] = qty - 1;
-                                        } else {
-                                          _cartQuantities.remove(item.id);
-                                        }
-                                      });
+                                      _decrementQuantity(item);
                                       setSheetState(() {});
                                     },
                                   ),
                                   Text(
-                                    '$qty',
-                                    style: const TextStyle(fontWeight: FontWeight.w700),
+                                    _formatQty(qty),
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                    ),
                                   ),
                                   IconButton(
-                                    icon: const Icon(Icons.add_circle_outline, size: 20),
+                                    icon: const Icon(
+                                      Icons.add_circle_outline,
+                                      size: 20,
+                                    ),
                                     onPressed: () {
-                                      setState(() {
-                                        _cartQuantities[item.id] = qty + 1;
-                                      });
+                                      _incrementQuantity(item);
                                       setSheetState(() {});
                                     },
                                   ),
@@ -202,10 +256,14 @@ class _EcommerceModuleScreenState extends State<EcommerceModuleScreen> {
                       children: [
                         const Row(
                           children: [
-                            Icon(Icons.bolt_rounded, size: 16, color: Color(0xFFEAB308)),
+                            Icon(
+                              Icons.schedule_rounded,
+                              size: 16,
+                              color: Color(0xFFEAB308),
+                            ),
                             SizedBox(width: 4),
                             Text(
-                              'Express 25-30 Min Delivery',
+                              'Live delivery slot assigned by FreshInBasket',
                               style: TextStyle(
                                 fontSize: 11.5,
                                 fontWeight: FontWeight.w800,
@@ -217,7 +275,11 @@ class _EcommerceModuleScreenState extends State<EcommerceModuleScreen> {
                         const SizedBox(height: 6),
                         Row(
                           children: [
-                            const Icon(Icons.location_on_rounded, size: 13, color: Color(0xFF1864E8)),
+                            const Icon(
+                              Icons.location_on_rounded,
+                              size: 13,
+                              color: Color(0xFF1864E8),
+                            ),
                             const SizedBox(width: 4),
                             Expanded(
                               child: Text(
@@ -239,11 +301,14 @@ class _EcommerceModuleScreenState extends State<EcommerceModuleScreen> {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       const Text(
-                        'Total Payable',
-                        style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+                        'Items Subtotal',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                       Text(
-                        '₹${total.toInt()}',
+                        '₹${_formatMoney(total)}',
                         style: TextStyle(
                           fontSize: 18,
                           fontWeight: FontWeight.w900,
@@ -252,23 +317,38 @@ class _EcommerceModuleScreenState extends State<EcommerceModuleScreen> {
                       ),
                     ],
                   ),
+                  const SizedBox(height: 4),
+                  const Text(
+                    'Taxes and delivery are calculated from FreshInBasket at checkout.',
+                    style: TextStyle(fontSize: 10.5, color: Color(0xFF64748B)),
+                  ),
                   const SizedBox(height: 16),
                   SizedBox(
                     width: double.infinity,
                     child: ElevatedButton(
                       onPressed: () {
+                        if (cartProducts.isEmpty) return;
+                        final quantities = Map<String, double>.from(
+                          _cartQuantities,
+                        );
                         Navigator.pop(ctx);
-                        Navigator.of(context).push(
+                        navigator.push(
                           MaterialPageRoute(
                             builder: (context) => FreshInBasketCheckoutScreen(
                               categorySlug: widget.categorySlug,
                               categoryTitle: widget.categoryTitle,
                               cartProducts: cartProducts,
-                              cartQuantities: _cartQuantities,
+                              cartQuantities: quantities,
                               themeColor: widget.themeColor,
                               onOrderPlaced: () {
+                                setState(_cartQuantities.clear);
+                              },
+                              onQuantitiesChanged: (updated) {
+                                if (!mounted) return;
                                 setState(() {
-                                  _cartQuantities.clear();
+                                  _cartQuantities
+                                    ..clear()
+                                    ..addAll(updated);
                                 });
                               },
                             ),
@@ -288,7 +368,10 @@ class _EcommerceModuleScreenState extends State<EcommerceModuleScreen> {
                         children: [
                           Text(
                             'Proceed to Checkout',
-                            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w800,
+                            ),
                           ),
                           SizedBox(width: 6),
                           Icon(Icons.arrow_forward_rounded, size: 16),
@@ -314,7 +397,11 @@ class _EcommerceModuleScreenState extends State<EcommerceModuleScreen> {
         elevation: 0,
         scrolledUnderElevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Color(0xFF0F172A), size: 18),
+          icon: const Icon(
+            Icons.arrow_back_ios_new_rounded,
+            color: Color(0xFF0F172A),
+            size: 18,
+          ),
           onPressed: () => Navigator.pop(context),
         ),
         title: Column(
@@ -330,11 +417,21 @@ class _EcommerceModuleScreenState extends State<EcommerceModuleScreen> {
             ),
             Row(
               children: [
-                const Icon(Icons.location_on_rounded, size: 11, color: Color(0xFF1864E8)),
+                const Icon(
+                  Icons.location_on_rounded,
+                  size: 11,
+                  color: Color(0xFF1864E8),
+                ),
                 const SizedBox(width: 2),
                 Text(
-                  UserSession().selectedCity.isNotEmpty ? UserSession().selectedCity : 'Bhilwara',
-                  style: const TextStyle(color: Color(0xFF64748B), fontSize: 11, fontWeight: FontWeight.w600),
+                  UserSession().selectedCity.isNotEmpty
+                      ? UserSession().selectedCity
+                      : 'Bhilwara',
+                  style: const TextStyle(
+                    color: Color(0xFF64748B),
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ],
             ),
@@ -344,7 +441,10 @@ class _EcommerceModuleScreenState extends State<EcommerceModuleScreen> {
           Stack(
             children: [
               IconButton(
-                icon: const Icon(Icons.shopping_bag_outlined, color: Color(0xFF0F172A)),
+                icon: const Icon(
+                  Icons.shopping_bag_outlined,
+                  color: Color(0xFF0F172A),
+                ),
                 onPressed: () async {
                   final feed = await _feedFuture;
                   if (feed != null && mounted) {
@@ -352,7 +452,7 @@ class _EcommerceModuleScreenState extends State<EcommerceModuleScreen> {
                   }
                 },
               ),
-              if (_totalCartCount > 0)
+              if (_cartItemCount > 0)
                 Positioned(
                   right: 8,
                   top: 8,
@@ -362,11 +462,18 @@ class _EcommerceModuleScreenState extends State<EcommerceModuleScreen> {
                       color: widget.themeColor,
                       shape: BoxShape.circle,
                     ),
-                    constraints: const BoxConstraints(minWidth: 16, minHeight: 16),
+                    constraints: const BoxConstraints(
+                      minWidth: 16,
+                      minHeight: 16,
+                    ),
                     child: Text(
-                      '$_totalCartCount',
+                      '$_cartItemCount',
                       textAlign: TextAlign.center,
-                      style: const TextStyle(color: Colors.white, fontSize: 9.5, fontWeight: FontWeight.w800),
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 9.5,
+                        fontWeight: FontWeight.w800,
+                      ),
                     ),
                   ),
                 ),
@@ -378,7 +485,9 @@ class _EcommerceModuleScreenState extends State<EcommerceModuleScreen> {
         future: _feedFuture,
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator(strokeWidth: 2.5));
+            return const Center(
+              child: CircularProgressIndicator(strokeWidth: 2.5),
+            );
           }
 
           final feed = snapshot.data;
@@ -393,7 +502,9 @@ class _EcommerceModuleScreenState extends State<EcommerceModuleScreen> {
             }
             if (_searchQuery.isNotEmpty &&
                 !p.name.toLowerCase().contains(_searchQuery.toLowerCase()) &&
-                !p.description.toLowerCase().contains(_searchQuery.toLowerCase())) {
+                !p.description.toLowerCase().contains(
+                  _searchQuery.toLowerCase(),
+                )) {
               return false;
             }
             return true;
@@ -412,11 +523,19 @@ class _EcommerceModuleScreenState extends State<EcommerceModuleScreen> {
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: TextField(
-                    onChanged: (val) => setState(() => _searchQuery = val.trim()),
+                    onChanged: (val) =>
+                        setState(() => _searchQuery = val.trim()),
                     decoration: InputDecoration(
                       hintText: 'Search in ${widget.categoryTitle}...',
-                      hintStyle: const TextStyle(color: Color(0xFF94A3B8), fontSize: 13),
-                      prefixIcon: const Icon(Icons.search_rounded, size: 20, color: Color(0xFF64748B)),
+                      hintStyle: const TextStyle(
+                        color: Color(0xFF94A3B8),
+                        fontSize: 13,
+                      ),
+                      prefixIcon: const Icon(
+                        Icons.search_rounded,
+                        size: 20,
+                        color: Color(0xFF64748B),
+                      ),
                       border: InputBorder.none,
                       contentPadding: const EdgeInsets.symmetric(vertical: 10),
                     ),
@@ -443,17 +562,27 @@ class _EcommerceModuleScreenState extends State<EcommerceModuleScreen> {
                         onSelected: (val) {
                           if (val) setState(() => _selectedTag = tag);
                         },
-                        selectedColor: widget.themeColor.withValues(alpha: 0.14),
+                        selectedColor: widget.themeColor.withValues(
+                          alpha: 0.14,
+                        ),
                         backgroundColor: const Color(0xFFF8FAFC),
                         labelStyle: TextStyle(
-                          color: isSelected ? widget.themeColor : const Color(0xFF475569),
-                          fontWeight: isSelected ? FontWeight.w800 : FontWeight.w500,
+                          color: isSelected
+                              ? widget.themeColor
+                              : const Color(0xFF475569),
+                          fontWeight: isSelected
+                              ? FontWeight.w800
+                              : FontWeight.w500,
                           fontSize: 12,
                         ),
                         side: BorderSide(
-                          color: isSelected ? widget.themeColor : const Color(0xFFE2E8F0),
+                          color: isSelected
+                              ? widget.themeColor
+                              : const Color(0xFFE2E8F0),
                         ),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(20),
+                        ),
                       );
                     },
                   ),
@@ -526,47 +655,70 @@ class _EcommerceModuleScreenState extends State<EcommerceModuleScreen> {
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            Icon(Icons.inventory_2_outlined, size: 48, color: Colors.grey[400]),
+                            Icon(
+                              Icons.inventory_2_outlined,
+                              size: 48,
+                              color: Colors.grey[400],
+                            ),
                             const SizedBox(height: 12),
                             Text(
                               'Could not load ${widget.categoryTitle} products',
-                              style: const TextStyle(color: Color(0xFF0F172A), fontWeight: FontWeight.w600, fontSize: 14),
+                              style: const TextStyle(
+                                color: Color(0xFF0F172A),
+                                fontWeight: FontWeight.w600,
+                                fontSize: 14,
+                              ),
                             ),
                             const SizedBox(height: 8),
                             ElevatedButton(
                               onPressed: () {
                                 setState(() {
-                                  _feedFuture = _apiService.fetchCategoryFeed(widget.categorySlug);
+                                  _feedFuture = _apiService.fetchCategoryFeed(
+                                    widget.categorySlug,
+                                  );
                                 });
                               },
-                              style: ElevatedButton.styleFrom(backgroundColor: widget.themeColor),
-                              child: const Text('Retry', style: TextStyle(color: Colors.white)),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: widget.themeColor,
+                              ),
+                              child: const Text(
+                                'Retry',
+                                style: TextStyle(color: Colors.white),
+                              ),
                             ),
                           ],
                         ),
                       )
                     : filtered.isEmpty
-                        ? Center(
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Icon(Icons.search_off_rounded, size: 48, color: Colors.grey[400]),
-                                const SizedBox(height: 12),
-                                Text(
-                                  'No products found matching "$_searchQuery"',
-                                  style: TextStyle(color: Colors.grey[600], fontWeight: FontWeight.w600),
-                                ),
-                              ],
+                    ? Center(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              Icons.search_off_rounded,
+                              size: 48,
+                              color: Colors.grey[400],
                             ),
-                          )
-                        : GridView.builder(
-                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 90),
-                        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: 2,
-                          childAspectRatio: 0.68,
-                          crossAxisSpacing: 12,
-                          mainAxisSpacing: 12,
+                            const SizedBox(height: 12),
+                            Text(
+                              'No products found matching "$_searchQuery"',
+                              style: TextStyle(
+                                color: Colors.grey[600],
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
                         ),
+                      )
+                    : GridView.builder(
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 90),
+                        gridDelegate:
+                            const SliverGridDelegateWithFixedCrossAxisCount(
+                              crossAxisCount: 2,
+                              childAspectRatio: 0.68,
+                              crossAxisSpacing: 12,
+                              mainAxisSpacing: 12,
+                            ),
                         itemCount: filtered.length,
                         itemBuilder: (context, idx) {
                           final product = filtered[idx];
@@ -576,7 +728,9 @@ class _EcommerceModuleScreenState extends State<EcommerceModuleScreen> {
                             decoration: BoxDecoration(
                               color: Colors.white,
                               borderRadius: BorderRadius.circular(16),
-                              border: Border.all(color: const Color(0xFFE2E8F0)),
+                              border: Border.all(
+                                color: const Color(0xFFE2E8F0),
+                              ),
                               boxShadow: [
                                 BoxShadow(
                                   color: Colors.black.withValues(alpha: 0.02),
@@ -592,21 +746,34 @@ class _EcommerceModuleScreenState extends State<EcommerceModuleScreen> {
                                 Stack(
                                   children: [
                                     ClipRRect(
-                                      borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
+                                      borderRadius: const BorderRadius.vertical(
+                                        top: Radius.circular(16),
+                                      ),
                                       child: CachedNetworkImage(
                                         imageUrl: product.imageUrl,
                                         height: 124,
                                         width: double.infinity,
                                         fit: BoxFit.cover,
-                                        placeholder: (_, _) => Shimmer.fromColors(
-                                          baseColor: const Color(0xFFE2E8F0),
-                                          highlightColor: const Color(0xFFF8FAFC),
-                                          child: Container(height: 124, color: Colors.white),
-                                        ),
+                                        placeholder: (_, _) =>
+                                            Shimmer.fromColors(
+                                              baseColor: const Color(
+                                                0xFFE2E8F0,
+                                              ),
+                                              highlightColor: const Color(
+                                                0xFFF8FAFC,
+                                              ),
+                                              child: Container(
+                                                height: 124,
+                                                color: Colors.white,
+                                              ),
+                                            ),
                                         errorWidget: (_, _, _) => Container(
                                           height: 124,
                                           color: const Color(0xFFF1F5F9),
-                                          child: const Icon(Icons.image_not_supported_outlined, color: Colors.grey),
+                                          child: const Icon(
+                                            Icons.image_not_supported_outlined,
+                                            color: Colors.grey,
+                                          ),
                                         ),
                                       ),
                                     ),
@@ -615,10 +782,15 @@ class _EcommerceModuleScreenState extends State<EcommerceModuleScreen> {
                                         top: 8,
                                         left: 8,
                                         child: Container(
-                                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 6,
+                                            vertical: 2,
+                                          ),
                                           decoration: BoxDecoration(
                                             color: const Color(0xFFEF4444),
-                                            borderRadius: BorderRadius.circular(6),
+                                            borderRadius: BorderRadius.circular(
+                                              6,
+                                            ),
                                           ),
                                           child: Text(
                                             '${product.discountPercent.toInt()}% OFF',
@@ -637,7 +809,8 @@ class _EcommerceModuleScreenState extends State<EcommerceModuleScreen> {
                                 Padding(
                                   padding: const EdgeInsets.all(10),
                                   child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
                                     children: [
                                       Text(
                                         product.name,
@@ -663,7 +836,7 @@ class _EcommerceModuleScreenState extends State<EcommerceModuleScreen> {
                                       Row(
                                         children: [
                                           Text(
-                                            '₹${product.price.toInt()}',
+                                            '₹${_formatMoney(product.price)}',
                                             style: TextStyle(
                                               fontSize: 14,
                                               fontWeight: FontWeight.w900,
@@ -673,11 +846,12 @@ class _EcommerceModuleScreenState extends State<EcommerceModuleScreen> {
                                           if (product.mrp > product.price) ...[
                                             const SizedBox(width: 4),
                                             Text(
-                                              '₹${product.mrp.toInt()}',
+                                              '₹${_formatMoney(product.mrp)}',
                                               style: const TextStyle(
                                                 fontSize: 11,
                                                 color: Color(0xFF94A3B8),
-                                                decoration: TextDecoration.lineThrough,
+                                                decoration:
+                                                    TextDecoration.lineThrough,
                                               ),
                                             ),
                                           ],
@@ -691,30 +865,33 @@ class _EcommerceModuleScreenState extends State<EcommerceModuleScreen> {
                                               width: double.infinity,
                                               height: 32,
                                               child: OutlinedButton(
-                                                onPressed: () {
-                                                  setState(() {
-                                                    _cartQuantities[product.id] = 1;
-                                                  });
-                                                  final pId = int.tryParse(product.id);
-                                                  if (pId != null && widget.categorySlug == 'freshinbasket') {
-                                                    _fibApiService.addToCartApi(
-                                                      productId: pId,
-                                                      quantity: 1.0,
-                                                      token: UserSession().token,
-                                                    );
-                                                  }
-                                                },
+                                                onPressed: product.inStock
+                                                    ? () => _incrementQuantity(
+                                                        product,
+                                                      )
+                                                    : null,
                                                 style: OutlinedButton.styleFrom(
-                                                  foregroundColor: widget.themeColor,
-                                                  side: BorderSide(color: widget.themeColor),
+                                                  foregroundColor:
+                                                      widget.themeColor,
+                                                  side: BorderSide(
+                                                    color: widget.themeColor,
+                                                  ),
                                                   shape: RoundedRectangleBorder(
-                                                    borderRadius: BorderRadius.circular(8),
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                          8,
+                                                        ),
                                                   ),
                                                   padding: EdgeInsets.zero,
                                                 ),
-                                                child: const Text(
-                                                  'ADD',
-                                                  style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800),
+                                                child: Text(
+                                                  product.inStock
+                                                      ? 'ADD'
+                                                      : 'OUT OF STOCK',
+                                                  style: const TextStyle(
+                                                    fontSize: 11.5,
+                                                    fontWeight: FontWeight.w800,
+                                                  ),
                                                 ),
                                               ),
                                             )
@@ -722,63 +899,46 @@ class _EcommerceModuleScreenState extends State<EcommerceModuleScreen> {
                                               height: 32,
                                               decoration: BoxDecoration(
                                                 color: widget.themeColor,
-                                                borderRadius: BorderRadius.circular(8),
+                                                borderRadius:
+                                                    BorderRadius.circular(8),
                                               ),
                                               child: Row(
-                                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                                mainAxisAlignment:
+                                                    MainAxisAlignment
+                                                        .spaceBetween,
                                                 children: [
                                                   IconButton(
                                                     padding: EdgeInsets.zero,
-                                                    icon: const Icon(Icons.remove, size: 16, color: Colors.white),
-                                                    onPressed: () {
-                                                      setState(() {
-                                                        if (qty > 1) {
-                                                          _cartQuantities[product.id] = qty - 1;
-                                                        } else {
-                                                          _cartQuantities.remove(product.id);
-                                                        }
-                                                      });
-                                                      final pId = int.tryParse(product.id);
-                                                      if (pId != null && widget.categorySlug == 'freshinbasket') {
-                                                        if (qty <= 1) {
-                                                          _fibApiService.removeFromCartApi(
-                                                            productId: pId,
-                                                            token: UserSession().token,
-                                                          );
-                                                        } else {
-                                                         _fibApiService.addToCartApi(
-                                                           productId: pId,
-                                                           quantity: -1.0,
-                                                           token: UserSession().token,
-                                                         );
-                                                       }
-                                                      }
-                                                    },
+                                                    icon: const Icon(
+                                                      Icons.remove,
+                                                      size: 16,
+                                                      color: Colors.white,
+                                                    ),
+                                                    onPressed: () =>
+                                                        _decrementQuantity(
+                                                          product,
+                                                        ),
                                                   ),
                                                   Text(
-                                                    '$qty',
+                                                    _formatQty(qty),
                                                     style: const TextStyle(
                                                       color: Colors.white,
-                                                      fontWeight: FontWeight.w800,
+                                                      fontWeight:
+                                                          FontWeight.w800,
                                                       fontSize: 12,
                                                     ),
                                                   ),
                                                   IconButton(
                                                     padding: EdgeInsets.zero,
-                                                    icon: const Icon(Icons.add, size: 16, color: Colors.white),
-                                                    onPressed: () {
-                                                      setState(() {
-                                                        _cartQuantities[product.id] = qty + 1;
-                                                      });
-                                                      final pId = int.tryParse(product.id);
-                                                      if (pId != null && widget.categorySlug == 'freshinbasket') {
-                                                        _fibApiService.addToCartApi(
-                                                          productId: pId,
-                                                          quantity: 1.0,
-                                                          token: UserSession().token,
-                                                        );
-                                                      }
-                                                    },
+                                                    icon: const Icon(
+                                                      Icons.add,
+                                                      size: 16,
+                                                      color: Colors.white,
+                                                    ),
+                                                    onPressed: () =>
+                                                        _incrementQuantity(
+                                                          product,
+                                                        ),
                                                   ),
                                                 ],
                                               ),
@@ -798,7 +958,7 @@ class _EcommerceModuleScreenState extends State<EcommerceModuleScreen> {
       ),
 
       // Floating Cart Summary Bar
-      bottomSheet: _totalCartCount > 0
+      bottomSheet: _cartItemCount > 0
           ? Container(
               color: Colors.white,
               padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
@@ -814,8 +974,13 @@ class _EcommerceModuleScreenState extends State<EcommerceModuleScreen> {
                   style: ElevatedButton.styleFrom(
                     backgroundColor: widget.themeColor,
                     foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 12,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
                   ),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -825,7 +990,7 @@ class _EcommerceModuleScreenState extends State<EcommerceModuleScreen> {
                           const Icon(Icons.shopping_bag_outlined, size: 18),
                           const SizedBox(width: 8),
                           Text(
-                            '$_totalCartCount item${_totalCartCount > 1 ? 's' : ''} added',
+                            '$_cartItemCount item${_cartItemCount > 1 ? 's' : ''} added',
                             style: const TextStyle(fontWeight: FontWeight.w700),
                           ),
                         ],
@@ -849,4 +1014,3 @@ class _EcommerceModuleScreenState extends State<EcommerceModuleScreen> {
     );
   }
 }
-

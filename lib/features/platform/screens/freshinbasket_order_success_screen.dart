@@ -1,23 +1,33 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
-import '../../navigation/main_nav_screen.dart';
+import '../data/fib_config.dart';
 
 class FreshInBasketOrderSuccessScreen extends StatefulWidget {
   final String orderNumber;
+  final String orderId;
   final String deliverySlot;
   final String deliveryAddress;
   final String paymentMethod;
   final double totalAmount;
   final int itemCount;
+  final String merchantName;
+
+  /// FIB orders can be tracked on the FIB website. Generic gateway orders
+  /// have no FIB tracking page.
+  final bool showFibTracking;
 
   const FreshInBasketOrderSuccessScreen({
     super.key,
     required this.orderNumber,
+    this.orderId = '',
     required this.deliverySlot,
     required this.deliveryAddress,
     required this.paymentMethod,
     required this.totalAmount,
     required this.itemCount,
+    this.merchantName = 'FreshInBasket',
+    this.showFibTracking = true,
   });
 
   @override
@@ -41,10 +51,11 @@ class _FreshInBasketOrderSuccessScreenState
       vsync: this,
       duration: const Duration(milliseconds: 750),
     );
-    _scaleAnimation =
-        CurvedAnimation(parent: _controller, curve: Curves.elasticOut);
-    _fadeAnimation =
-        CurvedAnimation(parent: _controller, curve: Curves.easeIn);
+    _scaleAnimation = CurvedAnimation(
+      parent: _controller,
+      curve: Curves.elasticOut,
+    );
+    _fadeAnimation = CurvedAnimation(parent: _controller, curve: Curves.easeIn);
     _controller.forward();
   }
 
@@ -52,6 +63,35 @@ class _FreshInBasketOrderSuccessScreenState
   void dispose() {
     _controller.dispose();
     super.dispose();
+  }
+
+  String _formatMoney(double amount) {
+    if ((amount - amount.roundToDouble()).abs() < 0.01) {
+      return amount.round().toString();
+    }
+    return amount.toStringAsFixed(2);
+  }
+
+  Future<void> _trackOrder() async {
+    final id = widget.orderId.trim().isNotEmpty
+        ? widget.orderId.trim()
+        : widget.orderNumber.trim();
+    final uri = Uri.parse('${FibConfig.webBaseUrl}/order-success/$id');
+    try {
+      final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+      if (!opened && mounted) _showTrackingFallback(uri);
+    } catch (_) {
+      if (mounted) _showTrackingFallback(uri);
+    }
+  }
+
+  void _showTrackingFallback(Uri uri) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Could not open the tracking page. Visit $uri'),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
   }
 
   @override
@@ -119,8 +159,12 @@ class _FreshInBasketOrderSuccessScreenState
                       const SizedBox(height: 8),
                       Text(
                         isOnline
-                            ? 'Your payment was successful and confirmed. Your farm-fresh produce is being packed!'
-                            : 'Your fresh produce order is confirmed. Please keep cash or UPI ready at the time of delivery.',
+                            ? widget.showFibTracking
+                                  ? 'Your payment was successful and confirmed. Your farm-fresh produce is being packed!'
+                                  : 'Your payment was successful and your order is confirmed.'
+                            : widget.showFibTracking
+                            ? 'Your fresh produce order is confirmed. Please keep cash or UPI ready at the time of delivery.'
+                            : 'Your order is confirmed. Please keep cash or UPI ready at the time of delivery.',
                         textAlign: TextAlign.center,
                         style: const TextStyle(
                           fontSize: 13.5,
@@ -140,7 +184,8 @@ class _FreshInBasketOrderSuccessScreenState
                           border: Border.all(color: const Color(0xFFE2E8F0)),
                           boxShadow: [
                             BoxShadow(
-                              color: const Color(0xFF0F172A).withValues(alpha: 0.04),
+                              color: const Color(0xFF0F172A)
+                                  .withValues(alpha: 0.04),
                               blurRadius: 14,
                               offset: const Offset(0, 4),
                             ),
@@ -154,13 +199,18 @@ class _FreshInBasketOrderSuccessScreenState
                               value: '#${widget.orderNumber}',
                               isBold: true,
                             ),
-                            const Divider(height: 20, color: Color(0xFFF1F5F9)),
-                            _buildSummaryRow(
-                              icon: Icons.schedule_rounded,
-                              label: 'Delivery Window',
-                              value: widget.deliverySlot,
-                              valueColor: _green,
-                            ),
+                            if (widget.deliverySlot.trim().isNotEmpty) ...[
+                              const Divider(
+                                height: 20,
+                                color: Color(0xFFF1F5F9),
+                              ),
+                              _buildSummaryRow(
+                                icon: Icons.schedule_rounded,
+                                label: 'Delivery Window',
+                                value: widget.deliverySlot,
+                                valueColor: _green,
+                              ),
+                            ],
                             const Divider(height: 20, color: Color(0xFFF1F5F9)),
                             _buildSummaryRow(
                               icon: isOnline
@@ -175,7 +225,8 @@ class _FreshInBasketOrderSuccessScreenState
                             _buildSummaryRow(
                               icon: Icons.shopping_basket_rounded,
                               label: 'Basket',
-                              value: '${widget.itemCount} items • ₹${widget.totalAmount.toInt()}',
+                              value:
+                                  '${widget.itemCount} item${widget.itemCount == 1 ? '' : 's'} • ₹${_formatMoney(widget.totalAmount)}',
                               isBold: true,
                             ),
                             const Divider(height: 20, color: Color(0xFFF1F5F9)),
@@ -191,41 +242,43 @@ class _FreshInBasketOrderSuccessScreenState
                       const SizedBox(height: 32),
 
                       // CTA Buttons
-                      SizedBox(
-                        width: double.infinity,
-                        height: 50,
-                        child: ElevatedButton.icon(
-                          onPressed: () {
-                            Navigator.of(context).popUntil((route) => route.isFirst);
-                            MainNavScreen.switchTab(context, 1);
-                          },
-                          icon: const Icon(Icons.receipt_outlined, size: 18),
-                          label: const Text(
-                            'Track in My Orders',
-                            style: TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w700,
+                      if (widget.showFibTracking) ...[
+                        SizedBox(
+                          width: double.infinity,
+                          height: 50,
+                          child: ElevatedButton.icon(
+                            onPressed: _trackOrder,
+                            icon: const Icon(
+                              Icons.local_shipping_outlined,
+                              size: 18,
                             ),
-                          ),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: _green,
-                            foregroundColor: Colors.white,
-                            elevation: 0,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(14),
+                            label: Text(
+                              'Track on ${widget.merchantName}',
+                              style: const TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: _green,
+                              foregroundColor: Colors.white,
+                              elevation: 0,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                              ),
                             ),
                           ),
                         ),
-                      ),
-
-                      const SizedBox(height: 12),
+                        const SizedBox(height: 12),
+                      ],
 
                       SizedBox(
                         width: double.infinity,
                         height: 48,
                         child: OutlinedButton(
                           onPressed: () {
-                            Navigator.of(context).popUntil((route) => route.isFirst);
+                            Navigator.of(context)
+                                .popUntil((route) => route.isFirst);
                           },
                           style: OutlinedButton.styleFrom(
                             foregroundColor: const Color(0xFF334155),
@@ -301,4 +354,3 @@ class _FreshInBasketOrderSuccessScreenState
     );
   }
 }
-

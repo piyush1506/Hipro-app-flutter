@@ -25,6 +25,7 @@ class HiproPaymentService {
     required BuildContext context,
     required int amountInPaise,
     String? orderId,
+    String? keyId,
     String merchantName = 'Hipro',
     String description = '',
     String prefillName = '',
@@ -50,7 +51,9 @@ class HiproPaymentService {
     });
 
     final options = {
-      'key': AppConstants.razorpayKeyId,
+      'key': (keyId != null && keyId.isNotEmpty)
+          ? keyId
+          : AppConstants.razorpayKeyId,
       'amount': amountInPaise,
       if (orderId != null && orderId.isNotEmpty) 'order_id': orderId,
       'name': merchantName,
