@@ -217,10 +217,16 @@ class _EcommerceModuleScreenState extends State<EcommerceModuleScreen> {
                                       setSheetState(() {});
                                     },
                                   ),
-                                  Text(
-                                    _formatQty(qty),
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w700,
+                                  Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 4,
+                                    ),
+                                    child: Text(
+                                      '${_formatQty(qty)}${item.unit.trim().isNotEmpty ? ' ${item.unit.trim()}' : ''}',
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 12.5,
+                                      ),
                                     ),
                                   ),
                                   IconButton(
@@ -908,38 +914,70 @@ class _EcommerceModuleScreenState extends State<EcommerceModuleScreen> {
                                                       MainAxisAlignment
                                                           .spaceBetween,
                                                   children: [
-                                                    IconButton(
-                                                      padding: EdgeInsets.zero,
-                                                      icon: const Icon(
-                                                        Icons.remove,
-                                                        size: 16,
-                                                        color: Colors.white,
-                                                      ),
-                                                      onPressed: () =>
+                                                    InkWell(
+                                                      borderRadius:
+                                                          const BorderRadius.horizontal(
+                                                            left: Radius.circular(8),
+                                                          ),
+                                                      onTap: () =>
                                                           _decrementQuantity(
                                                             product,
                                                           ),
-                                                    ),
-                                                    Text(
-                                                      _formatQty(qty),
-                                                      style: const TextStyle(
-                                                        color: Colors.white,
-                                                        fontWeight:
-                                                            FontWeight.w800,
-                                                        fontSize: 12,
+                                                      child: const Padding(
+                                                        padding:
+                                                            EdgeInsets.symmetric(
+                                                              horizontal: 8,
+                                                              vertical: 6,
+                                                            ),
+                                                        child: Icon(
+                                                          Icons.remove,
+                                                          size: 15,
+                                                          color: Colors.white,
+                                                        ),
                                                       ),
                                                     ),
-                                                    IconButton(
-                                                      padding: EdgeInsets.zero,
-                                                      icon: const Icon(
-                                                        Icons.add,
-                                                        size: 16,
-                                                        color: Colors.white,
+                                                    Expanded(
+                                                      child: Padding(
+                                                        padding:
+                                                            const EdgeInsets.symmetric(
+                                                              horizontal: 2,
+                                                            ),
+                                                        child: FittedBox(
+                                                          fit: BoxFit.scaleDown,
+                                                          child: Text(
+                                                            '${_formatQty(qty)}${product.unit.trim().isNotEmpty ? ' ${product.unit.trim()}' : ''}',
+                                                            style:
+                                                                const TextStyle(
+                                                              color: Colors.white,
+                                                              fontWeight:
+                                                                  FontWeight.w800,
+                                                              fontSize: 12,
+                                                            ),
+                                                          ),
+                                                        ),
                                                       ),
-                                                      onPressed: () =>
+                                                    ),
+                                                    InkWell(
+                                                      borderRadius:
+                                                          const BorderRadius.horizontal(
+                                                            right: Radius.circular(8),
+                                                          ),
+                                                      onTap: () =>
                                                           _incrementQuantity(
                                                             product,
                                                           ),
+                                                      child: const Padding(
+                                                        padding:
+                                                            EdgeInsets.symmetric(
+                                                              horizontal: 8,
+                                                              vertical: 6,
+                                                            ),
+                                                        child: Icon(
+                                                          Icons.add,
+                                                          size: 15,
+                                                          color: Colors.white,
+                                                        ),
+                                                      ),
                                                     ),
                                                   ],
                                                 ),
