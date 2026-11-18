@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import '../../../config/theme/app_colors.dart';
 import '../../../core/session/user_session.dart';
 import '../../auth/screens/login_screen.dart';
+import '../../favorites/screens/favorites_screen.dart';
+import '../../notifications/screens/notifications_screen.dart';
 import '../../quotations/screens/quotation_screen.dart';
 
 class ProfileScreen extends StatelessWidget {
@@ -209,15 +211,11 @@ class ProfileScreen extends StatelessWidget {
                     iconBgColor: const Color(0xFFEFF6FF),
                     label: 'My Bookings & Activity Hub',
                     onTap: () {
-                      if (onSwitchTab != null) {
-                        onSwitchTab!(2);
-                      } else {
-                        Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (context) => const QuotationScreen(),
-                          ),
-                        );
-                      }
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (context) => const QuotationScreen(),
+                        ),
+                      );
                     },
                   ),
                   const Divider(color: Color(0xFFF8FAFC), height: 1),
@@ -261,6 +259,36 @@ class ProfileScreen extends StatelessWidget {
                       Navigator.of(context).push(
                         MaterialPageRoute(
                           builder: (context) => const QuotationScreen(initialSection: 2),
+                        ),
+                      );
+                    },
+                  ),
+                  const Divider(color: Color(0xFFF8FAFC), height: 1),
+                  _buildMenuItem(
+                    context: context,
+                    icon: Icons.notifications_none_rounded,
+                    iconColor: const Color(0xFF0284C7),
+                    iconBgColor: const Color(0xFFF0F9FF),
+                    label: 'Notifications & Alerts',
+                    onTap: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (context) => const NotificationsScreen(),
+                        ),
+                      );
+                    },
+                  ),
+                  const Divider(color: Color(0xFFF8FAFC), height: 1),
+                  _buildMenuItem(
+                    context: context,
+                    icon: Icons.favorite_outline_rounded,
+                    iconColor: const Color(0xFFE11D48),
+                    iconBgColor: const Color(0xFFFFF1F2),
+                    label: 'Favorites & Saved',
+                    onTap: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (context) => const FavoritesScreen(),
                         ),
                       );
                     },

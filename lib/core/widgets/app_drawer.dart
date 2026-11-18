@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import '../session/user_session.dart';
 import '../../features/auth/screens/login_screen.dart';
+import '../../features/favorites/screens/favorites_screen.dart';
 import '../../features/navigation/main_nav_screen.dart';
+import '../../features/notifications/screens/notifications_screen.dart';
 import '../../features/offers/screens/offers_screen.dart';
 import '../../features/quotations/screens/quotation_screen.dart';
 import '../../features/services/screens/create_inspection_screen.dart';
@@ -183,7 +185,33 @@ final initials = displayName.trim().split(' ').map((e) => e.isNotEmpty ? e[0] : 
                     label: 'Profile',
                     onTap: () {
                       Navigator.of(context).pop();
-                      onSelectTab?.call(3);
+                      onSelectTab?.call(2);
+                    },
+                  ),
+                  _buildDrawerItem(
+                    context: context,
+                    icon: Icons.notifications_none_rounded,
+                    label: 'Notifications',
+                    onTap: () {
+                      Navigator.of(context).pop();
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (context) => const NotificationsScreen(),
+                        ),
+                      );
+                    },
+                  ),
+                  _buildDrawerItem(
+                    context: context,
+                    icon: Icons.favorite_outline_rounded,
+                    label: 'Favorites & Saved',
+                    onTap: () {
+                      Navigator.of(context).pop();
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (context) => const FavoritesScreen(),
+                        ),
+                      );
                     },
                   ),
                   _buildDrawerItem(

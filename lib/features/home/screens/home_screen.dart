@@ -7,6 +7,7 @@ import 'package:shimmer/shimmer.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/session/user_session.dart';
 import '../../../core/widgets/chat_sheet.dart';
+import '../../../core/widgets/promo_slider.dart';
 import '../../../main.dart';
 import '../../inspections/models/request_model.dart';
 import '../../inspections/screens/customer_requests_screen.dart';
@@ -97,10 +98,15 @@ class _HomeScreenState extends State<HomeScreen> {
     super.dispose();
   }
 
-  void _reloadServices() {
+  void _reloadServices({bool refreshSlides = false}) {
     setState(() {
       _servicesFuture = _fetchServices();
-      _slidesFuture = _apiService.fetchSlides(section: 'services');
+      if (refreshSlides) {
+        _slidesFuture = _apiService.fetchSlides(
+          section: 'services',
+          forceRefresh: true,
+        );
+      }
       _offersFuture = _apiService.fetchOffers(section: 'services');
     });
   }
@@ -112,7 +118,7 @@ class _HomeScreenState extends State<HomeScreen> {
       body: SafeArea(
         child: RefreshIndicator(
           onRefresh: () async {
-            _reloadServices();
+            _reloadServices(refreshSlides: true);
             await Future.wait([
               _servicesFuture,
               _slidesFuture,
@@ -163,7 +169,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       ),
 
                       if (_searchQuery.isEmpty) ...[
-                        // 4. Hero Banner ("Build Your Dream with Hipro")
+                        // 4. Dynamic Hero Banner (admin-managed slides)
                         _buildHeroBanner(context),
 
                         const SizedBox(height: 20),
@@ -760,7 +766,7 @@ class _HomeScreenState extends State<HomeScreen> {
         // User Profile Avatar & Name (replaces Hindustan Brand Logo & Title)
         Expanded(
           child: InkWell(
-            onTap: widget.onOpenDrawer ?? () => widget.onSwitchTab?.call(4),
+            onTap: widget.onOpenDrawer ?? () => widget.onSwitchTab?.call(2),
             borderRadius: BorderRadius.circular(12),
             child: Row(
               children: [
@@ -890,8 +896,56 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  // 3. Hero Banner ("Build Your Dream with Hipro")
+  // 3. Dynamic Hero Banner (admin-managed slides with static fallback)
   Widget _buildHeroBanner(BuildContext context) {
+    return FutureBuilder<List<SlideItem>>(
+      future: _slidesFuture,
+      builder: (context, snapshot) {
+        final slides = (snapshot.data ?? [])
+            .where(
+              (s) =>
+                  s.isActive &&
+                  (s.resolvedImageUrl.isNotEmpty || s.title.trim().isNotEmpty),
+            )
+            .toList();
+
+        if (snapshot.connectionState == ConnectionState.waiting &&
+            slides.isEmpty) {
+          return _buildHeroBannerSkeleton();
+        }
+
+        if (slides.isNotEmpty) {
+          return PromoSlider(
+            slides: slides,
+            height: 170,
+            showContent: true,
+            overlayDots: true,
+            activeDotColor: Colors.white,
+            onSwitchTab: widget.onSwitchTab,
+          );
+        }
+
+        return _buildFallbackHeroBanner(context);
+      },
+    );
+  }
+
+  Widget _buildHeroBannerSkeleton() {
+    return Shimmer.fromColors(
+      baseColor: const Color(0xFFE2E8F0),
+      highlightColor: const Color(0xFFF8FAFC),
+      child: Container(
+        width: double.infinity,
+        height: 170,
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(22),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFallbackHeroBanner(BuildContext context) {
     return Container(
       width: double.infinity,
       height: 165,
@@ -944,60 +998,6 @@ class _HomeScreenState extends State<HomeScreen> {
                         stops: const [0.0, 0.40, 1.0],
                         begin: Alignment.centerLeft,
                         end: Alignment.centerRight,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            // Pagination dots at Top Right
-            Positioned(
-              top: 14,
-              right: 16,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    width: 15,
-                    height: 5,
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(3),
-                    ),
-                  ),
-                  const SizedBox(width: 4.5),
-                  Container(
-                    width: 5.5,
-                    height: 5.5,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.75),
-                        width: 1.0,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 4.5),
-                  Container(
-                    width: 5.5,
-                    height: 5.5,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.75),
-                        width: 1.0,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 4.5),
-                  Container(
-                    width: 5.5,
-                    height: 5.5,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.75),
-                        width: 1.0,
                       ),
                     ),
                   ),
@@ -1319,7 +1319,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ChatSheet.show(
             context,
             title: 'Hindustan Support 24/7',
-            subtitle: 'Real-time assistant & project consultation',
+            subtitle: 'Real-time support & project consultation',
           );
         },
       },

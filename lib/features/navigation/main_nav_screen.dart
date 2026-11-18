@@ -6,9 +6,7 @@ import '../district/screens/adventure_categories_screen.dart';
 import '../district/screens/adventure_club_screen.dart';
 import '../district/screens/district_hub_screen.dart';
 import '../district/screens/ent_my_bookings_screen.dart';
-import '../favorites/screens/favorites_screen.dart';
 import '../home/screens/home_screen.dart';
-import '../notifications/screens/notifications_screen.dart';
 import '../profile/screens/profile_screen.dart';
 import '../services/screens/service_screen.dart';
 
@@ -66,7 +64,7 @@ class _MainNavScreenState extends State<MainNavScreen> {
     if (_isAdventureMode) {
       _adventureIndex = widget.initialTab.clamp(0, 3);
     } else {
-      _serviceIndex = widget.initialTab.clamp(0, 4);
+      _serviceIndex = widget.initialTab.clamp(0, 2);
     }
 
     _servicePageController = PageController(initialPage: _serviceIndex);
@@ -78,8 +76,6 @@ class _MainNavScreenState extends State<MainNavScreen> {
         onSwitchTab: setTab,
       ),
       const ServicesScreen(),
-      const FavoritesScreen(),
-      const NotificationsScreen(),
       ProfileScreen(onSwitchTab: setTab),
     ];
 
@@ -173,14 +169,18 @@ class _MainNavScreenState extends State<MainNavScreen> {
         }
       }
     } else {
-      if (index >= 0 && index < _serviceScreens.length) {
+      int targetIndex = index;
+      if (targetIndex >= _serviceScreens.length) {
+        targetIndex = _serviceScreens.length - 1;
+      }
+      if (targetIndex >= 0 && targetIndex < _serviceScreens.length) {
         setState(() {
-          _serviceIndex = index;
+          _serviceIndex = targetIndex;
         });
         if (_servicePageController.hasClients &&
-            _servicePageController.page?.round() != index) {
+            _servicePageController.page?.round() != targetIndex) {
           _servicePageController.animateToPage(
-            index,
+            targetIndex,
             duration: const Duration(milliseconds: 300),
             curve: Curves.easeInOutCubic,
           );
@@ -199,17 +199,6 @@ class _MainNavScreenState extends State<MainNavScreen> {
       label: 'Categories',
       icon: Icons.grid_view_outlined,
       selectedIcon: Icons.grid_view_rounded,
-    ),
-    _NavigationItem(
-      label: 'Favorites',
-      icon: Icons.favorite_outline_rounded,
-      selectedIcon: Icons.favorite_rounded,
-    ),
-    _NavigationItem(
-      label: 'Notifications',
-      icon: Icons.notifications_none_rounded,
-      selectedIcon: Icons.notifications_rounded,
-      badgeCount: 2,
     ),
     _NavigationItem(
       label: 'Profile',
@@ -463,45 +452,10 @@ class _ModernNavigationItem extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    Icon(
-                      selected ? item.selectedIcon : item.icon,
-                      size: 24,
-                      color: selected ? activeColor : inactiveColor,
-                    ),
-                    if (item.badgeCount != null && item.badgeCount! > 0)
-                      Positioned(
-                        right: -6,
-                        top: -3,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 4,
-                            vertical: 1.5,
-                          ),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFEF4444),
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: Colors.white, width: 1.5),
-                          ),
-                          constraints: const BoxConstraints(
-                            minWidth: 16,
-                            minHeight: 16,
-                          ),
-                          child: Text(
-                            '${item.badgeCount}',
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 9,
-                              fontWeight: FontWeight.w800,
-                              height: 1,
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
+                Icon(
+                  selected ? item.selectedIcon : item.icon,
+                  size: 24,
+                  color: selected ? activeColor : inactiveColor,
                 ),
                 const SizedBox(height: 3),
                 Text(
@@ -561,7 +515,6 @@ class _NavigationItem {
     required this.label,
     required this.icon,
     required this.selectedIcon,
-    this.badgeCount,
     this.isSpecialSwitcher = false,
     this.switcherColor,
   });
@@ -569,7 +522,6 @@ class _NavigationItem {
   final String label;
   final IconData icon;
   final IconData selectedIcon;
-  final int? badgeCount;
   final bool isSpecialSwitcher;
   final Color? switcherColor;
 }

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../features/home/models/slide_model.dart';
 import '../../features/navigation/main_nav_screen.dart';
 import '../../features/offers/screens/offers_screen.dart';
+import '../../features/quotations/screens/quotation_screen.dart';
 import '../../features/services/models/service_model.dart';
 import '../../features/services/screens/create_inspection_screen.dart';
 
@@ -18,6 +19,13 @@ class PromoSlider extends StatefulWidget {
   final double height;
   final Color? activeDotColor;
 
+  /// When true, the admin-configured title, subtitle and badge are rendered
+  /// over the slide image with a readable gradient overlay.
+  final bool showContent;
+
+  /// When true, pagination dots are drawn inside the slide instead of below it.
+  final bool overlayDots;
+
   const PromoSlider({
     super.key,
     required this.slides,
@@ -25,6 +33,8 @@ class PromoSlider extends StatefulWidget {
     this.onSlideTap,
     this.height = 180,
     this.activeDotColor,
+    this.showContent = false,
+    this.overlayDots = false,
   });
 
   @override
@@ -45,10 +55,13 @@ class _PromoSliderState extends State<PromoSlider> {
 
   void _startTimer() {
     _timer?.cancel();
-    if (widget.slides.length > 1) {
+    final activeCount = widget.slides
+        .where((s) => s.isActive && (s.resolvedImageUrl.isNotEmpty || s.title.isNotEmpty))
+        .length;
+    if (activeCount > 1) {
       _timer = Timer.periodic(const Duration(seconds: 4), (_) {
-        if (!mounted || widget.slides.isEmpty) return;
-        final next = (_currentPage + 1) % widget.slides.length;
+        if (!mounted || !_pageController.hasClients) return;
+        final next = (_currentPage + 1) % activeCount;
         _pageController.animateToPage(
           next,
           duration: const Duration(milliseconds: 400),
@@ -62,6 +75,10 @@ class _PromoSliderState extends State<PromoSlider> {
   void didUpdateWidget(covariant PromoSlider oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.slides.length != widget.slides.length) {
+      _currentPage = 0;
+      if (_pageController.hasClients) {
+        _pageController.jumpToPage(0);
+      }
       _startTimer();
     }
   }
@@ -80,8 +97,11 @@ class _PromoSliderState extends State<PromoSlider> {
     }
 
     final route = slide.targetRoute.trim();
-    if (route.isEmpty) return;
     final lower = route.toLowerCase();
+    if (lower.isEmpty) {
+      widget.onSwitchTab?.call(1);
+      return;
+    }
 
     if (lower == 'services' || lower == '/services') {
       widget.onSwitchTab?.call(1);
@@ -92,7 +112,9 @@ class _PromoSliderState extends State<PromoSlider> {
         lower == '/requests' ||
         lower == 'quotations' ||
         lower == '/quotations') {
-      widget.onSwitchTab?.call(2);
+      Navigator.of(context).push(
+        MaterialPageRoute(builder: (context) => const QuotationScreen()),
+      );
       return;
     }
 
@@ -106,7 +128,7 @@ class _PromoSliderState extends State<PromoSlider> {
     }
 
     if (lower == 'profile' || lower == '/profile') {
-      widget.onSwitchTab?.call(3);
+      widget.onSwitchTab?.call(2);
       return;
     }
 
@@ -148,52 +170,106 @@ class _PromoSliderState extends State<PromoSlider> {
         .toList();
     if (activeSlides.isEmpty) return const SizedBox.shrink();
 
+    final pageView = PageView.builder(
+      controller: _pageController,
+      itemCount: activeSlides.length,
+      onPageChanged: (idx) {
+        setState(() {
+          _currentPage = idx;
+        });
+      },
+      itemBuilder: (context, index) {
+        final slide = activeSlides[index];
+        return _buildSlideCard(slide);
+      },
+    );
+
+    if (widget.overlayDots) {
+      return SizedBox(
+        height: widget.height,
+        child: Stack(
+          children: [
+            Positioned.fill(child: pageView),
+            if (activeSlides.length > 1)
+              Positioned(
+                top: 14,
+                right: 16,
+                child: _buildDots(activeSlides, overlay: true),
+              ),
+          ],
+        ),
+      );
+    }
+
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        SizedBox(
-          height: widget.height,
-          child: PageView.builder(
-            controller: _pageController,
-            itemCount: activeSlides.length,
-            onPageChanged: (idx) {
-              setState(() {
-                _currentPage = idx;
-              });
-            },
-            itemBuilder: (context, index) {
-              final slide = activeSlides[index];
-              return _buildSlideCard(slide);
-            },
-          ),
-        ),
+        SizedBox(height: widget.height, child: pageView),
         if (activeSlides.length > 1) ...[
           const SizedBox(height: 10),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: List.generate(activeSlides.length, (idx) {
-              final isSelected = idx == _currentPage;
-              return AnimatedContainer(
-                duration: const Duration(milliseconds: 250),
-                curve: Curves.easeOutCubic,
-                margin: const EdgeInsets.symmetric(horizontal: 3),
-                width: isSelected ? 22 : 6,
-                height: 5,
-                decoration: BoxDecoration(
-                  color: isSelected
-                      ? (widget.activeDotColor ?? const Color(0xFF1864E8))
-                      : const Color(0xFFCBD5E1),
-                  borderRadius: BorderRadius.circular(3),
-                ),
-              );
-            }),
-          ),
+          _buildDots(activeSlides, overlay: false),
           const SizedBox(height: 16),
         ] else ...[
           const SizedBox(height: 16),
         ],
       ],
     );
+  }
+
+  Widget _buildDots(List<SlideItem> slides, {required bool overlay}) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: List.generate(slides.length, (idx) {
+        final isSelected = idx == _currentPage;
+        return AnimatedContainer(
+          duration: const Duration(milliseconds: 250),
+          curve: Curves.easeOutCubic,
+          margin: const EdgeInsets.symmetric(horizontal: 3),
+          width: isSelected ? 22 : 6,
+          height: 5,
+          decoration: BoxDecoration(
+            color: overlay
+                ? (isSelected
+                    ? Colors.white
+                    : Colors.white.withValues(alpha: 0.45))
+                : (isSelected
+                    ? (widget.activeDotColor ?? const Color(0xFF1864E8))
+                    : const Color(0xFFCBD5E1)),
+            borderRadius: BorderRadius.circular(3),
+            boxShadow: overlay
+                ? [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.18),
+                      blurRadius: 3,
+                    ),
+                  ]
+                : null,
+          ),
+        );
+      }),
+    );
+  }
+
+  String _ctaLabel(SlideItem slide) {
+    final route = slide.targetRoute.trim().toLowerCase();
+    if (route.isEmpty) return 'Explore Services';
+    if (route.startsWith('service:')) return 'Book Now';
+    if (route == 'create_inspection' || route == 'inspection') {
+      return 'Book Inspection';
+    }
+    if (route == 'services' || route == '/services') return 'Explore Services';
+    if (route == 'requests' || route == '/requests') return 'View Requests';
+    if (route == 'quotations' || route == '/quotations') return 'View Quotes';
+    if (route == 'profile' || route == '/profile') return 'View Profile';
+    if (route == 'offers' || route == '/offers') return 'View Offers';
+    if (route == 'adventure' ||
+        route == '/adventure' ||
+        route == 'ent' ||
+        route == '/ent' ||
+        route == 'activities') {
+      return 'Explore Adventures';
+    }
+    return 'Explore';
   }
 
   Widget _buildSlideCard(SlideItem slide) {
@@ -256,6 +332,140 @@ class _PromoSliderState extends State<PromoSlider> {
                   ),
                 ),
               ),
+
+            if (widget.showContent &&
+                (slide.badgeText.trim().isNotEmpty ||
+                    slide.title.trim().isNotEmpty ||
+                    slide.subtitle.trim().isNotEmpty)) ...[
+              // Readability gradient
+              Positioned.fill(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.centerLeft,
+                      end: Alignment.centerRight,
+                      colors: [
+                        Colors.black.withValues(alpha: 0.72),
+                        Colors.black.withValues(alpha: 0.30),
+                        Colors.transparent,
+                      ],
+                      stops: const [0.0, 0.58, 1.0],
+                    ),
+                  ),
+                ),
+              ),
+              // Admin-managed slide copy
+              Positioned(
+                left: 18,
+                top: 16,
+                right: 66,
+                bottom: 14,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    if (slide.badgeText.trim().isNotEmpty) ...[
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.20),
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.30),
+                          ),
+                        ),
+                        child: Text(
+                          slide.badgeText.trim().toUpperCase(),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 9.5,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 0.5,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                    ],
+                    if (slide.title.trim().isNotEmpty)
+                      Text(
+                        slide.title.trim(),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 19,
+                          fontWeight: FontWeight.w800,
+                          height: 1.15,
+                          letterSpacing: -0.3,
+                          shadows: [
+                            Shadow(
+                              color: Colors.black26,
+                              blurRadius: 4,
+                              offset: Offset(0, 1),
+                            ),
+                          ],
+                        ),
+                      ),
+                    if (slide.subtitle.trim().isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        slide.subtitle.trim(),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: Colors.white.withValues(alpha: 0.88),
+                          fontSize: 11,
+                          fontWeight: FontWeight.w500,
+                          height: 1.3,
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 10),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(20),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.16),
+                            blurRadius: 6,
+                            offset: const Offset(0, 2),
+                          ),
+                        ],
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            _ctaLabel(slide),
+                            style: const TextStyle(
+                              color: Color(0xFF10337A),
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          const Icon(
+                            Icons.arrow_forward_rounded,
+                            size: 13,
+                            color: Color(0xFF10337A),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
 
             // Clickable surface
             Material(
