@@ -18,7 +18,7 @@ class HiproMark extends StatelessWidget {
           width: compact ? 34 : 40,
           height: compact ? 34 : 40,
           decoration: BoxDecoration(
-            gradient: AppColors.brandGradient,
+            color: AppColors.primary,
             borderRadius: BorderRadius.circular(compact ? 11 : 13),
             boxShadow: [
               BoxShadow(
@@ -208,14 +208,7 @@ class EmptyState extends StatelessWidget {
             Container(
               padding: const EdgeInsets.all(18),
               decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [
-                    AppColors.primary.withValues(alpha: 0.14),
-                    AppColors.accent.withValues(alpha: 0.08),
-                  ],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
+                color: AppColors.primary.withValues(alpha: 0.10),
                 shape: BoxShape.circle,
                 border: Border.all(
                   color: AppColors.primary.withValues(alpha: 0.14),

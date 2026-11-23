@@ -167,7 +167,7 @@ class _DistrictHubScreenState extends State<DistrictHubScreen> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2.5),
                 decoration: BoxDecoration(
-                  gradient: const LinearGradient(colors: [Color(0xFFE11D48), Color(0xFFF97316)]),
+                  color: const Color(0xFFE11D48),
                   borderRadius: BorderRadius.circular(6),
                 ),
                 child: const Text(

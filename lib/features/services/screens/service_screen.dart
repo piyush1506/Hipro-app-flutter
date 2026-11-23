@@ -2,7 +2,6 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:shimmer/shimmer.dart';
 
-import '../../../config/theme/app_colors.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/session/user_session.dart';
 import '../../../core/widgets/app_ui.dart';
@@ -74,29 +73,29 @@ class _ServicesScreenState extends State<ServicesScreen> {
                 style: TextStyle(
                   color: Color(0xFF0F172A),
                   fontSize: 18,
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w600,
                   letterSpacing: -0.2,
                 ),
               ),
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Icon(Icons.location_on_rounded, size: 12, color: Color(0xFF1864E8)),
+                  const Icon(Icons.location_on_rounded, size: 12, color: Color(0xFF475569)),
                   const SizedBox(width: 2),
                   ValueListenableBuilder<String>(
                     valueListenable: UserSession().selectedCityNotifier,
                     builder: (context, city, _) => Text(
                       city.isNotEmpty ? city : 'Select Location',
                       style: const TextStyle(
-                        color: Color(0xFF1864E8),
+                        color: Color(0xFF475569),
                         fontSize: 11.5,
-                        fontWeight: FontWeight.w700,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                   ),
                   if (ServiceApiService.hasMultipleCities) ...[
                     const SizedBox(width: 1),
-                    const Icon(Icons.keyboard_arrow_down_rounded, size: 14, color: Color(0xFF1864E8)),
+                    const Icon(Icons.keyboard_arrow_down_rounded, size: 14, color: Color(0xFF475569)),
                   ],
                 ],
               ),
@@ -107,7 +106,7 @@ class _ServicesScreenState extends State<ServicesScreen> {
           IconButton(
             icon: const Icon(
               Icons.chat_outlined,
-              color: Color(0xFF7C3AED),
+              color: Color(0xFF475569),
               size: 21,
             ),
             tooltip: 'Chat with Expert',
@@ -157,7 +156,7 @@ class _ServicesScreenState extends State<ServicesScreen> {
                           style: const TextStyle(
                             color: Colors.white,
                             fontSize: 9,
-                            fontWeight: FontWeight.w700,
+                            fontWeight: FontWeight.w600,
                             height: 1,
                           ),
                         ),
@@ -180,10 +179,10 @@ class _ServicesScreenState extends State<ServicesScreen> {
         centerTitle: false,
       ),
       floatingActionButton: Material(
-        color: const Color(0xFF7C3AED),
+        color: const Color(0xFF0F172A),
         borderRadius: BorderRadius.circular(20),
         elevation: 3,
-        shadowColor: const Color(0xFF7C3AED).withValues(alpha: 0.35),
+        shadowColor: const Color(0xFF0F172A).withValues(alpha: 0.25),
         child: InkWell(
           borderRadius: BorderRadius.circular(20),
           onTap: () {
@@ -206,7 +205,7 @@ class _ServicesScreenState extends State<ServicesScreen> {
                   style: TextStyle(
                     color: Colors.white,
                     fontSize: 11.5,
-                    fontWeight: FontWeight.w700,
+                    fontWeight: FontWeight.w600,
                     letterSpacing: 0.1,
                   ),
                 ),
@@ -217,8 +216,10 @@ class _ServicesScreenState extends State<ServicesScreen> {
       ),
       body: FutureBuilder<List<ServiceItem>>(
         future: _servicesFuture,
+        initialData: ServiceApiService.getCachedServices(UserSession().selectedCity),
         builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
+          final rawServices = snapshot.data ?? [];
+          if (snapshot.connectionState == ConnectionState.waiting && rawServices.isEmpty) {
             return const Center(
               child: CircularProgressIndicator(color: Color.fromARGB(255, 103, 110, 122)),
             );
@@ -249,7 +250,7 @@ class _ServicesScreenState extends State<ServicesScreen> {
                       'Failed to load services',
                       style: TextStyle(
                         fontSize: 16,
-                        fontWeight: FontWeight.w700,
+                        fontWeight: FontWeight.w600,
                         color: Color(0xFF0F172A),
                       ),
                     ),
@@ -285,7 +286,6 @@ class _ServicesScreenState extends State<ServicesScreen> {
             );
           }
 
-          final rawServices = snapshot.data ?? [];
           final services = rawServices.where((s) {
             final lower = s.name.toLowerCase();
             return !lower.contains('adventure') &&
@@ -318,7 +318,7 @@ class _ServicesScreenState extends State<ServicesScreen> {
               _reloadServices();
               await _servicesFuture;
             },
-            color: const Color(0xFF1864E8),
+            color: const Color(0xFF0F172A),
             child: Column(
               children: [
                 // Clean Search & Category Filter Header
@@ -361,7 +361,7 @@ class _ServicesScreenState extends State<ServicesScreen> {
                             ),
                             prefixIcon: const Icon(
                               Icons.search_rounded,
-                              color: Color(0xFF1864E8),
+                              color: Color(0xFF64748B),
                               size: 22,
                             ),
                             suffixIcon: _searchQuery.isNotEmpty
@@ -432,8 +432,8 @@ class _ServicesScreenState extends State<ServicesScreen> {
                                           : const Color(0xFF475569),
                                       fontSize: 12.5,
                                       fontWeight: isSelected
-                                          ? FontWeight.w700
-                                          : FontWeight.w500,
+                                          ? FontWeight.w600
+                                          : FontWeight.w400,
                                     ),
                                   ),
                                 ),
@@ -458,12 +458,12 @@ class _ServicesScreenState extends State<ServicesScreen> {
                                 width: 72,
                                 height: 72,
                                 decoration: const BoxDecoration(
-                                  color: Color(0xFFEFF6FF),
+                                  color: Color(0xFFF1F5F9),
                                   shape: BoxShape.circle,
                                 ),
                                 child: const Icon(
                                   Icons.search_off_rounded,
-                                  color: Color(0xFF1864E8),
+                                  color: Color(0xFF64748B),
                                   size: 34,
                                 ),
                               ),
@@ -474,7 +474,7 @@ class _ServicesScreenState extends State<ServicesScreen> {
                               textAlign: TextAlign.center,
                               style: TextStyle(
                                 fontSize: 17,
-                                fontWeight: FontWeight.w800,
+                                fontWeight: FontWeight.w600,
                                 color: Color(0xFF0F172A),
                               ),
                             ),
@@ -501,7 +501,7 @@ class _ServicesScreenState extends State<ServicesScreen> {
                                   });
                                 },
                                 style: OutlinedButton.styleFrom(
-                                  foregroundColor: const Color(0xFF1864E8),
+                                  foregroundColor: const Color(0xFF0F172A),
                                   side: const BorderSide(
                                     color: Color(0xFFCBD5E1),
                                   ),
@@ -544,40 +544,35 @@ class _ServicesScreenState extends State<ServicesScreen> {
                                         size: 82,
                                         iconSize: 34,
                                         borderRadius: 16,
-                                        background: const Color(0xFFEFF6FF),
-                                        iconColor: const Color(0xFF1864E8),
-                                        child: service.imageUrl.isNotEmpty
-                                            ? CachedNetworkImage(
-                                                imageUrl: service.imageUrl,
-                                                fit: service.imageUrl
-                                                        .contains('cdn-icons-png')
-                                                    ? BoxFit.contain
-                                                    : BoxFit.cover,
-                                                filterQuality: FilterQuality.high,
-                                                fadeInDuration:
-                                                    const Duration(milliseconds: 120),
-                                                fadeOutDuration:
-                                                    const Duration(milliseconds: 120),
-                                                placeholder: (_, _) =>
-                                                    Shimmer.fromColors(
-                                                  baseColor:
-                                                      const Color(0xFFE2E8F0),
-                                                  highlightColor:
-                                                      const Color(0xFFF8FAFC),
-                                                  child: Container(
-                                                    width: 82,
-                                                    height: 82,
-                                                    color: Colors.white,
-                                                  ),
-                                                ),
-                                                errorWidget: (_, _, _) =>
-                                                    const Icon(
-                                                  Icons.construction_rounded,
-                                                  color: Color(0xFF1864E8),
-                                                  size: 32,
-                                                ),
-                                              )
-                                            : null,
+                                        background: const Color(0xFFF1F5F9),
+                                        iconColor: const Color(0xFF64748B),
+                                        child: CachedNetworkImage(
+                                          imageUrl: service.effectiveImageUrl,
+                                          fit: BoxFit.cover,
+                                          filterQuality: FilterQuality.high,
+                                          fadeInDuration:
+                                              const Duration(milliseconds: 120),
+                                          fadeOutDuration:
+                                              const Duration(milliseconds: 120),
+                                          placeholder: (_, _) =>
+                                              Shimmer.fromColors(
+                                            baseColor:
+                                                const Color(0xFFE2E8F0),
+                                            highlightColor:
+                                                const Color(0xFFF8FAFC),
+                                            child: Container(
+                                              width: 82,
+                                              height: 82,
+                                              color: Colors.white,
+                                            ),
+                                          ),
+                                          errorWidget: (_, _, _) =>
+                                              const Icon(
+                                            Icons.construction_rounded,
+                                            color: Color(0xFF64748B),
+                                            size: 32,
+                                          ),
+                                        ),
                                       ),
                                       const SizedBox(width: 14),
 
@@ -592,7 +587,7 @@ class _ServicesScreenState extends State<ServicesScreen> {
                                               style: const TextStyle(
                                                 color: Color(0xFF0F172A),
                                                 fontSize: 15,
-                                                fontWeight: FontWeight.w700,
+                                                fontWeight: FontWeight.w600,
                                               ),
                                             ),
                                             if (service
@@ -612,23 +607,10 @@ class _ServicesScreenState extends State<ServicesScreen> {
                                             ],
                                             const SizedBox(height: 10),
 
-                                            // Action Row: Price / Inspection Tag & Book Button
-                                            Row(
-                                              mainAxisAlignment:
-                                                  MainAxisAlignment
-                                                      .spaceBetween,
-                                              children: [
-                                                PillLabel(
-                                                  label: service.startingPrice > 0
-                                                      ? 'Starts ₹${service.startingPrice.toInt()}'
-                                                      : 'Certified Inspection',
-                                                  color: const Color(0xFF1864E8),
-                                                  icon: service.startingPrice > 0
-                                                      ? Icons.payments_outlined
-                                                      : Icons
-                                                          .verified_user_outlined,
-                                                ),
-                                                PressableScale(
+                                            // Action: Book Button
+                                            Align(
+                                              alignment: Alignment.centerRight,
+                                              child: PressableScale(
                                                   onTap: () {
                                                     Navigator.of(
                                                       context,
@@ -647,19 +629,28 @@ class _ServicesScreenState extends State<ServicesScreen> {
                                                   child: Container(
                                                     padding:
                                                         const EdgeInsets.symmetric(
-                                                      horizontal: 12,
-                                                          vertical: 7,
-                                                        ),
+                                                      horizontal: 14,
+                                                      vertical: 7.5,
+                                                    ),
                                                     decoration: BoxDecoration(
-                                                      gradient:
-                                                          AppColors.primaryGradient,
+                                                      color: const Color(0xFF0F172A),
                                                       borderRadius:
                                                           BorderRadius.circular(
                                                             10,
                                                           ),
-                                                      boxShadow: AppShadows.glow(
-                                                        AppColors.primary,
-                                                      ),
+                                                      boxShadow: [
+                                                        BoxShadow(
+                                                          color: Colors.black
+                                                              .withValues(
+                                                                alpha: 0.08,
+                                                              ),
+                                                          blurRadius: 4,
+                                                          offset: const Offset(
+                                                            0,
+                                                            1.5,
+                                                          ),
+                                                        ),
+                                                      ],
                                                     ),
                                                     child: const Row(
                                                       mainAxisSize:
@@ -671,7 +662,7 @@ class _ServicesScreenState extends State<ServicesScreen> {
                                                             color: Colors.white,
                                                             fontSize: 12,
                                                             fontWeight:
-                                                                FontWeight.w700,
+                                                                FontWeight.w600,
                                                           ),
                                                         ),
                                                         SizedBox(width: 4),
@@ -685,8 +676,7 @@ class _ServicesScreenState extends State<ServicesScreen> {
                                                     ),
                                                   ),
                                                 ),
-                                              ],
-                                            ),
+                                              ),
                                           ],
                                         ),
                                       ),

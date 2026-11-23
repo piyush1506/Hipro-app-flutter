@@ -443,6 +443,10 @@ class AppState extends ChangeNotifier {
     String? preferredTime,
     String? customerName,
     String? customerPhone,
+    double? inspectionFee,
+    String? razorpayPaymentId,
+    String? razorpayOrderId,
+    String? razorpaySignature,
   }) async {
     try {
       final newRequest = await _inspectionApi.submitInspectionRequest(
@@ -463,6 +467,10 @@ class AppState extends ChangeNotifier {
         preferredTime: preferredTime,
         customerName: customerName,
         customerPhone: customerPhone,
+        inspectionFee: inspectionFee,
+        razorpayPaymentId: razorpayPaymentId,
+        razorpayOrderId: razorpayOrderId,
+        razorpaySignature: razorpaySignature,
       );
       _requests.insert(0, newRequest);
       notifyListeners();

@@ -10,6 +10,7 @@ import '../../../core/widgets/app_ui.dart';
 import '../../offers/models/offer_model.dart';
 import '../../offers/widgets/coupon_input_card.dart';
 import '../../payment/screens/payment_success_screen.dart';
+import '../../auth/screens/login_screen.dart';
 import '../data/cart_service.dart';
 import '../models/service_model.dart';
 import '../screens/create_inspection_screen.dart';
@@ -317,6 +318,33 @@ class _DirectBookingSheetState extends State<DirectBookingSheet> {
 
   void _startOnlinePayment() async {
     final session = UserSession();
+    if (!session.isLoggedIn) {
+      showDialog(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+          title: const Text('Sign in to continue'),
+          content: const Text('Please sign in to proceed with online booking and payment.'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                Navigator.of(ctx).pop();
+                Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const LoginScreen()),
+                );
+              },
+              child: const Text('Sign In'),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
+
     String phone = _phoneController.text.trim().replaceAll(RegExp(r'\D'), '');
     if (phone.length > 10 && phone.startsWith('91')) {
       phone = phone.substring(2);
@@ -337,33 +365,13 @@ class _DirectBookingSheetState extends State<DirectBookingSheet> {
     final subId = _subService?.id ?? '';
     final subIds = _items.map((e) => e.subService.id).toList();
 
-    String? serverOrderId;
-    try {
-      final res = await ApiClient().dio.post(
-        '/payments/create-order',
-        data: {
-          'amount': _totalPayableAmount,
-          'customerName': name,
-          'customerPhone': phone,
-          'customerEmail': email,
-          'subServiceId': subId,
-          'subServiceIds': subIds,
-          'couponCode': _appliedCoupon?.code,
-        },
-      );
-      if (res.data != null && res.data['success'] == true) {
-        serverOrderId = res.data['orderId']?.toString();
-      }
-    } catch (e) {
-      debugPrint('Order creation warning: $e');
-    }
-
-    if (!mounted) return;
-
-    _paymentService.openCheckout(
+    _paymentService.createOrderAndOpenCheckout(
       context: context,
-      amountInPaise: (_totalPayableAmount * 100).round(),
-      orderId: serverOrderId,
+      amount: _totalPayableAmount,
+      subServiceId: subId,
+      subServiceIds: subIds,
+      paymentType: 'DIRECT_BOOKING',
+      couponCode: _appliedCoupon?.code,
       merchantName: 'Hipro',
       description: _isCart
           ? '${_items.length} Services Instant Booking'
@@ -460,7 +468,71 @@ class _DirectBookingSheetState extends State<DirectBookingSheet> {
       if (!mounted) return;
       setState(() => _isProcessing = false);
       debugPrint('Direct booking creation failed: $e');
-      _showToast(AppToast.cleanErrorMessage(e), isError: true);
+      final errMsg = AppToast.cleanErrorMessage(e);
+      if (paymentId.isNotEmpty) {
+        showDialog(
+          context: context,
+          barrierDismissible: false,
+          builder: (ctx) => AlertDialog(
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            title: const Row(
+              children: [
+                Icon(Icons.warning_amber_rounded, color: Color(0xFFEF4444), size: 28),
+                SizedBox(width: 8),
+                Expanded(
+                  child: Text('Booking Notice', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
+                ),
+              ],
+            ),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Your payment was processed, but the booking record could not be confirmed automatically by the server.',
+                  style: TextStyle(fontSize: 14, height: 1.4),
+                ),
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF3F4F6),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Payment ID: $paymentId',
+                          style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12)),
+                      if (orderId != null && orderId.isNotEmpty)
+                        Text('Order ID: $orderId',
+                            style: const TextStyle(fontSize: 12, color: Color(0xFF4B5563))),
+                      const SizedBox(height: 4),
+                      Text('Error: $errMsg',
+                          style: const TextStyle(fontSize: 12, color: Color(0xFFDC2626))),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+                const Text(
+                  'Please contact Hipro support with this Payment ID to confirm your slot immediately.',
+                  style: TextStyle(fontSize: 12, color: Color(0xFF6B7280)),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () {
+                  Navigator.of(ctx).pop();
+                },
+                child: const Text('OK', style: TextStyle(fontWeight: FontWeight.bold)),
+              ),
+            ],
+          ),
+        );
+      } else {
+        _showToast(errMsg, isError: true);
+      }
     }
   }
 

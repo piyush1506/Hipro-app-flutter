@@ -9,6 +9,7 @@ import '../services/push_notification_service.dart';
   UserSession._internal();
 
   static SharedPreferences? _prefs;
+  static SharedPreferences? get prefs => _prefs;
 
   String? id;
   String? name;
@@ -25,6 +26,9 @@ import '../services/push_notification_service.dart';
       ValueNotifier<String>(defaultCity);
 
   String? get userId => id;
+  String? get userName => name;
+  String? get userEmail => email;
+  String? get userPhone => phone;
   String get selectedCity =>
       (city != null && city!.trim().isNotEmpty) ? city! : defaultCity;
   bool get hasSelectedCity => true;

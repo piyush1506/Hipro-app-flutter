@@ -30,12 +30,44 @@ class _EcommerceModuleScreenState extends State<EcommerceModuleScreen> {
 
   String _selectedTag = 'All';
   String _searchQuery = '';
+  final TextEditingController _searchController = TextEditingController();
   final Map<String, double> _cartQuantities = {};
 
   @override
   void initState() {
     super.initState();
     _feedFuture = _apiService.fetchCategoryFeed(widget.categorySlug);
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  static bool _isVegetableProduct(String name) {
+    final lower = name.toLowerCase();
+    const vegKeywords = [
+      'tomato', 'potato', 'onion', 'spinach', 'palak', 'chilli', 'chili', 'mirch',
+      'coriander', 'dhaniya', 'kheera', 'cucumber', 'cauliflower', 'gobi', 'gobhi',
+      'cabbage', 'patta', 'bhindi', 'lady finger', 'okra', 'pea', 'peas', 'matar',
+      'capsicum', 'shimla', 'carrot', 'gajar', 'ginger', 'adrak', 'garlic', 'lehsun',
+      'methi', 'fenugreek', 'lauki', 'gourd', 'brinjal', 'baingan', 'eggplant',
+      'radish', 'mooli', 'beetroot', 'chukandar', 'lemon', 'nimbu', 'mushroom',
+      'broccoli', 'beans', 'vegetable', 'veggie'
+    ];
+    return vegKeywords.any((k) => lower.contains(k));
+  }
+
+  static bool _isFruitProduct(String name) {
+    final lower = name.toLowerCase();
+    const fruitKeywords = [
+      'apple', 'banana', 'orange', 'mango', 'grape', 'grapes', 'pomegranate',
+      'anar', 'papaya', 'guava', 'amrood', 'watermelon', 'tarbooj', 'muskmelon',
+      'kharbuja', 'pineapple', 'kiwi', 'strawberry', 'fruit', 'chikoo', 'sapota',
+      'pear', 'nashpati', 'plum', 'peach', 'cherry'
+    ];
+    return fruitKeywords.any((k) => lower.contains(k));
   }
 
   int get _cartItemCount =>
@@ -142,7 +174,7 @@ class _EcommerceModuleScreenState extends State<EcommerceModuleScreen> {
                       '${widget.categoryTitle} Basket',
                       style: const TextStyle(
                         fontSize: 18,
-                        fontWeight: FontWeight.w800,
+                        fontWeight: FontWeight.w600,
                         color: Color(0xFF0F172A),
                       ),
                     ),
@@ -273,7 +305,7 @@ class _EcommerceModuleScreenState extends State<EcommerceModuleScreen> {
                               'Live delivery slot assigned by FreshInBasket',
                               style: TextStyle(
                                 fontSize: 11.5,
-                                fontWeight: FontWeight.w800,
+                                fontWeight: FontWeight.w600,
                                 color: Color(0xFF0F172A),
                               ),
                             ),
@@ -377,7 +409,7 @@ class _EcommerceModuleScreenState extends State<EcommerceModuleScreen> {
                             'Proceed to Checkout',
                             style: TextStyle(
                               fontSize: 14,
-                              fontWeight: FontWeight.w800,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
                           SizedBox(width: 6),
@@ -419,7 +451,7 @@ class _EcommerceModuleScreenState extends State<EcommerceModuleScreen> {
               style: const TextStyle(
                 color: Color(0xFF0F172A),
                 fontSize: 17,
-                fontWeight: FontWeight.w800,
+                fontWeight: FontWeight.w600,
               ),
             ),
             Row(
@@ -496,7 +528,7 @@ class _EcommerceModuleScreenState extends State<EcommerceModuleScreen> {
                       style: const TextStyle(
                         color: Colors.white,
                         fontSize: 9.5,
-                        fontWeight: FontWeight.w800,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                   ),
@@ -517,19 +549,92 @@ class _EcommerceModuleScreenState extends State<EcommerceModuleScreen> {
           final feed = snapshot.data;
           final products = feed?.products ?? [];
 
-          // Filter by tag & search
+          // Filter by tag & search with smart category & synonym awareness
           final filtered = products.where((p) {
+            final cat = p.category.toLowerCase();
+            final tag = p.tag.toLowerCase();
+            final name = p.name.toLowerCase();
+            final desc = p.description.toLowerCase();
+
+            // 1. Tag selection filter (if user selected a specific chip like 'Vegetables', 'Fruits')
             if (_selectedTag != 'All') {
-              final cat = p.category.toLowerCase();
-              final tag = _selectedTag.toLowerCase();
-              if (!cat.contains(tag) && !tag.contains(cat)) return false;
+              final sel = _selectedTag.toLowerCase();
+              final matchesTag = cat.contains(sel) ||
+                  sel.contains(cat) ||
+                  tag.contains(sel) ||
+                  sel.contains(tag);
+              if (!matchesTag) return false;
             }
-            if (_searchQuery.isNotEmpty &&
-                !p.name.toLowerCase().contains(_searchQuery.toLowerCase()) &&
-                !p.description.toLowerCase().contains(
-                  _searchQuery.toLowerCase(),
-                )) {
-              return false;
+
+            // 2. Query filter
+            if (_searchQuery.isNotEmpty) {
+              final raw = _searchQuery.toLowerCase().trim();
+              final tokens = raw
+                  .split(RegExp(r'\s+'))
+                  .where((t) =>
+                      t.isNotEmpty &&
+                      t != 'the' &&
+                      t != 'for' &&
+                      t != 'in' &&
+                      t != 'and' &&
+                      t != 'of' &&
+                      t != 'from' &&
+                      t != 'a' &&
+                      t != 'an')
+                  .toList();
+
+              if (tokens.isEmpty) return true;
+
+              final matches = tokens.any((t) {
+                // Direct property match
+                if (name.contains(t) ||
+                    desc.contains(t) ||
+                    cat.contains(t) ||
+                    tag.contains(t)) {
+                  return true;
+                }
+
+                // Vegetable synonyms & category match
+                final isVeg = t.startsWith('veg') ||
+                    t == 'sabzi' ||
+                    t == 'sabji' ||
+                    t == 'tarkari' ||
+                    t == 'greens';
+                if (isVeg) {
+                  return cat.contains('veg') ||
+                      tag.contains('veg') ||
+                      _isVegetableProduct(name);
+                }
+
+                // Fruit synonyms & category match
+                final isFruit = t.startsWith('fruit') ||
+                    t == 'fal' ||
+                    t == 'fruits';
+                if (isFruit) {
+                  return cat.contains('fruit') ||
+                      tag.contains('fruit') ||
+                      _isFruitProduct(name);
+                }
+
+                // Dairy synonyms & category match
+                final isDairy = t == 'dairy' ||
+                    t == 'milk' ||
+                    t == 'doodh' ||
+                    t == 'paneer' ||
+                    t == 'dahi' ||
+                    t == 'curd' ||
+                    t == 'butter';
+                if (isDairy) {
+                  return cat.contains('dairy') ||
+                      cat.contains('milk') ||
+                      name.contains('milk') ||
+                      name.contains('paneer');
+                }
+
+                return false;
+              });
+
+              if (!matches) return false;
             }
             return true;
           }).toList();
@@ -560,6 +665,7 @@ class _EcommerceModuleScreenState extends State<EcommerceModuleScreen> {
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: TextField(
+                        controller: _searchController,
                         onChanged: (val) =>
                             setState(() => _searchQuery = val.trim()),
                         decoration: InputDecoration(
@@ -573,6 +679,19 @@ class _EcommerceModuleScreenState extends State<EcommerceModuleScreen> {
                             size: 20,
                             color: Color(0xFF64748B),
                           ),
+                          suffixIcon: _searchQuery.isNotEmpty
+                              ? IconButton(
+                                  icon: const Icon(
+                                    Icons.close_rounded,
+                                    size: 18,
+                                    color: Color(0xFF64748B),
+                                  ),
+                                  onPressed: () {
+                                    _searchController.clear();
+                                    setState(() => _searchQuery = '');
+                                  },
+                                )
+                              : null,
                           border: InputBorder.none,
                           contentPadding:
                               const EdgeInsets.symmetric(vertical: 10),
@@ -770,7 +889,7 @@ class _EcommerceModuleScreenState extends State<EcommerceModuleScreen> {
                       gridDelegate:
                           const SliverGridDelegateWithFixedCrossAxisCount(
                             crossAxisCount: 2,
-                            childAspectRatio: 0.70,
+                            childAspectRatio: 0.80,
                             crossAxisSpacing: 10,
                             mainAxisSpacing: 10,
                           ),
@@ -807,7 +926,7 @@ class _EcommerceModuleScreenState extends State<EcommerceModuleScreen> {
                                       ),
                                       child: CachedNetworkImage(
                                         imageUrl: product.imageUrl,
-                                        height: 92,
+                                        height: 88,
                                         width: double.infinity,
                                         fit: BoxFit.cover,
                                         placeholder: (_, _) =>
@@ -819,12 +938,12 @@ class _EcommerceModuleScreenState extends State<EcommerceModuleScreen> {
                                                 0xFFF8FAFC,
                                               ),
                                               child: Container(
-                                                height: 92,
+                                                height: 88,
                                                 color: Colors.white,
                                               ),
                                             ),
                                         errorWidget: (_, _, _) => Container(
-                                          height: 92,
+                                          height: 88,
                                           color: const Color(0xFFF1F5F9),
                                           child: const Icon(
                                             Icons.image_not_supported_outlined,
@@ -852,7 +971,7 @@ class _EcommerceModuleScreenState extends State<EcommerceModuleScreen> {
                                             style: const TextStyle(
                                               color: Colors.white,
                                               fontSize: 9,
-                                              fontWeight: FontWeight.w800,
+                                              fontWeight: FontWeight.w600,
                                             ),
                                           ),
                                         ),
@@ -886,7 +1005,7 @@ class _EcommerceModuleScreenState extends State<EcommerceModuleScreen> {
                                               overflow: TextOverflow.ellipsis,
                                               style: const TextStyle(
                                                 fontSize: 12,
-                                                fontWeight: FontWeight.w700,
+                                                fontWeight: FontWeight.w600,
                                                 color: Color(0xFF0F172A),
                                                 height: 1.2,
                                               ),
@@ -909,7 +1028,7 @@ class _EcommerceModuleScreenState extends State<EcommerceModuleScreen> {
                                                   '₹${_formatMoney(product.price)}',
                                                   style: TextStyle(
                                                     fontSize: 13.5,
-                                                    fontWeight: FontWeight.w900,
+                                                    fontWeight: FontWeight.w700,
                                                     color: widget.themeColor,
                                                   ),
                                                 ),
@@ -967,8 +1086,7 @@ class _EcommerceModuleScreenState extends State<EcommerceModuleScreen> {
                                                         : 'OUT OF STOCK',
                                                     style: const TextStyle(
                                                       fontSize: 11,
-                                                      fontWeight:
-                                                          FontWeight.w800,
+                                                      fontWeight: FontWeight.w600,
                                                     ),
                                                   ),
                                                 ),
@@ -1122,7 +1240,7 @@ class _EcommerceModuleScreenState extends State<EcommerceModuleScreen> {
                         children: [
                           Text(
                             'View Basket',
-                            style: TextStyle(fontWeight: FontWeight.w800),
+                            style: TextStyle(fontWeight: FontWeight.w600),
                           ),
                           SizedBox(width: 4),
                           Icon(Icons.arrow_forward_rounded, size: 16),

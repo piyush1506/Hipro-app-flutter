@@ -128,21 +128,15 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
                         width: 76,
                         height: 76,
                         color: const Color(0xFFEFF6FF),
-                        child: service.imageUrl.isNotEmpty
-                            ? Image.network(
-                                service.imageUrl,
-                                fit: BoxFit.cover,
-                                errorBuilder: (context, error, stackTrace) => const Icon(
-                                  Icons.construction_rounded,
-                                  color: Color(0xFF1864E8),
-                                  size: 32,
-                                ),
-                              )
-                            : const Icon(
-                                Icons.construction_rounded,
-                                color: Color(0xFF1864E8),
-                                size: 32,
-                              ),
+                        child: Image.network(
+                          service.effectiveImageUrl,
+                          fit: BoxFit.cover,
+                          errorBuilder: (context, error, stackTrace) => const Icon(
+                            Icons.construction_rounded,
+                            color: Color(0xFF1864E8),
+                            size: 32,
+                          ),
+                        ),
                       ),
                     ),
                     const SizedBox(width: 14),

@@ -1,5 +1,7 @@
 import 'package:intl/intl.dart';
 
+import '../../../config/constants/app_constants.dart';
+
 double? _optionalDouble(dynamic value) {
   if (value == null) return null;
   if (value is num) return value.toDouble();
@@ -258,14 +260,43 @@ class FibPaymentOrder {
     required this.orderId,
   });
 
-  factory FibPaymentOrder.fromJson(Map<String, dynamic> json) {
+  factory FibPaymentOrder.fromJson(Map<String, dynamic> rawJson) {
+    final Map<String, dynamic> json = rawJson['data'] is Map
+        ? Map<String, dynamic>.from(rawJson['data'] as Map)
+        : (rawJson['order'] is Map
+            ? Map<String, dynamic>.from(rawJson['order'] as Map)
+            : rawJson);
+
+    final keyVal = json['key'] ??
+        json['keyId'] ??
+        json['key_id'] ??
+        json['razorpay_key'] ??
+        json['razorpay_key_id'] ??
+        json['razorpayKey'] ??
+        AppConstants.razorpayKeyId;
+
+    final orderIdVal = json['order_id'] ??
+        json['orderId'] ??
+        json['id'] ??
+        json['razorpay_order_id'] ??
+        '';
+
+    num parsedAmount = 0;
+    if (json['amount'] is num) {
+      parsedAmount = json['amount'] as num;
+    } else if (json['amount_in_paise'] is num) {
+      parsedAmount = json['amount_in_paise'] as num;
+    } else if (json['amountInPaise'] is num) {
+      parsedAmount = json['amountInPaise'] as num;
+    } else if (json['amount'] != null) {
+      parsedAmount = num.tryParse(json['amount'].toString()) ?? 0;
+    }
+
     return FibPaymentOrder(
-      key: json['key']?.toString() ?? '',
-      amount: (json['amount'] is num)
-          ? (json['amount'] as num).toInt()
-          : int.tryParse(json['amount']?.toString() ?? '') ?? 0,
+      key: keyVal.toString(),
+      amount: parsedAmount.toInt(),
       currency: json['currency']?.toString() ?? 'INR',
-      orderId: json['order_id']?.toString() ?? '',
+      orderId: orderIdVal.toString(),
     );
   }
 }

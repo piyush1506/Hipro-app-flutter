@@ -39,10 +39,18 @@ class FibUser {
 
   factory FibUser.fromJson(Map<String, dynamic> json) {
     return FibUser(
-      id: json['id']?.toString() ?? '',
-      username: json['username']?.toString() ?? '',
+      id: (json['id'] ?? json['user_id'] ?? json['pk'])?.toString() ?? '',
+      username: (json['username'] ??
+              json['name'] ??
+              json['full_name'] ??
+              json['first_name'] ??
+              json['display_name'])
+              ?.toString() ??
+          '',
       email: json['email']?.toString() ?? '',
-      phoneNumber: (json['phone_number'] ?? json['phone'])?.toString() ?? '',
+      phoneNumber:
+          (json['phone_number'] ?? json['phone'] ?? json['mobile'])?.toString() ??
+              '',
     );
   }
 
@@ -76,7 +84,9 @@ class FibAuthSession {
 /// FIB's OTP login. Tokens are kept separately from the Hipro JWT, so a Hipro
 /// token is never forwarded to the third-party domain.
 class FibAuthService {
-  FibAuthService._();
+  FibAuthService._() {
+    ensureLoaded();
+  }
 
   static final FibAuthService instance = FibAuthService._();
 
@@ -181,6 +191,7 @@ class FibAuthService {
       return await _persistSession(
         data,
         isNewUser: data['is_new_user'] == true,
+        fallbackPhone: phone,
       );
     } on DioException catch (e) {
       throw _dioException(e);
@@ -301,10 +312,9 @@ class FibAuthService {
       await _saveTokens();
       return _accessToken;
     } on DioException catch (e) {
-      // A rejected refresh token means the session is dead. A network or
-      // server outage must not sign the customer out of FIB.
+      // Only clear if the refresh token is explicitly rejected (HTTP 401 or 403)
       final status = e.response?.statusCode;
-      if (status != null && status >= 400 && status < 500) {
+      if (status == 401 || status == 403) {
         await clear();
       }
       return null;
@@ -316,19 +326,39 @@ class FibAuthService {
   Future<FibAuthSession> _persistSession(
     Map<String, dynamic> data, {
     bool isNewUser = false,
+    String? fallbackPhone,
   }) async {
-    final access = data['access']?.toString();
-    final refresh = data['refresh']?.toString();
+    final access = (data['access'] ??
+            data['token'] ??
+            data['accessToken'] ??
+            data['access_token'] ??
+            data['key'] ??
+            data['tokens']?['access'] ??
+            data['data']?['access'] ??
+            data['data']?['token'])
+        ?.toString();
+    final refresh = (data['refresh'] ??
+            data['refreshToken'] ??
+            data['refresh_token'] ??
+            data['tokens']?['refresh'] ??
+            data['data']?['refresh'])
+        ?.toString();
     if (access == null || access.trim().isEmpty) {
       throw const FibApiException(
         'FreshInBasket did not return a login token. Please try again.',
       );
     }
 
-    final rawUser = data['user'];
-    final user = rawUser is Map
-        ? FibUser.fromJson(Map<String, dynamic>.from(rawUser))
-        : const FibUser();
+    final rawUser = data['user'] ?? data['data']?['user'] ?? data['profile'];
+    FibUser user;
+    if (rawUser is Map) {
+      user = FibUser.fromJson(Map<String, dynamic>.from(rawUser));
+    } else {
+      user = FibUser(
+        phoneNumber: (data['phone_number'] ?? data['phone'] ?? fallbackPhone ?? '').toString(),
+        username: (data['username'] ?? data['name'] ?? '').toString(),
+      );
+    }
 
     _accessToken = access;
     _refreshToken = refresh ?? _refreshToken;

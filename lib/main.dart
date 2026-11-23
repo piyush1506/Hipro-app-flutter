@@ -1,4 +1,3 @@
-import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 
 import 'config/constants/app_constants.dart';
@@ -9,6 +8,7 @@ import 'core/state/app_state.dart';
 import 'features/auth/screens/login_screen.dart';
 import 'features/home/screens/select_location_screen.dart';
 import 'features/navigation/main_nav_screen.dart';
+import 'features/platform/data/fib_auth_service.dart';
 
 final AppState appState = AppState();
 final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
@@ -21,32 +21,27 @@ void main() async {
   PaintingBinding.instance.imageCache.maximumSize = 250;
   PaintingBinding.instance.imageCache.maximumSizeBytes = 40 * 1024 * 1024;
 
-  // Initialize Firebase and local UserSession in parallel for fastest possible boot
-  await Future.wait([
-    _initFirebase(),
-    UserSession.init().catchError((e) {
-      debugPrint('UserSession init error: $e');
-    }),
-  ]);
+  // Only the local session is needed to choose the first screen. This is a
+  // small disk read and avoids keeping the native splash up for Firebase.
+  try {
+    await UserSession.init();
+    await FibAuthService.instance.ensureLoaded();
+  } catch (e) {
+    debugPrint('Session init error: $e');
+  }
 
-  // Launch the app immediately without waiting for any network calls!
   runApp(const Hipro());
 
-  // Initialize notifications asynchronously in background without blocking startup
-  PushNotificationService().initialize(
-    navigatorKey: navigatorKey,
-    appState: appState,
-  ).catchError((e) {
-    debugPrint('PushNotificationService init error: $e');
+  // Firebase and push notifications are not needed to render the first frame.
+  // Start them only after Flutter has painted so they can never delay startup.
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    PushNotificationService().initialize(
+      navigatorKey: navigatorKey,
+      appState: appState,
+    ).catchError((e) {
+      debugPrint('PushNotificationService init error: $e');
+    });
   });
-}
-
-Future<void> _initFirebase() async {
-  try {
-    await Firebase.initializeApp();
-  } catch (e) {
-    debugPrint('Firebase init error: $e');
-  }
 }
 
 class Hipro extends StatelessWidget {

@@ -231,20 +231,12 @@ class _OffersSectionState extends State<OffersSection> {
                   placeholder: (context, url) =>
                       Container(color: const Color(0xFFF1F5F9)),
                   errorWidget: (context, url, error) => Container(
-                    decoration: const BoxDecoration(
-                      gradient: LinearGradient(
-                        colors: [Color(0xFF1E40AF), Color(0xFF1E3A8A)],
-                      ),
-                    ),
+                    color: const Color(0xFF1E40AF),
                   ),
                 )
               else
                 Container(
-                  decoration: const BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: [Color(0xFF1E40AF), Color(0xFF1E3A8A)],
-                    ),
-                  ),
+                  color: const Color(0xFF1E40AF),
                 ),
 
               // Gradient Overlay at the bottom for text contrast

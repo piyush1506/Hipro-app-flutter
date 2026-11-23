@@ -99,15 +99,11 @@ class _PromoSliderBannerState extends State<PromoSliderBanner> {
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 2),
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: slide.gradientColors,
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
+        color: slide.gradientColors.first,
         borderRadius: BorderRadius.circular(18),
         boxShadow: [
           BoxShadow(
-            color: slide.gradientColors.last.withValues(alpha: 0.25),
+            color: slide.gradientColors.first.withValues(alpha: 0.25),
             blurRadius: 14,
             offset: const Offset(0, 6),
           ),

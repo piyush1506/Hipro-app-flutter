@@ -104,9 +104,11 @@ class _ExperienceBookingSheetState extends State<ExperienceBookingSheet> {
         ? session.email!
         : '';
 
-    _paymentService.openCheckout(
+    _paymentService.createOrderAndOpenCheckout(
       context: context,
-      amountInPaise: (payable * 100).round(),
+      amount: payable,
+      paymentType: 'EXPERIENCE',
+      couponCode: _appliedCoupon?.code,
       merchantName: 'Hipro Adventure Club',
       description: '${widget.experience.title} ($_guestCount guests)',
       prefillName: name,

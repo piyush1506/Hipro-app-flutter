@@ -192,8 +192,9 @@ class _PromoSliderState extends State<PromoSlider> {
             Positioned.fill(child: pageView),
             if (activeSlides.length > 1)
               Positioned(
-                top: 14,
-                right: 16,
+                bottom: 10,
+                left: 0,
+                right: 0,
                 child: _buildDots(activeSlides, overlay: true),
               ),
           ],
@@ -308,13 +309,7 @@ class _PromoSliderState extends State<PromoSlider> {
                   ),
                 ),
                 errorWidget: (context, url, error) => Container(
-                  decoration: const BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [Color(0xFF2563EB), Color(0xFF1D4ED8)],
-                    ),
-                  ),
+                  color: const Color(0xFF1864E8),
                   child: const Icon(
                     Icons.home_repair_service_rounded,
                     color: Colors.white70,
@@ -324,13 +319,7 @@ class _PromoSliderState extends State<PromoSlider> {
               )
             else
               Container(
-                decoration: const BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [Color(0xFF2563EB), Color(0xFF1D4ED8)],
-                  ),
-                ),
+                color: const Color(0xFF1864E8),
               ),
 
             if (widget.showContent &&

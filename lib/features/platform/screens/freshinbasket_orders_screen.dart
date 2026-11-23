@@ -35,6 +35,8 @@ class _FreshInBasketOrdersScreenState extends State<FreshInBasketOrdersScreen> {
   }
 
   Future<void> _loadOrders() async {
+    await _fibAuth.ensureLoaded();
+    if (!mounted) return;
     if (!_fibAuth.isAuthenticated) {
       setState(() {
         _orders = [];

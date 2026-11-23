@@ -29,43 +29,31 @@ class AppColors {
   static const Color borderSubtle = Color(0xFFE9EDF4);
 
   static const LinearGradient brandGradient = LinearGradient(
-    colors: [Color(0xFF315BE8), Color(0xFF5537C8), Color(0xFF7027B8)],
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
+    colors: [primary, primary],
   );
 
   static const LinearGradient goldGradient = LinearGradient(
-    colors: [Color(0xFFE51D74), Color(0xFFFF6B5A)],
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
+    colors: [primary, primary],
   );
 
-  /// Primary blue gradient used for hero surfaces and primary actions.
+  /// Primary blue solid used for hero surfaces and primary actions.
   static const LinearGradient primaryGradient = LinearGradient(
-    colors: [Color(0xFF315BE8), Color(0xFF5537C8)],
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
+    colors: [primary, primary],
   );
 
-  /// Cool ocean gradient used for informational surfaces.
+  /// Cool solid ocean used for informational surfaces.
   static const LinearGradient oceanGradient = LinearGradient(
-    colors: [Color(0xFF0EA5E9), Color(0xFF2563EB)],
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
+    colors: [primary, primary],
   );
 
-  /// Warm sunset gradient used for offers, promos and highlights.
+  /// Warm solid used for offers, promos and highlights.
   static const LinearGradient sunsetGradient = LinearGradient(
-    colors: [Color(0xFFF59E0B), Color(0xFFE51D74)],
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
+    colors: [primary, primary],
   );
 
-  /// Fresh gradient used for success / booking confirmations.
+  /// Fresh solid used for success / booking confirmations.
   static const LinearGradient successGradient = LinearGradient(
-    colors: [Color(0xFF10B981), Color(0xFF0D9488)],
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
+    colors: [success, success],
   );
 }
 

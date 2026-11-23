@@ -392,58 +392,17 @@ class _PaymentScreenState extends State<PaymentScreen> {
       return;
     }
 
+    _lastPaidAmount = backendPayableAmount;
     setState(() => _isProcessing = true);
-
-    String? serverOrderId;
-    int amountInPaise = (backendPayableAmount * 100).round();
-
-    try {
-      // Backend calculates amount from database records & applies coupon
-      final res = await ApiClient().dio.post(
-        '/payments/create-order',
-        data: {
-          'quotationId': widget.quotationId,
-          'paymentOption': _selectedOption, // 'advance' or 'full'
-          'customerName': name,
-          'customerPhone': phone,
-          'customerEmail': email,
-          'couponCode': _appliedCoupon?.code,
-        },
-      );
-      if (res.data != null && res.data['success'] == true) {
-        serverOrderId = res.data['orderId']?.toString();
-        if (res.data['amount'] != null) {
-          backendPayableAmount = (res.data['amount'] as num).toDouble();
-        }
-        if (res.data['amountInPaise'] != null) {
-          amountInPaise = (res.data['amountInPaise'] as num).toInt();
-        } else {
-          amountInPaise = (backendPayableAmount * 100).round();
-        }
-        _lastPaidAmount = backendPayableAmount;
-      }
-    } catch (e) {
-      debugPrint('Backend order creation notice: $e');
-    }
-
-    // Defensive check to avoid invalid options in Razorpay SDK
-    if (amountInPaise <= 0) {
-      setState(() => _isProcessing = false);
-      if (!mounted) return;
-      AppToast.show(
-        context,
-        message: 'Unable to initialize checkout with zero amount.',
-        isError: true,
-      );
-      return;
-    }
 
     if (!mounted) return;
 
-    _paymentService.openCheckout(
+    _paymentService.createOrderAndOpenCheckout(
       context: context,
-      amountInPaise: amountInPaise,
-      orderId: serverOrderId,
+      amount: backendPayableAmount,
+      quotationId: widget.quotationId,
+      paymentOption: _selectedOption,
+      couponCode: _appliedCoupon?.code,
       merchantName: 'Hipro Building Solutions',
       description: '${widget.title} - ${widget.subtitle}',
       prefillName: name,

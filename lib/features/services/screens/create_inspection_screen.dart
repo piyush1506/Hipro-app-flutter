@@ -1,11 +1,13 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:razorpay_flutter/razorpay_flutter.dart';
 import 'package:shimmer/shimmer.dart';
 import 'package:hipro_app/core/network/api_client.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:permission_handler/permission_handler.dart';
 
+import '../../../core/services/hipro_payment_service.dart';
 import '../../../core/session/user_session.dart';
 import '../../../main.dart';
 import '../../auth/screens/login_screen.dart';
@@ -54,6 +56,41 @@ class _CreateInspectionScreenState extends State<CreateInspectionScreen> {
   late final TextEditingController _cityController;
   String _preferredTime = 'Morning (09:00 AM - 12:00 PM)';
 
+  // Inspection payment state
+  final HiproPaymentService _paymentService = HiproPaymentService();
+  final Map<String, double> _subServiceFees = {};
+  final Map<String, String> _subServiceIds = {};
+
+  String get _subServiceSelectionKey =>
+      '${(_selectedCategory ?? '').trim()}::${(_selectedSubService ?? '').trim()}';
+
+  String? get _selectedSubServiceId {
+    final id = _subServiceIds[_subServiceSelectionKey];
+    if (id != null && id.isNotEmpty) return id;
+    final preselected = widget.preselectedSubService;
+    if (preselected != null &&
+        preselected.name.trim() == (_selectedSubService ?? '').trim() &&
+        widget.preselectedService?.name.trim() ==
+            (_selectedCategory ?? '').trim() &&
+        preselected.id.isNotEmpty) {
+      return preselected.id;
+    }
+    return null;
+  }
+
+  double get _selectedInspectionFee {
+    final fee = _subServiceFees[_subServiceSelectionKey];
+    if (fee != null) return fee;
+    final preselected = widget.preselectedSubService;
+    if (preselected != null &&
+        preselected.name.trim() == (_selectedSubService ?? '').trim() &&
+        widget.preselectedService?.name.trim() ==
+            (_selectedCategory ?? '').trim()) {
+      return preselected.visitingCharge;
+    }
+    return 199.0;
+  }
+
   @override
   void initState() {
     super.initState();
@@ -64,9 +101,10 @@ class _CreateInspectionScreenState extends State<CreateInspectionScreen> {
     if (widget.preselectedService != null) {
       final sName = widget.preselectedService!.name.trim();
       _selectedCategory = sName;
-      if (widget.preselectedService!.imageUrl.isNotEmpty) {
-        _categoryIcons[sName] = widget.preselectedService!.imageUrl.trim();
-      }
+      _categoryIcons[sName] = ServiceImageResolver.resolve(
+        sName,
+        widget.preselectedService!.imageUrl,
+      );
     }
     if (widget.preselectedSubService != null) {
       final subName = widget.preselectedSubService!.name.trim();
@@ -88,6 +126,8 @@ class _CreateInspectionScreenState extends State<CreateInspectionScreen> {
         final List<String> tempCats = [];
         final Map<String, String> tempIcons = {};
         final Map<String, String> tempSubImages = {};
+        final Map<String, double> tempFees = {};
+        final Map<String, String> tempSubIds = {};
 
         for (var item in list) {
           final catName = ((item['name'] as String?) ?? '').trim();
@@ -109,20 +149,45 @@ class _CreateInspectionScreenState extends State<CreateInspectionScreen> {
               if (subImg.isNotEmpty) {
                 tempSubImages[subTitle] = subImg;
               }
+              final key = '$catName::$subTitle';
+              final rawFee = s['visitingCharge'];
+              final parsedFee = rawFee is num
+                  ? rawFee.toDouble()
+                  : double.tryParse(rawFee?.toString() ?? '');
+              if (parsedFee != null) {
+                tempFees[key] = parsedFee;
+              }
+              final subId = (s['id'] ?? '').toString().trim();
+              if (subId.isNotEmpty) {
+                tempSubIds[key] = subId;
+              }
             }
           }
 
           tempSub[catName] = subList;
         }
 
-        if (widget.preselectedService != null && widget.preselectedService!.imageUrl.isNotEmpty) {
-          tempIcons[widget.preselectedService!.name.trim()] = widget.preselectedService!.imageUrl.trim();
+        if (widget.preselectedService != null) {
+          final sName = widget.preselectedService!.name.trim();
+          tempIcons[sName] = ServiceImageResolver.resolve(
+            sName,
+            widget.preselectedService!.imageUrl,
+          );
         }
         if (widget.preselectedSubService != null &&
             widget.preselectedSubService!.image != null &&
             widget.preselectedSubService!.image!.isNotEmpty) {
           tempSubImages[widget.preselectedSubService!.name.trim()] =
               widget.preselectedSubService!.image!.trim();
+        }
+        if (widget.preselectedService != null &&
+            widget.preselectedSubService != null) {
+          final preselectedKey =
+              '${widget.preselectedService!.name.trim()}::${widget.preselectedSubService!.name.trim()}';
+          tempFees[preselectedKey] = widget.preselectedSubService!.visitingCharge;
+          if (widget.preselectedSubService!.id.isNotEmpty) {
+            tempSubIds[preselectedKey] = widget.preselectedSubService!.id;
+          }
         }
 
         if (mounted) {
@@ -131,6 +196,12 @@ class _CreateInspectionScreenState extends State<CreateInspectionScreen> {
             _subServices = tempSub;
             _categoryIcons = tempIcons;
             _subServiceIcons = tempSubImages;
+            _subServiceFees
+              ..clear()
+              ..addAll(tempFees);
+            _subServiceIds
+              ..clear()
+              ..addAll(tempSubIds);
 
             if (widget.preselectedService != null &&
                 tempCats.contains(widget.preselectedService!.name.trim())) {
@@ -537,6 +608,7 @@ class _CreateInspectionScreenState extends State<CreateInspectionScreen> {
 
   @override
   void dispose() {
+    _paymentService.dispose();
     _descriptionController.dispose();
     _areaController.dispose();
     _addressController.dispose();
@@ -547,184 +619,331 @@ class _CreateInspectionScreenState extends State<CreateInspectionScreen> {
   bool _isSubmitting = false;
 
   void _onNext() async {
-    if (_currentStep < 4) {
+    if (_currentStep < 5) {
       if (_currentStep == 3 && (_isUploadingImage || _isUploadingVideo)) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Please wait for photos/videos to finish uploading.')),
         );
         return;
       }
-      setState(() => _currentStep++);
-    } else {
-      if (_isSubmitting) return;
-      setState(() => _isSubmitting = true);
-
-      try {
-        final allMedia = [..._uploadPhotoUrls, ..._uploadVideoUrls];
-        final sizeText = _areaController.text.trim().isNotEmpty
-            ? '${_areaController.text.trim()} sq ft'
-            : '';
-        final addressText = _addressController.text.trim();
-        final cityText = _cityController.text.trim();
-        final fullAddress = [addressText, cityText].where((s) => s.isNotEmpty).join(', ');
-Future<bool> showPhonePromptDialog(BuildContext context) async {
-  final controller = TextEditingController();
-  final formKey = GlobalKey<FormState>();
-  bool isSaving = false;
-
-  final result = await showModalBottomSheet<bool>(
-    context: context,
-    isScrollControlled: true,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-    ),
-    builder: (ctx) {
-      return StatefulBuilder(
-        builder: (context, setModalState) {
-          return Padding(
-            padding: EdgeInsets.only(
-              left: 24,
-              right: 24,
-              top: 24,
-              bottom: MediaQuery.of(ctx).viewInsets.bottom + 24,
-            ),
-            child: Form(
-              key: formKey,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const Text(
-                    'Mobile Number Required',
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                  ),
-                  const SizedBox(height: 8),
-                  const Text(
-                    'Technicians need your contact number to coordinate site inspection.',
-                    style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
-                  ),
-                  const SizedBox(height: 16),
-                  TextFormField(
-                    controller: controller,
-                    keyboardType: TextInputType.phone,
-                    maxLength: 10,
-                    decoration: const InputDecoration(
-                      prefixText: '+91 ',
-                      hintText: '10-digit mobile number',
-                      border: OutlineInputBorder(),
-                      prefixIcon: Icon(Icons.phone_outlined),
-                    ),
-                    validator: (val) {
-                      if (!RegExp(r'^[6-9]\d{9}$').hasMatch(val?.trim() ?? '')) {
-                        return 'Enter a valid 10-digit mobile number';
-                      }
-                      return null;
-                    },
-                  ),
-                  const SizedBox(height: 14),
-                  ElevatedButton(
-                    onPressed: isSaving ? null : () async {
-                      if (!formKey.currentState!.validate()) return;
-                      setModalState(() => isSaving = true);
-                      final enteredPhone = controller.text.trim();
-                      try {
-                        final token = UserSession().token;
-                        if (token != null && token.isNotEmpty) {
-                          await ApiClient().dio.patch(
-                            '/auth/phone',
-                            data: {'phoneNumber': enteredPhone},
-                            options: Options(headers: {'Authorization': 'Bearer $token'}),
-                          );
-                        }
-                      } catch (e) {
-                        debugPrint('Could not update phone on remote: $e');
-                      }
-                      await UserSession().setUser(phone: enteredPhone);
-                      if (ctx.mounted) Navigator.pop(ctx, true);
-                    },
-                    child: isSaving
-                        ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                        : const Text('Save & Continue'),
-                  ),
-                ],
-              ),
-            ),
+      if (_currentStep == 4) {
+        if (_addressController.text.trim().isEmpty) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Please enter your site address to continue.')),
           );
-        },
-      );
-    },
-  );
-
-  return result ?? false;
-}
-
-
-        if (UserSession().phone == null || UserSession().phone!.trim().isEmpty) {
-          final phoneEntered = await showPhonePromptDialog(context);
-          if (!phoneEntered) return;
+          return;
         }
-        final newReq = await appState.submitRequest(
-          categoryId: _selectedCategory != null ? 'cat_${_selectedCategory!.toLowerCase()}' : '',
-          categoryName: _selectedCategory ?? '',
-          subServiceName: _selectedSubService ?? '',
-          serviceId: widget.preselectedService?.id,
-          subServiceId: widget.preselectedSubService?.id,
-          issueDescription: _descriptionController.text.trim(),
-          photos: allMedia,
-          propertyType: _propertyType,
-          propertySize: sizeText,
-          address: fullAddress,
-          location: cityText.isNotEmpty ? cityText : fullAddress,
-          preferredDate: DateTime.now().toIso8601String().split('T')[0],
-          preferredTime: _preferredTime,
-          customerName: UserSession().name,
-          customerPhone: UserSession().phone,
+        if (_cityController.text.trim().isEmpty) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Please enter your city to continue.')),
+          );
+          return;
+        }
+      }
+      setState(() => _currentStep++);
+      return;
+    }
+
+    await _startInspectionPayment();
+  }
+
+  Future<bool> _showPhonePromptDialog() async {
+    final controller = TextEditingController();
+    final formKey = GlobalKey<FormState>();
+    bool isSaving = false;
+
+    final result = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (context, setModalState) {
+            return Padding(
+              padding: EdgeInsets.only(
+                left: 24,
+                right: 24,
+                top: 24,
+                bottom: MediaQuery.of(ctx).viewInsets.bottom + 24,
+              ),
+              child: Form(
+                key: formKey,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Text(
+                      'Mobile Number Required',
+                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                    ),
+                    const SizedBox(height: 8),
+                    const Text(
+                      'Technicians need your contact number to coordinate site inspection.',
+                      style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+                    ),
+                    const SizedBox(height: 16),
+                    TextFormField(
+                      controller: controller,
+                      keyboardType: TextInputType.phone,
+                      maxLength: 10,
+                      decoration: const InputDecoration(
+                        prefixText: '+91 ',
+                        hintText: '10-digit mobile number',
+                        border: OutlineInputBorder(),
+                        prefixIcon: Icon(Icons.phone_outlined),
+                      ),
+                      validator: (val) {
+                        if (!RegExp(r'^[6-9]\d{9}$').hasMatch(val?.trim() ?? '')) {
+                          return 'Enter a valid 10-digit mobile number';
+                        }
+                        return null;
+                      },
+                    ),
+                    const SizedBox(height: 14),
+                    ElevatedButton(
+                      onPressed: isSaving ? null : () async {
+                        if (!formKey.currentState!.validate()) return;
+                        setModalState(() => isSaving = true);
+                        final enteredPhone = controller.text.trim();
+                        try {
+                          final token = UserSession().token;
+                          if (token != null && token.isNotEmpty) {
+                            await ApiClient().dio.patch(
+                              '/auth/phone',
+                              data: {'phoneNumber': enteredPhone},
+                              options: Options(headers: {'Authorization': 'Bearer $token'}),
+                            );
+                          }
+                        } catch (e) {
+                          debugPrint('Could not update phone on remote: $e');
+                        }
+                        await UserSession().setUser(phone: enteredPhone);
+                        if (ctx.mounted) Navigator.pop(ctx, true);
+                      },
+                      child: isSaving
+                          ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                          : const Text('Save & Continue'),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
         );
-        if(newReq.requestNumber.trim().isEmpty){
-            throw Exception('Failed to create request, No request number generated');
-        }
+      },
+    );
 
-        if (!mounted) return;
-        Navigator.of(context).pushReplacement(
-          MaterialPageRoute(
-            builder: (context) => InspectionSuccessScreen(
-              requestId: newReq.requestNumber,
-            ),
+    return result ?? false;
+  }
+
+  void _showLoginRequiredDialog() {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        title: const Text('Sign in to continue'),
+        content: const Text(
+          'Please sign in to pay the inspection visit fee and confirm your booking.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              Navigator.of(ctx).pop();
+              Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const LoginScreen()),
+              );
+            },
+            child: const Text('Sign In'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showPaymentError(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: const Color(0xFFEF4444),
+        duration: const Duration(seconds: 4),
+      ),
+    );
+  }
+
+  String _cleanError(Object error) =>
+      error.toString().replaceFirst('Exception: ', '');
+
+  Future<void> _startInspectionPayment() async {
+    if (_isSubmitting) return;
+
+    if (!UserSession().isLoggedIn) {
+      _showLoginRequiredDialog();
+      return;
+    }
+
+    if ((_selectedCategory ?? '').trim().isEmpty ||
+        (_selectedSubService ?? '').trim().isEmpty) {
+      _showPaymentError('Please select a service and sub-service before payment.');
+      return;
+    }
+
+    if (UserSession().phone == null || UserSession().phone!.trim().isEmpty) {
+      final phoneEntered = await _showPhonePromptDialog();
+      if (!phoneEntered) return;
+    }
+    if (!mounted) return;
+
+    setState(() => _isSubmitting = true);
+
+    final session = UserSession();
+    final email = (session.email != null && session.email!.contains('@'))
+        ? session.email!
+        : '';
+    final phone = session.phone?.trim() ?? '';
+    final fee = _selectedInspectionFee;
+
+    _paymentService.createOrderAndOpenCheckout(
+      context: context,
+      amount: fee,
+      paymentType: 'INSPECTION',
+      subServiceId: _selectedSubServiceId,
+      merchantName: 'Hipro',
+      description: '${_selectedSubService ?? 'Inspection'} - Inspection Visit Fee',
+      prefillName: session.name ?? '',
+      prefillPhone: phone,
+      prefillEmail: email,
+      onSuccess: _handleInspectionPaymentSuccess,
+      onError: (failure) {
+        if (mounted) setState(() => _isSubmitting = false);
+        _handleInspectionPaymentError(failure);
+      },
+      onWallet: _handleExternalWallet,
+    );
+  }
+
+  void _handleInspectionPaymentSuccess(PaymentSuccessResponse response) async {
+    await _submitInspectionRequest(
+      razorpayPaymentId: response.paymentId,
+      razorpayOrderId: response.orderId,
+      razorpaySignature: response.signature,
+    );
+  }
+
+  void _handleInspectionPaymentError(PaymentFailureResponse response) {
+    if (!mounted) return;
+    setState(() => _isSubmitting = false);
+    String err = response.message ?? 'Payment failed or cancelled.';
+    if (response.code == Razorpay.PAYMENT_CANCELLED) {
+      err = 'Payment cancelled. Your inspection booking was not submitted.';
+    } else if (response.code == Razorpay.NETWORK_ERROR) {
+      err = 'Network connection error during payment. Please check internet and retry.';
+    }
+    _showPaymentError(err);
+  }
+
+  void _handleExternalWallet(ExternalWalletResponse response) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Wallet chosen: ${response.walletName}')),
+    );
+  }
+
+  Future<void> _submitInspectionRequest({
+    String? razorpayPaymentId,
+    String? razorpayOrderId,
+    String? razorpaySignature,
+  }) async {
+    if (!_isSubmitting) {
+      setState(() => _isSubmitting = true);
+    }
+
+    try {
+      final allMedia = [..._uploadPhotoUrls, ..._uploadVideoUrls];
+      final sizeText = _areaController.text.trim().isNotEmpty
+          ? '${_areaController.text.trim()} sq ft'
+          : '';
+      final addressText = _addressController.text.trim();
+      final cityText = _cityController.text.trim();
+      final fullAddress = [addressText, cityText].where((s) => s.isNotEmpty).join(', ');
+      final inspectionFee = _selectedInspectionFee;
+
+      final newReq = await appState.submitRequest(
+        categoryId: _selectedCategory != null ? 'cat_${_selectedCategory!.toLowerCase()}' : '',
+        categoryName: _selectedCategory ?? '',
+        subServiceName: _selectedSubService ?? '',
+        serviceId: widget.preselectedService?.id,
+        subServiceId: _selectedSubServiceId ?? widget.preselectedSubService?.id,
+        issueDescription: _descriptionController.text.trim(),
+        photos: allMedia,
+        propertyType: _propertyType,
+        propertySize: sizeText,
+        address: fullAddress,
+        location: cityText.isNotEmpty ? cityText : fullAddress,
+        preferredDate: DateTime.now().toIso8601String().split('T')[0],
+        preferredTime: _preferredTime,
+        customerName: UserSession().name,
+        customerPhone: UserSession().phone,
+        inspectionFee: inspectionFee,
+        razorpayPaymentId: razorpayPaymentId,
+        razorpayOrderId: razorpayOrderId,
+        razorpaySignature: razorpaySignature,
+      );
+      if (newReq.requestNumber.trim().isEmpty) {
+        throw Exception('Failed to create request, No request number generated');
+      }
+
+      if (!mounted) return;
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute(
+          builder: (context) => InspectionSuccessScreen(
+            requestId: newReq.requestNumber,
+            amountPaid: inspectionFee,
+            paymentId: razorpayPaymentId,
+          ),
+        ),
+      );
+    } catch (e) {
+      if (mounted) {
+        final msg = _cleanError(e);
+        final paymentNote = razorpayPaymentId != null
+            ? ' Payment ID: $razorpayPaymentId. Please contact support with this ID.'
+            : '';
+        final isAuthError = msg.toLowerCase().contains('login') ||
+            msg.toLowerCase().contains('unauthorized') ||
+            msg.toLowerCase().contains('session') ||
+            msg.toLowerCase().contains('401');
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Failed to submit request: $msg$paymentNote'),
+            backgroundColor: const Color(0xFFEF4444),
+            duration: const Duration(seconds: 7),
+            action: isAuthError
+                ? SnackBarAction(
+                    label: 'Sign In',
+                    textColor: Colors.white,
+                    onPressed: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (context) => const LoginScreen(),
+                        ),
+                      );
+                    },
+                  )
+                : null,
           ),
         );
-      } catch (e) {
-        if (mounted) {
-          final msg = e.toString().replaceFirst('Exception: ', '');
-          final isAuthError = msg.toLowerCase().contains('login') ||
-              msg.toLowerCase().contains('unauthorized') ||
-              msg.toLowerCase().contains('session') ||
-              msg.toLowerCase().contains('401');
-
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Failed to submit request: $msg'),
-              backgroundColor: const Color(0xFFEF4444),
-              duration: const Duration(seconds: 5),
-              action: isAuthError
-                  ? SnackBarAction(
-                      label: 'Sign In',
-                      textColor: Colors.white,
-                      onPressed: () {
-                        Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (context) => const LoginScreen(),
-                          ),
-                        );
-                      },
-                    )
-                  : null,
-            ),
-          );
-        }
-      } finally {
-        if (mounted) {
-          setState(() => _isSubmitting = false);
-        }
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isSubmitting = false);
       }
     }
   }
@@ -829,7 +1048,10 @@ Future<bool> showPhonePromptDialog(BuildContext context) async {
                           ),
                         )
                       : Text(
-                          _currentStep == 4 ? 'Submit Request' : 'Next',
+                          _currentStep == 5
+                              ? 'Pay ₹${_selectedInspectionFee.toInt()} & Submit Request'
+                              : 'Next',
+                          textAlign: TextAlign.center,
                           style: const TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.w700,
@@ -846,7 +1068,7 @@ Future<bool> showPhonePromptDialog(BuildContext context) async {
 }
 
   Widget _buildStepper() {
-    final steps = ['Service', 'Details', 'Photos', 'Location'];
+    final steps = ['Service', 'Details', 'Photos', 'Location', 'Payment'];
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
@@ -926,6 +1148,8 @@ Future<bool> showPhonePromptDialog(BuildContext context) async {
         return _buildStep3Photos();
       case 4:
         return _buildStep4Location();
+      case 5:
+        return _buildStep5Payment();
       default:
         return const SizedBox.shrink();
     }
@@ -938,11 +1162,7 @@ Future<bool> showPhonePromptDialog(BuildContext context) async {
       height: size,
       alignment: Alignment.center,
       decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          colors: [Color(0xFFEBF2FE), Color(0xFFDBEAFE)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
+        color: Color(0xFFEFF6FF),
       ),
       child: Text(
         letter,
@@ -1256,7 +1476,7 @@ Future<bool> showPhonePromptDialog(BuildContext context) async {
                   const SizedBox(width: 10),
                   const Expanded(
                     child: Text(
-                      'Site Inspection Request Workflow',
+                      'Site Inspection & Quotation Workflow',
                       style: TextStyle(
                         color: Color(0xFF14532D),
                         fontSize: 14.5,
@@ -1270,19 +1490,19 @@ Future<bool> showPhonePromptDialog(BuildContext context) async {
               _buildInspectionWorkflowBullet(
                 icon: Icons.person_pin_circle_outlined,
                 title: 'Single Engineer Visit',
-                desc: 'Only 1 certified civil engineer visits your site to inspect and measure.',
+                desc: 'One certified engineer will come to your site to inspect and measure.',
               ),
               const SizedBox(height: 8),
               _buildInspectionWorkflowBullet(
                 icon: Icons.assignment_outlined,
-                title: 'Assessment & BOM Preparation',
-                desc: 'The engineer assesses requirements and generates a comprehensive quotation.',
+                title: 'Requirement Analysis & Quotation',
+                desc: 'Our engineer will come, analyze your working requirement, and give the quotation.',
               ),
               const SizedBox(height: 8),
               _buildInspectionWorkflowBullet(
                 icon: Icons.payments_outlined,
-                title: 'Pay After Inspection',
-                desc: '₹0 Upfront: Review the scope and quote first, then proceed to payment to confirm booking.',
+                title: 'Pay Inspection Fee Online',
+                desc: 'Pay the inspection visit fee securely to confirm your booking slot.',
               ),
             ],
           ),
@@ -1687,6 +1907,305 @@ Future<bool> showPhonePromptDialog(BuildContext context) async {
                 ),
         ),
       ),
+    );
+  }
+
+  Widget _buildPaymentSummaryRow(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 110,
+            child: Text(
+              label,
+              style: const TextStyle(
+                color: Color(0xFF64748B),
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          Expanded(
+            child: Text(
+              value,
+              textAlign: TextAlign.right,
+              style: const TextStyle(
+                color: Color(0xFF0F172A),
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                height: 1.35,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildStep5Payment() {
+    final fee = _selectedInspectionFee;
+    final address = [
+      _addressController.text.trim(),
+      _cityController.text.trim(),
+    ].where((s) => s.isNotEmpty).join(', ');
+    final propertySize = _areaController.text.trim();
+    final isLoggedIn = UserSession().isLoggedIn;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // Engineer visit & quotation promise
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: const Color(0xFFEFF6FF),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: const Color(0xFFBFDBFE)),
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(9),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF1864E8),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: const Icon(
+                  Icons.engineering_rounded,
+                  size: 20,
+                  color: Colors.white,
+                ),
+              ),
+              const SizedBox(width: 12),
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'What happens after payment?',
+                      style: TextStyle(
+                        color: Color(0xFF0F172A),
+                        fontSize: 14,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    SizedBox(height: 4),
+                    Text(
+                      'Our engineer will come to your site, analyze your working requirement, and give the quotation.',
+                      style: TextStyle(
+                        color: Color(0xFF334155),
+                        fontSize: 12.5,
+                        height: 1.45,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+
+        const SizedBox(height: 24),
+        const Text(
+          'Booking Summary',
+          style: TextStyle(
+            color: Color(0xFF0F172A),
+            fontSize: 16,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        const SizedBox(height: 10),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: BoxDecoration(
+            color: const Color(0xFFF8FAFC),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: const Color(0xFFE2E8F0)),
+          ),
+          child: Column(
+            children: [
+              _buildPaymentSummaryRow('Service', _selectedCategory ?? '-'),
+              _buildPaymentSummaryRow('Sub-service', _selectedSubService ?? '-'),
+              _buildPaymentSummaryRow('Property Type', _propertyType),
+              if (propertySize.isNotEmpty)
+                _buildPaymentSummaryRow('Area', '$propertySize sq ft'),
+              _buildPaymentSummaryRow(
+                'Site Address',
+                address.isNotEmpty ? address : '-',
+              ),
+              _buildPaymentSummaryRow('Preferred Slot', _preferredTime),
+            ],
+          ),
+        ),
+
+        const SizedBox(height: 24),
+        const Text(
+          'Payment Details',
+          style: TextStyle(
+            color: Color(0xFF0F172A),
+            fontSize: 16,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        const SizedBox(height: 10),
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: const Color(0xFFE2E8F0)),
+            boxShadow: [
+              BoxShadow(
+                color: const Color(0xFF0F172A).withValues(alpha: 0.04),
+                blurRadius: 10,
+                offset: const Offset(0, 3),
+              ),
+            ],
+          ),
+          child: Column(
+            children: [
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFEFF6FF),
+                      borderRadius: BorderRadius.circular(9),
+                    ),
+                    child: const Icon(
+                      Icons.home_repair_service_rounded,
+                      size: 18,
+                      color: Color(0xFF1864E8),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  const Expanded(
+                    child: Text(
+                      'Inspection Visit Fee',
+                      style: TextStyle(
+                        color: Color(0xFF334155),
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  Text(
+                    '₹${fee.toInt()}',
+                    style: const TextStyle(
+                      color: Color(0xFF0F172A),
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 12),
+                child: Divider(height: 1, color: Color(0xFFE2E8F0)),
+              ),
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Total Payable',
+                      style: TextStyle(
+                        color: Color(0xFF0F172A),
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                  Text(
+                    '₹${fee.toInt()}',
+                    style: const TextStyle(
+                      color: Color(0xFF1864E8),
+                      fontSize: 20,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              const Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  'One-time inspection visit fee. Final work quotation is shared after the engineer visit.',
+                  style: TextStyle(
+                    color: Color(0xFF94A3B8),
+                    fontSize: 11,
+                    height: 1.35,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+
+        const SizedBox(height: 16),
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: const Color(0xFFF0FDF4),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: const Color(0xFFBBF7D0)),
+          ),
+          child: Row(
+            children: [
+              const Icon(
+                Icons.verified_user_outlined,
+                size: 18,
+                color: Color(0xFF16A34A),
+              ),
+              const SizedBox(width: 8),
+              const Expanded(
+                child: Text(
+                  '100% secure payment via Razorpay. UPI, Debit/Credit Card and Net Banking accepted.',
+                  style: TextStyle(
+                    color: Color(0xFF166534),
+                    fontSize: 11.5,
+                    height: 1.35,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+
+        if (!isLoggedIn) ...[
+          const SizedBox(height: 14),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: const Color(0xFFFFFBEB),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: const Color(0xFFFDE68A)),
+            ),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.info_outline_rounded,
+                  size: 18,
+                  color: Color(0xFFD97706),
+                ),
+                const SizedBox(width: 8),
+                const Expanded(
+                  child: Text(
+                    'Please sign in to pay the inspection fee and confirm your booking.',
+                    style: TextStyle(
+                      color: Color(0xFF92400E),
+                      fontSize: 11.5,
+                      height: 1.35,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ],
     );
   }
 

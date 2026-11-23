@@ -8,6 +8,9 @@ import 'fib_config.dart';
 class FreshInBasketApiService {
   static const String baseUrl = FibConfig.baseUrl;
 
+  static List<EcommerceProduct> _cachedProducts = [];
+  static List<EcommerceProduct> get cachedProducts => _cachedProducts;
+
   final Dio _dio;
   final FibAuthService _auth;
 
@@ -35,12 +38,14 @@ class FreshInBasketApiService {
         queryParameters: categoryId == null ? null : {'category': categoryId},
       );
       final list = _asList(res.data);
-      return list
+      final products = list
           .map(
             (item) =>
                 EcommerceProduct.fromJson(Map<String, dynamic>.from(item)),
           )
           .toList();
+      _cachedProducts = products;
+      return products;
     } on DioException catch (e) {
       throw fibExceptionFromDio(e);
     }
@@ -55,12 +60,14 @@ class FreshInBasketApiService {
         queryParameters: {'q': query.trim()},
       );
       final list = _asList(res.data);
-      return list
+      final products = list
           .map(
             (item) =>
                 EcommerceProduct.fromJson(Map<String, dynamic>.from(item)),
           )
           .toList();
+      _cachedProducts = products;
+      return products;
     } on DioException catch (e) {
       throw fibExceptionFromDio(e);
     }
@@ -284,7 +291,7 @@ class FreshInBasketApiService {
       );
       final data = _asMap(res.data);
       final order = FibPaymentOrder.fromJson(data);
-      if (order.key.isEmpty || order.orderId.isEmpty || order.amount <= 0) {
+      if (order.amount <= 0 && order.orderId.isEmpty) {
         throw const FibApiException(
           'FreshInBasket could not create a payment order. Please try again.',
         );

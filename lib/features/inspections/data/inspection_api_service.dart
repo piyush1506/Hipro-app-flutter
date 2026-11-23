@@ -26,6 +26,10 @@ class InspectionApiService {
     String? location,
     String? customerName,
     String? customerPhone,
+    double? inspectionFee,
+    String? razorpayPaymentId,
+    String? razorpayOrderId,
+    String? razorpaySignature,
   }) async {
     try {
       final List<String> cloudUrls = [];
@@ -87,6 +91,10 @@ class InspectionApiService {
         if (subServiceId != null) payload['subServiceId'] = subServiceId;
         if (latitude != null) payload['latitude'] = latitude;
         if (longitude != null) payload['longitude'] = longitude;
+        if (inspectionFee != null) payload['inspectionFee'] = inspectionFee;
+        if (razorpayPaymentId != null) payload['razorpayPaymentId'] = razorpayPaymentId;
+        if (razorpayOrderId != null) payload['razorpayOrderId'] = razorpayOrderId;
+        if (razorpaySignature != null) payload['razorpaySignature'] = razorpaySignature;
 
         response = await apiClient.dio.post('/requests', data: payload);
       } else {
@@ -109,6 +117,10 @@ class InspectionApiService {
         if (subServiceId != null) formMap['subServiceId'] = subServiceId;
         if (latitude != null) formMap['latitude'] = latitude;
         if (longitude != null) formMap['longitude'] = longitude;
+        if (inspectionFee != null) formMap['inspectionFee'] = inspectionFee;
+        if (razorpayPaymentId != null) formMap['razorpayPaymentId'] = razorpayPaymentId;
+        if (razorpayOrderId != null) formMap['razorpayOrderId'] = razorpayOrderId;
+        if (razorpaySignature != null) formMap['razorpaySignature'] = razorpaySignature;
 
         final formData = FormData.fromMap(formMap);
 

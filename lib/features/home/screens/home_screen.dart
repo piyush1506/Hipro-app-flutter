@@ -17,6 +17,11 @@ import '../../offers/screens/offers_screen.dart';
 import '../../quotations/models/quotation_model.dart';
 import '../../quotations/screens/quotation_details_screen.dart';
 import '../../quotations/screens/quotation_screen.dart';
+import '../../district/data/ent_api_service.dart';
+import '../../district/models/experience_model.dart';
+import '../../district/screens/experience_details_screen.dart';
+import '../../platform/data/freshinbasket_api_service.dart';
+import '../../platform/models/ecommerce_product_model.dart';
 import '../../services/models/service_model.dart';
 import '../../services/screens/my_direct_bookings_screen.dart';
 import '../../services/widgets/service_subservices_sheet.dart';
@@ -38,45 +43,67 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   String _searchQuery = '';
   late final TextEditingController _searchController;
+  late final FocusNode _searchFocusNode;
+  Timer? _searchDebounceTimer;
   late Future<List<ServiceItem>> _servicesFuture;
   late Future<List<SlideItem>> _slidesFuture;
   late Future<List<OfferItem>> _offersFuture;
+  List<EcommerceProduct> _fibProducts = FreshInBasketApiService.cachedProducts;
+  List<ExperienceItem> _adventureExperiences = EntApiService.cachedExperiences;
   final ServiceApiService _apiService = ServiceApiService(ApiClient());
   bool _isServicesExpanded = true;
   String? _dismissedQuotationId;
   List<ServiceItem> _loadedServices = [];
 
-  Future<List<ServiceItem>> _fetchServices() {
+  // Super-App Unified Search State
+  String _selectedSearchFilter = 'All';
+  int _searchPlaceholderIndex = 0;
+  Timer? _searchPlaceholderTimer;
+  final List<String> _searchPlaceholders = [
+    'Search "Civil Construction"...',
+    'Search "Fresh Fruits & Veggies"...',
+    'Search "Desert Safari & Camping"...',
+    'Search "Waterproofing & Leakage"...',
+    'Search "AC Repair & Plumbing"...',
+  ];
+
+  Future<List<ServiceItem>> _fetchServices({bool forceRefresh = false}) {
     final currentCity = UserSession().selectedCity;
-    return _apiService.fetchServices(city: currentCity).then((services) {
-      if (mounted) {
-        // Precache at most the first 4 visible category thumbnails for smooth display
-        for (final s in services.take(4)) {
-          if (s.imageUrl.isNotEmpty && s.imageUrl.startsWith('http')) {
-            precacheImage(
-              CachedNetworkImageProvider(s.imageUrl),
-              context,
-              onError: (_, _) {},
-            );
-          }
-        }
-      }
-      return services;
-    });
+    return _apiService.fetchServices(
+      city: currentCity,
+      forceRefresh: forceRefresh,
+    );
   }
 
   @override
   void initState() {
     super.initState();
     _searchController = TextEditingController();
+    _searchFocusNode = FocusNode();
     _servicesFuture = _fetchServices();
     _slidesFuture = _apiService.fetchSlides(section: 'services');
     _offersFuture = _apiService.fetchOffers(section: 'services');
+    _loadFreshInBasketProducts();
+    _loadAdventureExperiences();
     UserSession().selectedCityNotifier.addListener(_onCityChanged);
 
-    // Fetch user background records asynchronously without blocking the UI thread
+    // Rotating search bar placeholder timer (Smooth 2.8s interval)
+    _searchPlaceholderTimer = Timer.periodic(
+      const Duration(milliseconds: 2800),
+      (timer) {
+        if (mounted && _searchQuery.isEmpty) {
+          setState(() {
+            _searchPlaceholderIndex =
+                (_searchPlaceholderIndex + 1) % _searchPlaceholders.length;
+          });
+        }
+      },
+    );
+
+    // Fetch user background records after first frame paints to ensure 0ms launch
     if (UserSession().isLoggedIn) {
-      Future.microtask(() {
+      Future.delayed(const Duration(milliseconds: 600), () {
+        if (!mounted) return;
         appState.fetchRequests();
         appState.fetchQuotations();
         appState.fetchNotifications();
@@ -93,6 +120,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   void dispose() {
+    _searchDebounceTimer?.cancel();
+    _searchPlaceholderTimer?.cancel();
+    _searchFocusNode.dispose();
     UserSession().selectedCityNotifier.removeListener(_onCityChanged);
     _searchController.dispose();
     super.dispose();
@@ -100,15 +130,67 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void _reloadServices({bool refreshSlides = false}) {
     setState(() {
-      _servicesFuture = _fetchServices();
+      _servicesFuture = _fetchServices(forceRefresh: true);
       if (refreshSlides) {
         _slidesFuture = _apiService.fetchSlides(
           section: 'services',
           forceRefresh: true,
         );
       }
-      _offersFuture = _apiService.fetchOffers(section: 'services');
+      _offersFuture = _apiService.fetchOffers(
+        section: 'services',
+        forceRefresh: true,
+      );
     });
+    _loadFreshInBasketProducts();
+    _loadAdventureExperiences();
+  }
+
+  Future<void> _loadFreshInBasketProducts() async {
+    try {
+      final products = await FreshInBasketApiService().fetchProducts();
+      if (mounted && products.isNotEmpty) {
+        setState(() {
+          _fibProducts = products;
+        });
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _loadAdventureExperiences() async {
+    try {
+      final exps = await EntApiService().fetchExperiences();
+      if (mounted && exps.isNotEmpty) {
+        setState(() {
+          _adventureExperiences = exps;
+        });
+      }
+    } catch (_) {}
+  }
+
+  static bool _isVegetableProduct(String name) {
+    final lower = name.toLowerCase();
+    const vegKeywords = [
+      'tomato', 'potato', 'onion', 'spinach', 'palak', 'chilli', 'chili', 'mirch',
+      'coriander', 'dhaniya', 'kheera', 'cucumber', 'cauliflower', 'gobi', 'gobhi',
+      'cabbage', 'patta', 'bhindi', 'lady finger', 'okra', 'pea', 'peas', 'matar',
+      'capsicum', 'shimla', 'carrot', 'gajar', 'ginger', 'adrak', 'garlic', 'lehsun',
+      'methi', 'fenugreek', 'lauki', 'gourd', 'brinjal', 'baingan', 'eggplant',
+      'radish', 'mooli', 'beetroot', 'chukandar', 'lemon', 'nimbu', 'mushroom',
+      'broccoli', 'beans', 'vegetable', 'veggie'
+    ];
+    return vegKeywords.any((k) => lower.contains(k));
+  }
+
+  static bool _isFruitProduct(String name) {
+    final lower = name.toLowerCase();
+    const fruitKeywords = [
+      'apple', 'banana', 'orange', 'mango', 'grape', 'grapes', 'pomegranate',
+      'anar', 'papaya', 'guava', 'amrood', 'watermelon', 'tarbooj', 'muskmelon',
+      'kharbuja', 'pineapple', 'kiwi', 'strawberry', 'fruit', 'chikoo', 'sapota',
+      'pear', 'nashpati', 'plum', 'peach', 'cherry'
+    ];
+    return fruitKeywords.any((k) => lower.contains(k));
   }
 
   @override
@@ -116,172 +198,162 @@ class _HomeScreenState extends State<HomeScreen> {
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
       body: SafeArea(
-        child: RefreshIndicator(
-          onRefresh: () async {
-            _reloadServices(refreshSlides: true);
-            await Future.wait([
-              _servicesFuture,
-              _slidesFuture,
-              _offersFuture,
-              appState.fetchRequests(),
-              appState.fetchQuotations(),
-              appState.fetchNotifications(),
-            ]);
-          },
-          color: const Color(0xFF0F172A),
-          backgroundColor: Colors.white,
-          child: SingleChildScrollView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // 1. Top Header: User Profile Avatar & Name + Location Dropdown
-                _buildHindustanHeader(context),
+        child: Stack(
+          children: [
+            RefreshIndicator(
+              onRefresh: () async {
+                _reloadServices(refreshSlides: true);
+                await Future.wait([
+                  _servicesFuture,
+                  _slidesFuture,
+                  _offersFuture,
+                  appState.fetchRequests(),
+                  appState.fetchQuotations(),
+                  appState.fetchNotifications(),
+                ]);
+              },
+              color: const Color(0xFF0F172A),
+              backgroundColor: Colors.white,
+              child: SingleChildScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
+                padding: const EdgeInsets.fromLTRB(14, 10, 14, 24),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // 1. Top Header: User Profile Avatar & Name + Location Dropdown
+                    _buildHindustanHeader(context),
 
-                      const SizedBox(height: 14),
+                    const SizedBox(height: 12),
 
-                      // 2. Search Bar: Search services, products or experiences...
-                      _buildEnhancedSearchBar(),
+                    // 2. Search Bar: Professional search bar with QR Scan & Mic
+                    _buildEnhancedSearchBar(),
 
-                      const SizedBox(height: 16),
+                    const SizedBox(height: 14),
 
-                      // Quotation Received Alert Card on Home Page (if any)
-                      ListenableBuilder(
-                        listenable: appState,
-                        builder: (context, _) {
-                          final latestQuote = appState.latestPendingQuotation;
-                          if (latestQuote == null ||
-                              latestQuote.id == _dismissedQuotationId) {
-                            return const SizedBox.shrink();
-                          }
-                          final hasMatchingRequest = appState.requests.any(
-                            (r) =>
-                                r.id == latestQuote.requestId ||
-                                r.requestNumber == latestQuote.requestId ||
-                                r.requestNumber == latestQuote.quoteNumber,
-                          );
-                          if (!hasMatchingRequest) {
-                            return const SizedBox.shrink();
-                          }
-                          return _buildQuotationReceivedAlertCard(latestQuote);
-                        },
+                    // Quotation Received Alert Card on Home Page (if any)
+                    ListenableBuilder(
+                      listenable: appState,
+                      builder: (context, _) {
+                        final latestQuote = appState.latestPendingQuotation;
+                        if (latestQuote == null ||
+                            latestQuote.id == _dismissedQuotationId) {
+                          return const SizedBox.shrink();
+                        }
+                        final hasMatchingRequest = appState.requests.any(
+                          (r) =>
+                              r.id == latestQuote.requestId ||
+                              r.requestNumber == latestQuote.requestId ||
+                              r.requestNumber == latestQuote.quoteNumber,
+                        );
+                        if (!hasMatchingRequest) {
+                          return const SizedBox.shrink();
+                        }
+                        return _buildQuotationReceivedAlertCard(latestQuote);
+                      },
+                    ),
+
+                    // 4. Services Search Results or Directory
+                    FutureBuilder<List<ServiceItem>>(
+                      future: _servicesFuture,
+                      initialData: ServiceApiService.getCachedServices(
+                        UserSession().selectedCity,
                       ),
+                      builder: (context, snapshot) {
+                        final rawAll = snapshot.data ?? [];
+                        if (snapshot.connectionState ==
+                                ConnectionState.waiting &&
+                            rawAll.isEmpty) {
+                          return _buildServicesShimmer();
+                        }
 
-                      if (_searchQuery.isEmpty) ...[
-                        // 4. Dynamic Hero Banner (admin-managed slides)
-                        _buildHeroBanner(context),
-
-                        const SizedBox(height: 20),
-
-                        // 5. Explore Categories (Hipro, FreshInBasket, Fashion Basket, Adventure)
-                        _buildExploreCategoriesSection(context),
-
-                        const SizedBox(height: 20),
-
-                        // 6. Quick Access (My Requests, My Orders, Offers & Deals, Reviews, Support)
-                        _buildQuickAccessSection(context),
-
-                        const SizedBox(height: 20),
-
-                        // 7. Side-by-Side Dual Feature Cards ("Popular Services – Hipro" & "Fresh Picks – FreshInBasket")
-                        _buildDualFeatureCards(context),
-
-                        const SizedBox(height: 16),
-
-                        // 8. Special Offers for You! Banner
-                        _buildSpecialOffersBanner(context),
-
-                        const SizedBox(height: 20),
-                      ],
-
-                      // 9. Services Search Results or Directory
-                      FutureBuilder<List<ServiceItem>>(
-                        future: _servicesFuture,
-                        builder: (context, snapshot) {
-                          if (snapshot.connectionState ==
-                              ConnectionState.waiting) {
-                            return _buildServicesShimmer();
-                          }
-
-                          if (snapshot.hasError) {
-                            return Container(
-                              padding: const EdgeInsets.all(16),
-                              margin: const EdgeInsets.only(bottom: 20),
-                              decoration: BoxDecoration(
-                                color: Colors.white,
-                                borderRadius: BorderRadius.circular(16),
-                                border: Border.all(
-                                  color: const Color(0xFFE2E8F0),
-                                ),
+                        if (snapshot.hasError && rawAll.isEmpty) {
+                          return Container(
+                            padding: const EdgeInsets.all(16),
+                            margin: const EdgeInsets.only(bottom: 20),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(
+                                color: const Color(0xFFE2E8F0),
                               ),
-                              child: Row(
-                                children: [
-                                  const Icon(
-                                    Icons.info_outline,
-                                    color: Colors.orange,
-                                  ),
-                                  const SizedBox(width: 10),
-                                  const Expanded(
-                                    child: Text(
-                                      'Could not load services from backend',
-                                      style: TextStyle(
-                                        fontSize: 13,
-                                        color: Color(0xFF334155),
-                                      ),
+                            ),
+                            child: Row(
+                              children: [
+                                const Icon(
+                                  Icons.info_outline,
+                                  color: Colors.orange,
+                                ),
+                                const SizedBox(width: 10),
+                                const Expanded(
+                                  child: Text(
+                                    'Could not load services from backend',
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      color: Color(0xFF334155),
                                     ),
                                   ),
-                                  TextButton(
-                                    onPressed: _reloadServices,
-                                    child: const Text('Retry'),
-                                  ),
-                                ],
-                              ),
-                            );
-                          }
+                                ),
+                                TextButton(
+                                  onPressed: _reloadServices,
+                                  child: const Text('Retry'),
+                                ),
+                              ],
+                            ),
+                          );
+                        }
 
-                          final rawAll = snapshot.data ?? [];
-                          _loadedServices = rawAll;
-                          final allServices = rawAll.where((s) {
-                            final lower = s.name.toLowerCase();
-                            return !lower.contains('adventure') &&
-                                !lower.contains('entertainment') &&
-                                !lower.contains('district');
-                          }).toList();
-                          final filtered = _searchQuery.isEmpty
-                              ? allServices
-                              : allServices
-                                    .where(
-                                      (s) =>
-                                          s.name.toLowerCase().contains(
-                                            _searchQuery.toLowerCase(),
-                                          ) ||
-                                          s.shortDescription
-                                              .toLowerCase()
-                                              .contains(
-                                                _searchQuery.toLowerCase(),
-                                              ),
-                                    )
-                                    .toList();
+                        _loadedServices = rawAll;
+                        final allServices = rawAll.where((s) {
+                          final lower = s.name.toLowerCase();
+                          return !lower.contains('adventure') &&
+                              !lower.contains('entertainment') &&
+                              !lower.contains('district');
+                        }).toList();
 
-                          if (_searchQuery.isNotEmpty) {
-                            if (filtered.isEmpty) {
-                              return _buildSearchEmptyState();
-                            } else {
-                              return _buildSearchResultsGrid(filtered);
-                            }
-                          }
+                        if (_searchQuery.isNotEmpty) {
+                          return _buildUnifiedSearchResultsSection(allServices);
+                        }
 
-                          return _buildCategoryDirectory(allServices);
-                        },
-                      ),
-                    ],
-                  ),
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            // 1. Dynamic Hero Banner ("Build Your Dream with Hipro")
+                            _buildHeroBanner(context),
+
+                            const SizedBox(height: 20),
+
+                            // 2. Explore Categories (4 pastel cards in a row)
+                            _buildExploreCategoriesSection(context),
+
+                            const SizedBox(height: 20),
+
+                            // 3. Quick Access (5 rounded shortcut cards)
+                            _buildQuickAccessSection(context),
+
+                            const SizedBox(height: 20),
+
+                            // 4. Side-by-Side Dual Feature Cards (Popular Services & Fresh Picks)
+                            _buildDualFeatureCards(context),
+
+                            const SizedBox(height: 22),
+
+                            // 5. Full Services Directory
+                            _buildCategoryDirectory(allServices),
+                          ],
+                        );
+                      },
+                    ),
+                  ],
                 ),
               ),
             ),
-          );
-        }
+          ],
+        ),
+      ),
+    );
+  }
 
   void _showImagePreviewDialog(
     BuildContext context,
@@ -405,13 +477,15 @@ class _HomeScreenState extends State<HomeScreen> {
         : (matchedReq != null ? matchedReq.address : '');
     final formattedAmount = quote.grandTotal.toStringAsFixed(0);
 
-    final bool hasValidImage = matchedImageUrl != null &&
+    final bool hasValidImage =
+        matchedImageUrl != null &&
         matchedImageUrl.isNotEmpty &&
         (matchedImageUrl.startsWith('http://') ||
             matchedImageUrl.startsWith('https://'));
 
     // Check if the image is a service illustration/PNG vs a camera photo
-    final bool isServiceIllustration = hasValidImage &&
+    final bool isServiceIllustration =
+        hasValidImage &&
         (matchedImageUrl.contains('icon') ||
             matchedImageUrl.contains('service') ||
             matchedImageUrl.endsWith('.png') ||
@@ -551,26 +625,31 @@ class _HomeScreenState extends State<HomeScreen> {
                                       ? BoxFit.contain
                                       : BoxFit.cover,
                                   filterQuality: FilterQuality.high,
-                                  fadeInDuration: const Duration(milliseconds: 100),
-                                  fadeOutDuration: const Duration(milliseconds: 100),
-                                  placeholder: (context, url) => Shimmer.fromColors(
-                                    baseColor: const Color(0xFFE2E8F0),
-                                    highlightColor: const Color(0xFFF8FAFC),
-                                    child: Container(
-                                      width: 94,
-                                      height: 94,
-                                      color: Colors.white,
-                                    ),
+                                  fadeInDuration: const Duration(
+                                    milliseconds: 100,
                                   ),
+                                  fadeOutDuration: const Duration(
+                                    milliseconds: 100,
+                                  ),
+                                  placeholder: (context, url) =>
+                                      Shimmer.fromColors(
+                                        baseColor: const Color(0xFFE2E8F0),
+                                        highlightColor: const Color(0xFFF8FAFC),
+                                        child: Container(
+                                          width: 94,
+                                          height: 94,
+                                          color: Colors.white,
+                                        ),
+                                      ),
                                   errorWidget: (context, url, error) =>
                                       Container(
-                                    color: const Color(0xFFEEF2FF),
-                                    child: const Icon(
-                                      Icons.receipt_long_rounded,
-                                      color: Color(0xFF1864E8),
-                                      size: 36,
-                                    ),
-                                  ),
+                                        color: const Color(0xFFEEF2FF),
+                                        child: const Icon(
+                                          Icons.receipt_long_rounded,
+                                          color: Color(0xFF1864E8),
+                                          size: 36,
+                                        ),
+                                      ),
                                 )
                               : Container(
                                   color: const Color(0xFFEEF2FF),
@@ -752,8 +831,8 @@ class _HomeScreenState extends State<HomeScreen> {
     final photo = user.photoUrl;
     final String displayName =
         (user.name != null && user.name!.trim().isNotEmpty)
-            ? user.name!.trim()
-            : 'User';
+        ? user.name!.trim()
+        : 'User';
     final initials = displayName
         .split(' ')
         .map((e) => e.isNotEmpty ? e[0] : '')
@@ -773,7 +852,10 @@ class _HomeScreenState extends State<HomeScreen> {
                 Container(
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    border: Border.all(color: const Color(0xFFE2E8F0), width: 1.5),
+                    border: Border.all(
+                      color: const Color(0xFFE2E8F0),
+                      width: 1.5,
+                    ),
                   ),
                   child: CircleAvatar(
                     radius: 19,
@@ -867,7 +949,9 @@ class _HomeScreenState extends State<HomeScreen> {
                     valueListenable: UserSession().selectedCityNotifier,
                     builder: (context, city, _) {
                       final displayCity = city.isNotEmpty
-                          ? (city.contains(',') ? city.split(',').first.trim() : city)
+                          ? (city.contains(',')
+                                ? city.split(',').first.trim()
+                                : city)
                           : 'Bhilwara';
                       return Text(
                         displayCity,
@@ -900,6 +984,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _buildHeroBanner(BuildContext context) {
     return FutureBuilder<List<SlideItem>>(
       future: _slidesFuture,
+      initialData: ServiceApiService.getCachedSlides(section: 'services'),
       builder: (context, snapshot) {
         final slides = (snapshot.data ?? [])
             .where(
@@ -918,7 +1003,7 @@ class _HomeScreenState extends State<HomeScreen> {
           return PromoSlider(
             slides: slides,
             height: 170,
-            showContent: true,
+            showContent: false,
             overlayDots: true,
             activeDotColor: Colors.white,
             onSwitchTab: widget.onSwitchTab,
@@ -951,15 +1036,7 @@ class _HomeScreenState extends State<HomeScreen> {
       height: 165,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(22),
-        gradient: const LinearGradient(
-          colors: [
-            Color(0xFF20458B),
-            Color(0xFF214C97),
-            Color(0xFF285AAC),
-          ],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
+        color: const Color(0xFF20458B),
         boxShadow: [
           BoxShadow(
             color: const Color(0xFF214C97).withValues(alpha: 0.28),
@@ -984,8 +1061,10 @@ class _HomeScreenState extends State<HomeScreen> {
                   CachedNetworkImage(
                     imageUrl: 'https://images.unsplash.com/photo-1541888946425-d0fbb18615f7?auto=format&fit=crop&w=1000&q=80',
                     fit: BoxFit.cover,
-                    placeholder: (_, _) => Container(color: const Color(0xFF20458B)),
-                    errorWidget: (_, _, _) => Container(color: const Color(0xFF20458B)),
+                    placeholder: (_, _) =>
+                        Container(color: const Color(0xFF20458B)),
+                    errorWidget: (_, _, _) =>
+                        Container(color: const Color(0xFF20458B)),
                   ),
                   Container(
                     decoration: BoxDecoration(
@@ -1043,7 +1122,10 @@ class _HomeScreenState extends State<HomeScreen> {
                     onTap: () => widget.onSwitchTab?.call(1),
                     borderRadius: BorderRadius.circular(20),
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 7,
+                      ),
                       decoration: BoxDecoration(
                         color: Colors.white,
                         borderRadius: BorderRadius.circular(20),
@@ -1085,47 +1167,304 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  // 4. Explore Categories (Hipro, FreshInBasket, Fashion Basket, Adventure)
-  Widget _buildExploreCategoriesSection(BuildContext context) {
-    final categories = [
-      {
-        'title': 'Hipro',
-        'subtitle': 'Construction &\nHome Services',
-        'bgColor': Colors.white,
-        'borderColor': const Color(0xFFE2E8F0),
-        'btnColor': const Color(0xFF64748B),
-        'iconWidget': const _HiproCategoryIcon(size: 36),
-        'action': () => widget.onSwitchTab?.call(1),
-      },
-      {
-        'title': 'FreshInBasket',
-        'subtitle': 'Fruits & Vegetables',
-        'bgColor': Colors.white,
-        'borderColor': const Color(0xFFE2E8F0),
-        'btnColor': const Color(0xFF64748B),
-        'iconWidget': const _FreshCategoryIcon(size: 36),
-        'action': () => _showFreshInBasketSheet(context),
-      },
-      {
-        'title': 'Fashion Basket',
-        'subtitle': 'Fashion & Lifestyle',
-        'bgColor': Colors.white,
-        'borderColor': const Color(0xFFE2E8F0),
-        'btnColor': const Color(0xFF64748B),
-        'iconWidget': const _FashionCategoryIcon(size: 36),
-        'action': () => _showFashionBasketSheet(context),
-      },
-      {
-        'title': 'Adventure',
-        'subtitle': 'Travel & Experiences',
-        'bgColor': Colors.white,
-        'borderColor': const Color(0xFFE2E8F0),
-        'btnColor': const Color(0xFF64748B),
-        'iconWidget': const _AdventureCategoryIcon(size: 36),
-        'action': () => MainNavScreen.switchToAdventure(context),
-      },
-    ];
+  // Dynamic Gateways for FreshInBasket
+  void _showFreshInBasketSheet(BuildContext context) {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (context) => const EcommerceModuleScreen(
+          categorySlug: 'freshinbasket',
+          categoryTitle: 'FreshInBasket',
+          themeColor: Color(0xFF2E7D32),
+        ),
+      ),
+    );
+  }
 
+  // Recreated Modern Super-App Search Bar: Instant responsiveness, full hit area, no focused outline
+  Widget _buildEnhancedSearchBar() {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () {
+        if (!_searchFocusNode.hasFocus) {
+          _searchFocusNode.requestFocus();
+        }
+      },
+      child: Container(
+        height: 48,
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: const Color(0xFFE2E8F0), width: 1.0),
+          boxShadow: [
+            BoxShadow(
+              color: const Color(0xFF0F172A).withValues(alpha: 0.04),
+              blurRadius: 8,
+              offset: const Offset(0, 2),
+            ),
+          ],
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            const SizedBox(width: 12),
+            const Icon(
+              Icons.search_rounded,
+              color: Color(0xFF64748B),
+              size: 21,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Stack(
+                alignment: Alignment.centerLeft,
+                children: [
+                  if (_searchQuery.isEmpty && _searchController.text.isEmpty)
+                    IgnorePointer(
+                      child: AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 320),
+                        transitionBuilder: (child, animation) {
+                          return FadeTransition(
+                            opacity: animation,
+                            child: SlideTransition(
+                              position: Tween<Offset>(
+                                begin: const Offset(0.0, 0.4),
+                                end: Offset.zero,
+                              ).animate(animation),
+                              child: child,
+                            ),
+                          );
+                        },
+                        child: Text(
+                          _searchPlaceholders[_searchPlaceholderIndex],
+                          key: ValueKey<int>(_searchPlaceholderIndex),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Color(0xFF94A3B8),
+                            fontSize: 13,
+                            fontWeight: FontWeight.w400,
+                          ),
+                        ),
+                      ),
+                    ),
+                  TextField(
+                    focusNode: _searchFocusNode,
+                    controller: _searchController,
+                    textInputAction: TextInputAction.search,
+                    textAlignVertical: TextAlignVertical.center,
+                    cursorColor: const Color(0xFF0F172A),
+                    onSubmitted: (_) => FocusScope.of(context).unfocus(),
+                    onChanged: (val) {
+                      _searchDebounceTimer?.cancel();
+                      _searchDebounceTimer = Timer(
+                        const Duration(milliseconds: 100),
+                        () {
+                          if (mounted) {
+                            setState(() => _searchQuery = val.trim());
+                          }
+                        },
+                      );
+                    },
+                    style: const TextStyle(
+                      color: Color(0xFF0F172A),
+                      fontSize: 14,
+                      fontWeight: FontWeight.w500,
+                    ),
+                    decoration: const InputDecoration(
+                      border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                      errorBorder: InputBorder.none,
+                      focusedErrorBorder: InputBorder.none,
+                      disabledBorder: InputBorder.none,
+                      isDense: true,
+                      contentPadding: EdgeInsets.zero,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (_searchController.text.isNotEmpty || _searchQuery.isNotEmpty)
+              Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  onTap: () {
+                    _searchDebounceTimer?.cancel();
+                    _searchController.clear();
+                    setState(() => _searchQuery = '');
+                    FocusScope.of(context).unfocus();
+                  },
+                  borderRadius: BorderRadius.circular(14),
+                  child: Container(
+                    height: 48,
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    alignment: Alignment.center,
+                    child: const Icon(
+                      Icons.close_rounded,
+                      color: Color(0xFF64748B),
+                      size: 20,
+                    ),
+                  ),
+                ),
+              )
+            else ...[
+              Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  onTap: () => _showVoiceSearchSheet(context),
+                  borderRadius: BorderRadius.circular(14),
+                  child: Container(
+                    height: 48,
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    alignment: Alignment.center,
+                    child: const Icon(
+                      Icons.mic_rounded,
+                      color: Color(0xFF0F172A),
+                      size: 21,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 4),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showVoiceSearchSheet(BuildContext context) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (context) {
+        return Container(
+          decoration: const BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+          ),
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFE2E8F0),
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+              const SizedBox(height: 18),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text(
+                    'Voice Search',
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFF0F172A),
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(
+                      Icons.close_rounded,
+                      color: Color(0xFF64748B),
+                    ),
+                    onPressed: () => Navigator.pop(context),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 20),
+              Container(
+                width: 72,
+                height: 72,
+                decoration: BoxDecoration(
+                  color: const Color(0xFF0F172A),
+                  shape: BoxShape.circle,
+                  boxShadow: [
+                    BoxShadow(
+                      color: const Color(0xFF0F172A).withValues(alpha: 0.25),
+                      blurRadius: 16,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
+                ),
+                child: const Icon(
+                  Icons.mic_rounded,
+                  color: Colors.white,
+                  size: 36,
+                ),
+              ),
+              const SizedBox(height: 16),
+              const Text(
+                'Listening for services, products or experiences...',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w600,
+                  color: Color(0xFF0F172A),
+                ),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'Speak clearly or tap any suggested phrase below:',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 12.5, color: Color(0xFF64748B)),
+              ),
+              const SizedBox(height: 20),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                alignment: WrapAlignment.center,
+                children:
+                    [
+                      'Waterproofing',
+                      'Civil Construction',
+                      'Fresh Apples',
+                      'Organic Milk',
+                      'Casual Shirts',
+                      'Desert Safari',
+                      'Plumbing Repair',
+                    ].map((phrase) {
+                      return ActionChip(
+                        label: Text(
+                          phrase,
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: Color(0xFF0F172A),
+                          ),
+                        ),
+                        backgroundColor: const Color(0xFFF1F5F9),
+                        side: const BorderSide(color: Color(0xFFE2E8F0)),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        onPressed: () {
+                          Navigator.pop(context);
+                          _searchDebounceTimer?.cancel();
+                          _searchController.text = phrase;
+                          _searchController.selection =
+                              TextSelection.fromPosition(
+                                TextPosition(offset: phrase.length),
+                              );
+                          FocusScope.of(context).unfocus();
+                          setState(() => _searchQuery = phrase);
+                        },
+                      );
+                    }).toList(),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  // 1. Explore Categories (3 cards: Hipro, FreshInBasket, Adventure)
+  Widget _buildExploreCategoriesSection(BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1135,144 +1474,210 @@ class _HomeScreenState extends State<HomeScreen> {
             const Text(
               'Explore Categories',
               style: TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.w800,
                 color: Color(0xFF0F172A),
-                fontSize: 18,
-                fontWeight: FontWeight.w700,
                 letterSpacing: -0.3,
               ),
             ),
             InkWell(
               onTap: () => widget.onSwitchTab?.call(1),
-              child: const Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    'View All',
-                    style: TextStyle(
-                      color: Color(0xFF0F172A),
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
+              borderRadius: BorderRadius.circular(8),
+              child: const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      'View All',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF1D4ED8),
+                      ),
                     ),
-                  ),
-                  SizedBox(width: 3),
-                  Icon(
-                    Icons.arrow_forward_rounded,
-                    color: Color(0xFF0F172A),
-                    size: 14,
-                  ),
-                ],
+                    SizedBox(width: 3),
+                    Icon(
+                      Icons.arrow_forward_rounded,
+                      size: 13,
+                      color: Color(0xFF1D4ED8),
+                    ),
+                  ],
+                ),
               ),
             ),
           ],
         ),
         const SizedBox(height: 12),
-        Column(
+        Row(
           children: [
-            for (int i = 0; i < categories.length; i += 2) ...[
-              if (i > 0) const SizedBox(height: 10),
-              IntrinsicHeight(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Expanded(
-                      child: _buildCategoryCard(context, categories[i]),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: (i + 1 < categories.length)
-                          ? _buildCategoryCard(context, categories[i + 1])
-                          : const SizedBox.shrink(),
-                    ),
-                  ],
-                ),
-              ),
-            ],
+            _buildExploreCategoryCard(
+              title: 'Hipro',
+              subtitle: 'Construction & Home Services',
+              bgColor: const Color(0xFFEFF6FF),
+              borderColor: const Color(0xFFDBEAFE),
+              arrowBgColor: const Color(0xFF2563EB),
+              icon: const _HiproCategoryIcon(size: 40),
+              onTap: () => widget.onSwitchTab?.call(1),
+            ),
+            const SizedBox(width: 10),
+            _buildExploreCategoryCard(
+              title: 'FreshInBasket',
+              subtitle: 'Fruits & Vegetables',
+              bgColor: const Color(0xFFF0FDF4),
+              borderColor: const Color(0xFFDCFCE7),
+              arrowBgColor: const Color(0xFF059669),
+              icon: const _FreshCategoryIcon(size: 40),
+              onTap: () => _showFreshInBasketSheet(context),
+            ),
           ],
+        ),
+        const SizedBox(height: 10),
+        _buildExploreCategoryCard(
+          title: 'Adventure',
+          subtitle: 'Travel & Local Experiences',
+          bgColor: const Color(0xFFFFFBEB),
+          borderColor: const Color(0xFFFEF3C7),
+          arrowBgColor: const Color(0xFFD97706),
+          icon: const _AdventureCategoryIcon(size: 38),
+          onTap: () => MainNavScreen.switchToAdventure(context),
+          isWide: true,
         ),
       ],
     );
   }
 
-  Widget _buildCategoryCard(BuildContext context, Map<String, dynamic> cat) {
-    return InkWell(
-      onTap: cat['action'] as VoidCallback,
-      borderRadius: BorderRadius.circular(16),
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: const Color(0xFFE2E8F0),
-            width: 1.0,
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.02),
-              blurRadius: 8,
-              offset: const Offset(0, 2),
-            ),
-          ],
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              crossAxisAlignment: CrossAxisAlignment.start,
+  Widget _buildExploreCategoryCard({
+    required String title,
+    required String subtitle,
+    required Color bgColor,
+    required Color borderColor,
+    required Color arrowBgColor,
+    required Widget icon,
+    required VoidCallback onTap,
+    bool isWide = false,
+  }) {
+    final cardContent = Container(
+      padding: const EdgeInsets.fromLTRB(14, 14, 12, 12),
+      decoration: BoxDecoration(
+        color: bgColor,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: borderColor, width: 1.0),
+      ),
+      child: isWide
+          ? Row(
               children: [
-                cat['iconWidget'] as Widget,
+                icon,
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF0F172A),
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w500,
+                          color: Color(0xFF64748B),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
                 Container(
-                  width: 26,
-                  height: 26,
-                  decoration: const BoxDecoration(
-                    color: Color(0xFFF1F5F9),
+                  width: 24,
+                  height: 24,
+                  decoration: BoxDecoration(
+                    color: arrowBgColor,
                     shape: BoxShape.circle,
                   ),
                   child: const Icon(
                     Icons.arrow_forward_rounded,
                     size: 14,
+                    color: Colors.white,
+                  ),
+                ),
+              ],
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    icon,
+                    Container(
+                      width: 22,
+                      height: 22,
+                      decoration: BoxDecoration(
+                        color: arrowBgColor,
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.arrow_forward_rounded,
+                        size: 13,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF0F172A),
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  subtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w500,
                     color: Color(0xFF64748B),
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 12),
-            Text(
-              cat['title'] as String,
-              style: const TextStyle(
-                color: Color(0xFF0F172A),
-                fontSize: 14,
-                fontWeight: FontWeight.w700,
-              ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            const SizedBox(height: 3),
-            Text(
-              (cat['subtitle'] as String).replaceAll('\n', ' '),
-              style: const TextStyle(
-                color: Color(0xFF64748B),
-                fontSize: 11.5,
-                height: 1.25,
-                fontWeight: FontWeight.w400,
-              ),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ],
-        ),
-      ),
     );
+
+    final tapWidget = InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(16),
+      child: cardContent,
+    );
+
+    return isWide ? tapWidget : Expanded(child: tapWidget);
   }
 
-  // 5. Quick Access (My Requests, My Orders, Offers & Deals, Reviews, Support)
+  // 2. Quick Access (My Requests, My Orders, Offers & Deals, Reviews, Support)
   Widget _buildQuickAccessSection(BuildContext context) {
     final items = [
       {
         'title': 'My Requests',
         'icon': Icons.assignment_outlined,
-        'color': const Color(0xFF334155),
+        'color': const Color(0xFF2563EB),
         'onTap': () {
           Navigator.of(context).push(
             MaterialPageRoute(
@@ -1284,7 +1689,7 @@ class _HomeScreenState extends State<HomeScreen> {
       {
         'title': 'My Orders',
         'icon': Icons.shopping_bag_outlined,
-        'color': const Color(0xFF334155),
+        'color': const Color(0xFF2563EB),
         'onTap': () {
           Navigator.of(context).push(
             MaterialPageRoute(
@@ -1296,29 +1701,27 @@ class _HomeScreenState extends State<HomeScreen> {
       {
         'title': 'Offers & Deals',
         'icon': Icons.percent_rounded,
-        'color': const Color(0xFF334155),
+        'color': const Color(0xFF2563EB),
         'onTap': () {
-          Navigator.of(context).push(
-            MaterialPageRoute(
-              builder: (context) => const OffersScreen(),
-            ),
-          );
+          Navigator.of(
+            context,
+          ).push(MaterialPageRoute(builder: (context) => const OffersScreen()));
         },
       },
       {
         'title': 'Reviews',
         'icon': Icons.star_rounded,
-        'color': const Color(0xFFD97706),
+        'color': const Color(0xFFF59E0B),
         'onTap': () => _showReviewsSheet(context),
       },
       {
         'title': 'Support',
         'icon': Icons.headset_mic_outlined,
-        'color': const Color(0xFF334155),
+        'color': const Color(0xFF2563EB),
         'onTap': () {
           ChatSheet.show(
             context,
-            title: 'Hindustan Support 24/7',
+            title: 'Hipro Support 24/7',
             subtitle: 'Real-time support & project consultation',
           );
         },
@@ -1331,9 +1734,9 @@ class _HomeScreenState extends State<HomeScreen> {
         const Text(
           'Quick Access',
           style: TextStyle(
+            fontSize: 17,
+            fontWeight: FontWeight.w800,
             color: Color(0xFF0F172A),
-            fontSize: 18,
-            fontWeight: FontWeight.w700,
             letterSpacing: -0.3,
           ),
         ),
@@ -1348,12 +1751,15 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
                 child: InkWell(
                   onTap: item['onTap'] as VoidCallback,
-                  borderRadius: BorderRadius.circular(16),
+                  borderRadius: BorderRadius.circular(14),
                   child: Container(
-                    padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
+                    padding: const EdgeInsets.symmetric(
+                      vertical: 10,
+                      horizontal: 2,
+                    ),
                     decoration: BoxDecoration(
                       color: Colors.white,
-                      borderRadius: BorderRadius.circular(16),
+                      borderRadius: BorderRadius.circular(14),
                       border: Border.all(color: const Color(0xFFE2E8F0)),
                       boxShadow: [
                         BoxShadow(
@@ -1371,14 +1777,14 @@ class _HomeScreenState extends State<HomeScreen> {
                           size: 24,
                           color: item['color'] as Color,
                         ),
-                        const SizedBox(height: 8),
+                        const SizedBox(height: 6),
                         Text(
                           item['title'] as String,
                           textAlign: TextAlign.center,
                           style: const TextStyle(
                             color: Color(0xFF334155),
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w500,
+                            fontSize: 9.5,
+                            fontWeight: FontWeight.w600,
                           ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -1395,25 +1801,18 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  // 6. Side-by-Side Dual Feature Cards
+  // 3. Side-by-Side Dual Feature Cards
   Widget _buildDualFeatureCards(BuildContext context) {
     return Row(
       children: [
-        // Card 1: Popular Services - Hipro
+        // Card 1: Popular Services – Hipro
         Expanded(
           child: Container(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: const Color(0xFFE2E8F0)),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.02),
-                  blurRadius: 8,
-                  offset: const Offset(0, 2),
-                ),
-              ],
+              color: const Color(0xFFEFF6FF),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: const Color(0xFFDBEAFE)),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1426,8 +1825,8 @@ class _HomeScreenState extends State<HomeScreen> {
                         'Popular Services – Hipro',
                         style: TextStyle(
                           color: Color(0xFF0F172A),
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w700,
                         ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -1441,38 +1840,42 @@ class _HomeScreenState extends State<HomeScreen> {
                           Text(
                             'View All',
                             style: TextStyle(
-                              color: Color(0xFF0F172A),
-                              fontSize: 10,
-                              fontWeight: FontWeight.w600,
+                              color: Color(0xFF1D4ED8),
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
+                          SizedBox(width: 2),
                           Icon(
                             Icons.arrow_forward_rounded,
                             size: 10,
-                            color: Color(0xFF0F172A),
+                            color: Color(0xFF1D4ED8),
                           ),
                         ],
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 8),
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     ClipRRect(
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius: BorderRadius.circular(8),
                       child: CachedNetworkImage(
                         imageUrl: 'https://images.unsplash.com/photo-1618221195710-dd6b41faaea6?auto=format&fit=crop&w=400&q=80',
-                        width: 62,
-                        height: 62,
+                        width: 58,
+                        height: 58,
                         fit: BoxFit.cover,
                         placeholder: (_, _) => Container(color: Colors.white),
                         errorWidget: (_, _, _) => Container(
-                          width: 62,
-                          height: 62,
+                          width: 58,
+                          height: 58,
                           color: Colors.white,
-                          child: const Icon(Icons.home_work_outlined, color: Color(0xFF64748B)),
+                          child: const Icon(
+                            Icons.home_work_outlined,
+                            color: Color(0xFF64748B),
+                          ),
                         ),
                       ),
                     ),
@@ -1485,40 +1888,44 @@ class _HomeScreenState extends State<HomeScreen> {
                             'Interior Design &\nHome Renovation',
                             style: TextStyle(
                               color: Color(0xFF0F172A),
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600,
-                              height: 1.2,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700,
+                              height: 1.15,
                             ),
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                           ),
-                          const SizedBox(height: 4),
+                          const SizedBox(height: 3),
                           const Row(
                             children: [
-                              Icon(Icons.star_rounded, color: Color(0xFFF59E0B), size: 13),
+                              Icon(
+                                Icons.star_rounded,
+                                color: Color(0xFFF59E0B),
+                                size: 12,
+                              ),
                               SizedBox(width: 2),
-                              Expanded(
-                                child: Text(
-                                  '4.8 (1.2k reviews)',
-                                  style: TextStyle(
-                                    color: Color(0xFF64748B),
-                                    fontSize: 9.5,
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
+                              Text(
+                                '4.8 (1.2k)',
+                                style: TextStyle(
+                                  color: Color(0xFF64748B),
+                                  fontSize: 9,
+                                  fontWeight: FontWeight.w600,
                                 ),
                               ),
                             ],
                           ),
-                          const SizedBox(height: 6),
+                          const SizedBox(height: 5),
                           ElevatedButton(
                             onPressed: () => widget.onSwitchTab?.call(1),
                             style: ElevatedButton.styleFrom(
-                              backgroundColor: const Color(0xFF0F172A),
+                              backgroundColor: const Color(0xFF1D4ED8),
                               foregroundColor: Colors.white,
-                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 3,
+                              ),
                               minimumSize: Size.zero,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                               elevation: 0,
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(6),
@@ -1526,7 +1933,10 @@ class _HomeScreenState extends State<HomeScreen> {
                             ),
                             child: const Text(
                               'Book Now',
-                              style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600),
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                              ),
                             ),
                           ),
                         ],
@@ -1539,21 +1949,14 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ),
         const SizedBox(width: 10),
-        // Card 2: Fresh Picks - FreshInBasket
+        // Card 2: Fresh Picks – FreshInBasket
         Expanded(
           child: Container(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: const Color(0xFFE2E8F0)),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.02),
-                  blurRadius: 8,
-                  offset: const Offset(0, 2),
-                ),
-              ],
+              color: const Color(0xFFF0FDF4),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: const Color(0xFFDCFCE7)),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1566,8 +1969,8 @@ class _HomeScreenState extends State<HomeScreen> {
                         'Fresh Picks – FreshInBasket',
                         style: TextStyle(
                           color: Color(0xFF0F172A),
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w700,
                         ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -1581,38 +1984,42 @@ class _HomeScreenState extends State<HomeScreen> {
                           Text(
                             'View All',
                             style: TextStyle(
-                              color: Color(0xFF0F172A),
-                              fontSize: 10,
-                              fontWeight: FontWeight.w600,
+                              color: Color(0xFF15803D),
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
+                          SizedBox(width: 2),
                           Icon(
                             Icons.arrow_forward_rounded,
                             size: 10,
-                            color: Color(0xFF0F172A),
+                            color: Color(0xFF15803D),
                           ),
                         ],
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 8),
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     ClipRRect(
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius: BorderRadius.circular(8),
                       child: CachedNetworkImage(
                         imageUrl: 'https://images.unsplash.com/photo-1610832958506-aa56368176cf?auto=format&fit=crop&w=400&q=80',
-                        width: 62,
-                        height: 62,
+                        width: 58,
+                        height: 58,
                         fit: BoxFit.cover,
                         placeholder: (_, _) => Container(color: Colors.white),
                         errorWidget: (_, _, _) => Container(
-                          width: 62,
-                          height: 62,
+                          width: 58,
+                          height: 58,
                           color: Colors.white,
-                          child: const Icon(Icons.shopping_basket_outlined, color: Color(0xFF2E7D32)),
+                          child: const Icon(
+                            Icons.shopping_basket_outlined,
+                            color: Color(0xFF15803D),
+                          ),
                         ),
                       ),
                     ),
@@ -1625,40 +2032,44 @@ class _HomeScreenState extends State<HomeScreen> {
                             'Fresh Fruits &\nVegetables',
                             style: TextStyle(
                               color: Color(0xFF0F172A),
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600,
-                              height: 1.2,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700,
+                              height: 1.15,
                             ),
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                           ),
-                          const SizedBox(height: 4),
+                          const SizedBox(height: 3),
                           const Row(
                             children: [
-                              Icon(Icons.star_rounded, color: Color(0xFFF59E0B), size: 13),
+                              Icon(
+                                Icons.star_rounded,
+                                color: Color(0xFFF59E0B),
+                                size: 12,
+                              ),
                               SizedBox(width: 2),
-                              Expanded(
-                                child: Text(
-                                  '4.7 (856 reviews)',
-                                  style: TextStyle(
-                                    color: Color(0xFF64748B),
-                                    fontSize: 9.5,
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
+                              Text(
+                                '4.7 (856)',
+                                style: TextStyle(
+                                  color: Color(0xFF64748B),
+                                  fontSize: 9,
+                                  fontWeight: FontWeight.w600,
                                 ),
                               ),
                             ],
                           ),
-                          const SizedBox(height: 6),
+                          const SizedBox(height: 5),
                           ElevatedButton(
                             onPressed: () => _showFreshInBasketSheet(context),
                             style: ElevatedButton.styleFrom(
-                              backgroundColor: const Color(0xFF2E7D32),
+                              backgroundColor: const Color(0xFF15803D),
                               foregroundColor: Colors.white,
-                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 3,
+                              ),
                               minimumSize: Size.zero,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                               elevation: 0,
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(6),
@@ -1666,7 +2077,10 @@ class _HomeScreenState extends State<HomeScreen> {
                             ),
                             child: const Text(
                               'Shop Now',
-                              style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600),
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                              ),
                             ),
                           ),
                         ],
@@ -1679,111 +2093,6 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ),
       ],
-    );
-  }
-
-  // 7. Special Offers for You! Banner
-  Widget _buildSpecialOffersBanner(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(20),
-        color: Colors.white,
-        border: Border.all(color: const Color(0xFFE2E8F0)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.02),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          // 3D Gift Box
-          const _GiftBoxBadge(size: 46),
-          const SizedBox(width: 12),
-          const Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Special Offers for You!',
-                  style: TextStyle(
-                    color: Color(0xFF0F172A),
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                SizedBox(height: 2),
-                Text(
-                  'Save more across all categories',
-                  style: TextStyle(
-                    color: Color(0xFF64748B),
-                    fontSize: 11,
-                    fontWeight: FontWeight.w400,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          ElevatedButton(
-            onPressed: () {
-              Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (context) => const OffersScreen(),
-                ),
-              );
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF0F172A),
-              foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              elevation: 0,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
-              ),
-            ),
-            child: const Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  'Explore Offers',
-                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
-                ),
-                SizedBox(width: 3),
-                Icon(Icons.arrow_forward_rounded, size: 12),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // Dynamic Gateways for FreshInBasket & Fashion Basket
-  void _showFreshInBasketSheet(BuildContext context) {
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (context) => const EcommerceModuleScreen(
-          categorySlug: 'freshinbasket',
-          categoryTitle: 'FreshInBasket',
-          themeColor: Color(0xFF2E7D32),
-        ),
-      ),
-    );
-  }
-
-  void _showFashionBasketSheet(BuildContext context) {
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (context) => const EcommerceModuleScreen(
-          categorySlug: 'fashion_basket',
-          categoryTitle: 'Fashion Basket',
-          themeColor: Color(0xFFDB2777),
-        ),
-      ),
     );
   }
 
@@ -1818,19 +2127,37 @@ class _HomeScreenState extends State<HomeScreen> {
                 SizedBox(width: 8),
                 Text(
                   '4.8',
-                  style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: Color(0xFF0F172A)),
+                  style: TextStyle(
+                    fontSize: 24,
+                    fontWeight: FontWeight.w900,
+                    color: Color(0xFF0F172A),
+                  ),
                 ),
                 SizedBox(width: 8),
                 Text(
                   '• 1,240+ Verified Customer Reviews',
-                  style: TextStyle(fontSize: 13, color: Color(0xFF64748B), fontWeight: FontWeight.w600),
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: Color(0xFF64748B),
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ],
             ),
             const SizedBox(height: 16),
-            _buildReviewItem('Rajesh Sharma', 'Electrical & Switchboard Repair', 'Engineer arrived within 45 mins. Very polite and thoroughly fixed all loose connections.', 5),
+            _buildReviewItem(
+              'Rajesh Sharma',
+              'Electrical & Switchboard Repair',
+              'Engineer arrived within 45 mins. Very polite and thoroughly fixed all loose connections.',
+              5,
+            ),
             const Divider(height: 20),
-            _buildReviewItem('Priya Verma', 'Plumbing & Water Leakage', 'Clean workmanship. Transparent pricing with complete digital quote receipt.', 5),
+            _buildReviewItem(
+              'Priya Verma',
+              'Plumbing & Water Leakage',
+              'Clean workmanship. Transparent pricing with complete digital quote receipt.',
+              5,
+            ),
             const SizedBox(height: 20),
             SizedBox(
               width: double.infinity,
@@ -1838,9 +2165,14 @@ class _HomeScreenState extends State<HomeScreen> {
                 onPressed: () => Navigator.of(ctx).pop(),
                 style: OutlinedButton.styleFrom(
                   padding: const EdgeInsets.symmetric(vertical: 12),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
                 ),
-                child: const Text('Close', style: TextStyle(fontWeight: FontWeight.w700)),
+                child: const Text(
+                  'Close',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
               ),
             ),
           ],
@@ -1849,86 +2181,52 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _buildReviewItem(String author, String service, String text, int stars) {
+  Widget _buildReviewItem(
+    String author,
+    String service,
+    String text,
+    int stars,
+  ) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text(author, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5)),
+            Text(
+              author,
+              style: const TextStyle(
+                fontWeight: FontWeight.w800,
+                fontSize: 13.5,
+              ),
+            ),
             Row(
               children: List.generate(
                 stars,
-                (_) => const Icon(Icons.star_rounded, size: 14, color: Color(0xFFF59E0B)),
+                (_) => const Icon(
+                  Icons.star_rounded,
+                  size: 14,
+                  color: Color(0xFFF59E0B),
+                ),
               ),
             ),
           ],
         ),
         const SizedBox(height: 2),
-        Text(service, style: const TextStyle(color: Color(0xFF1864E8), fontSize: 11, fontWeight: FontWeight.w600)),
+        Text(
+          service,
+          style: const TextStyle(
+            color: Color(0xFF1864E8),
+            fontSize: 11,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
         const SizedBox(height: 4),
-        Text(text, style: const TextStyle(color: Color(0xFF475569), fontSize: 12.5)),
+        Text(
+          text,
+          style: const TextStyle(color: Color(0xFF475569), fontSize: 12.5),
+        ),
       ],
-    );
-  }
-
-  // Pill-styled search bar matching the provided design
-  Widget _buildEnhancedSearchBar() {
-    return Container(
-      height: 48,
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(30),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.03),
-            blurRadius: 10,
-            offset: const Offset(0, 3),
-          ),
-        ],
-      ),
-      child: TextField(
-        controller: _searchController,
-        onChanged: (val) => setState(() => _searchQuery = val.trim()),
-        style: const TextStyle(
-          color: Color(0xFF0F172A),
-          fontSize: 13.5,
-          fontWeight: FontWeight.w500,
-        ),
-        decoration: InputDecoration(
-          border: InputBorder.none,
-          enabledBorder: InputBorder.none,
-          focusedBorder: InputBorder.none,
-          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          prefixIcon: const Icon(
-            Icons.search_rounded,
-            color: Color(0xFF64748B),
-            size: 21,
-          ),
-          suffixIcon: _searchQuery.isNotEmpty
-              ? IconButton(
-                  splashRadius: 18,
-                  icon: const Icon(
-                    Icons.close_rounded,
-                    color: Color(0xFF64748B),
-                    size: 18,
-                  ),
-                  onPressed: () {
-                    _searchController.clear();
-                    setState(() => _searchQuery = '');
-                  },
-                )
-              : null,
-          hintText: 'Search services, products or experiences...',
-          hintStyle: const TextStyle(
-            color: Color(0xFF94A3B8),
-            fontSize: 13.5,
-            fontWeight: FontWeight.w400,
-          ),
-        ),
-      ),
     );
   }
 
@@ -1956,8 +2254,8 @@ class _HomeScreenState extends State<HomeScreen> {
           Container(
             width: 56,
             height: 56,
-            decoration: BoxDecoration(
-              color: const Color(0xFFF1F5F9),
+            decoration: const BoxDecoration(
+              color: Color(0xFFF1F5F9),
               shape: BoxShape.circle,
             ),
             child: const Icon(
@@ -1968,7 +2266,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
           const SizedBox(height: 12),
           Text(
-            'No services found for "$_searchQuery"',
+            'No results found for "$_searchQuery"',
             textAlign: TextAlign.center,
             style: const TextStyle(
               color: Color(0xFF0F172A),
@@ -1978,7 +2276,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
           const SizedBox(height: 4),
           const Text(
-            'Try searching with general keywords like "Waterproofing", "Leakage", or "Civil"',
+            'Try searching for home services, fresh fruits, or adventures',
             textAlign: TextAlign.center,
             style: TextStyle(
               color: Color(0xFF64748B),
@@ -1986,201 +2284,305 @@ class _HomeScreenState extends State<HomeScreen> {
               height: 1.3,
             ),
           ),
-          const SizedBox(height: 16),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              OutlinedButton(
-                onPressed: () {
-                  _searchController.clear();
-                  setState(() => _searchQuery = '');
-                },
-                style: OutlinedButton.styleFrom(
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  side: const BorderSide(color: Color(0xFFCBD5E1)),
-                ),
-                child: const Text('View All Services'),
+          const SizedBox(height: 14),
+          const Text(
+            'Popular categories you can try:',
+            style: TextStyle(
+              color: Color(0xFF64748B),
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            alignment: WrapAlignment.center,
+            children:
+                [
+                  'Civil Construction',
+                  'Waterproofing',
+                  'Fresh Apples',
+                  'Organic Milk',
+                  'House Painting',
+                  'AC Repair',
+                  'Desert Safari',
+                  'Electrical Repairs',
+                ].map((tag) {
+                  return ActionChip(
+                    label: Text(
+                      tag,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xFF0F172A),
+                      ),
+                    ),
+                    backgroundColor: const Color(0xFFF1F5F9),
+                    side: const BorderSide(color: Color(0xFFE2E8F0)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    onPressed: () {
+                      _searchDebounceTimer?.cancel();
+                      _searchController.text = tag;
+                      _searchController.selection = TextSelection.fromPosition(
+                        TextPosition(offset: tag.length),
+                      );
+                      FocusScope.of(context).unfocus();
+                      setState(() {
+                        _searchQuery = tag;
+                        _selectedSearchFilter = 'All';
+                      });
+                    },
+                  );
+                }).toList(),
+          ),
+          const SizedBox(height: 18),
+          OutlinedButton.icon(
+            onPressed: () {
+              _searchDebounceTimer?.cancel();
+              _searchController.clear();
+              FocusScope.of(context).unfocus();
+              setState(() {
+                _searchQuery = '';
+                _selectedSearchFilter = 'All';
+              });
+            },
+            icon: const Icon(Icons.clear_all_rounded, size: 18),
+            label: const Text(
+              'View All Categories',
+              style: TextStyle(fontWeight: FontWeight.w700),
+            ),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: const Color(0xFF0F172A),
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
               ),
-              const SizedBox(width: 8),
-              ElevatedButton(
-                onPressed: () {
-                  _searchController.text = 'Waterproofing';
-                  setState(() => _searchQuery = 'Waterproofing');
-                },
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF1864E8),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                ),
-                child: const Text(
-                  'Try Waterproofing',
-                  style: TextStyle(color: Colors.white),
-                ),
-              ),
-            ],
+              side: const BorderSide(color: Color(0xFFCBD5E1)),
+            ),
           ),
         ],
       ),
     );
   }
 
-  // 3. Informative, High-Clarity Search Results Card List
-  Widget _buildSearchResultsGrid(List<ServiceItem> services) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(16),
-      margin: const EdgeInsets.only(bottom: 20),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0xFFDDE5FF)),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFF10183F).withValues(alpha: 0.03),
-            blurRadius: 10,
-            offset: const Offset(0, 3),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Header with count & clear button
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Row(
-                children: [
-                  const Icon(
-                    Icons.manage_search_rounded,
-                    color: Color(0xFF0753ED),
-                    size: 20,
+  // Multi-Category Universal Unified Search Section
+  Widget _buildUnifiedSearchResultsSection(List<ServiceItem> allServices) {
+    final servicesResults = _getServicesSearchResults(
+      allServices,
+      _searchQuery,
+    );
+    final fibResults = _getFreshInBasketSearchResults(_searchQuery);
+    final adventureResults = _getAdventureSearchResults(_searchQuery);
+
+    final totalCount =
+        servicesResults.length + fibResults.length + adventureResults.length;
+
+    if (totalCount == 0) {
+      return _buildSearchEmptyState();
+    }
+
+    List<_UnifiedSearchItem> displayedResults;
+    if (_selectedSearchFilter == 'Services') {
+      displayedResults = servicesResults;
+    } else if (_selectedSearchFilter == 'FreshInBasket') {
+      displayedResults = fibResults;
+    } else if (_selectedSearchFilter == 'Adventure') {
+      displayedResults = adventureResults;
+    } else {
+      // 'All' - Interleave seamlessly
+      displayedResults = [
+        ...servicesResults,
+        ...fibResults,
+        ...adventureResults,
+      ];
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // Header with count & clear button
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Row(
+              children: [
+                const Icon(
+                  Icons.search_rounded,
+                  color: Color(0xFF0F172A),
+                  size: 20,
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  'Search Results ($totalCount)',
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF0F172A),
                   ),
-                  const SizedBox(width: 6),
-                  Text(
-                    'Search Results (${services.length})',
-                    style: const TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
-                      color: Color(0xFF10183F),
-                    ),
-                  ),
-                ],
-              ),
-              GestureDetector(
-                onTap: () {
-                  _searchController.clear();
-                  setState(() => _searchQuery = '');
-                },
-                child: const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                  child: Text(
-                    'Clear Search',
-                    style: TextStyle(
-                      color: Color(0xFF0753ED),
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                    ),
+                ),
+              ],
+            ),
+            InkWell(
+              onTap: () {
+                _searchDebounceTimer?.cancel();
+                _searchController.clear();
+                FocusScope.of(context).unfocus();
+                setState(() {
+                  _searchQuery = '';
+                  _selectedSearchFilter = 'All';
+                });
+              },
+              borderRadius: BorderRadius.circular(8),
+              child: const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                child: Text(
+                  'Clear Search',
+                  style: TextStyle(
+                    color: Color(0xFF0F172A),
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+
+        // Multi-Category Filter Tabs (All, Services, FreshInBasket, Adventure)
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              _buildSearchFilterChip('All', totalCount),
+              const SizedBox(width: 6),
+              _buildSearchFilterChip('Services', servicesResults.length),
+              const SizedBox(width: 6),
+              _buildSearchFilterChip('FreshInBasket', fibResults.length),
+              const SizedBox(width: 6),
+              _buildSearchFilterChip('Adventure', adventureResults.length),
             ],
           ),
-          const SizedBox(height: 14),
+        ),
+        const SizedBox(height: 12),
 
-          // Informative Vertical Service Cards
-          ListView.separated(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            itemCount: services.length,
-            separatorBuilder: (context, index) => const SizedBox(height: 10),
-            itemBuilder: (context, index) {
-              final service = services[index];
-              return Material(
-                color: const Color(0xFFF8FAFC),
-                borderRadius: BorderRadius.circular(14),
+        // Unified Search Cards
+        ListView.separated(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          itemCount: displayedResults.length,
+          separatorBuilder: (context, index) => const SizedBox(height: 12),
+          itemBuilder: (context, index) {
+            final item = displayedResults[index];
+            return Container(
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: const Color(0xFFE2E8F0)),
+                boxShadow: [
+                  BoxShadow(
+                    color: const Color(0xFF0F172A).withValues(alpha: 0.04),
+                    blurRadius: 8,
+                    offset: const Offset(0, 2),
+                  ),
+                ],
+              ),
+              child: Material(
+                color: Colors.transparent,
+                borderRadius: BorderRadius.circular(16),
                 child: InkWell(
-                  onTap: () {
-                    ServiceSubservicesSheet.show(context, service: service);
-                  },
-                  borderRadius: BorderRadius.circular(14),
-                  child: Container(
+                  onTap: item.onTap,
+                  borderRadius: BorderRadius.circular(16),
+                  child: Padding(
                     padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: const Color(0xFFDDE5FF)),
-                    ),
                     child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
-                        // Service Image Thumbnail
+                        // Thumbnail Image
                         ClipRRect(
-                          borderRadius: BorderRadius.circular(16),
-                          child: Container(
-                            width: 80,
-                            height: 80,
-                            color: const Color(0xFFEFF6FF),
-                            padding: (service.imageUrl.isNotEmpty && !service.imageUrl.contains('cdn-icons-png'))
-                                ? EdgeInsets.zero
-                                : const EdgeInsets.all(8),
-                            child: service.imageUrl.isNotEmpty
-                                ? CachedNetworkImage(
-                                    imageUrl: service.imageUrl,
-                                    fit: service.imageUrl.contains('cdn-icons-png')
-                                        ? BoxFit.contain
-                                        : BoxFit.cover,
-                                    filterQuality: FilterQuality.high,
-                                    fadeInDuration: const Duration(milliseconds: 100),
-                                    fadeOutDuration: const Duration(milliseconds: 100),
-                                    placeholder: (_, _) => Shimmer.fromColors(
-                                      baseColor: const Color(0xFFE2E8F0),
-                                      highlightColor: const Color(0xFFF8FAFC),
-                                      child: Container(
-                                        width: 80,
-                                        height: 80,
-                                        color: Colors.white,
-                                      ),
-                                    ),
-                                    errorWidget: (context, url, error) =>
-                                        const Icon(
-                                          Icons.construction_rounded,
-                                          color: Color(0xFF0753ED),
-                                          size: 30,
-                                        ),
-                                  )
-                                : const Icon(
-                                    Icons.construction_rounded,
-                                    color: Color(0xFF0753ED),
-                                    size: 30,
-                                  ),
+                          borderRadius: BorderRadius.circular(14),
+                          child: SizedBox(
+                            width: 84,
+                            height: 84,
+                            child: CachedNetworkImage(
+                              imageUrl: item.imageUrl,
+                              fit: BoxFit.cover,
+                              filterQuality: FilterQuality.high,
+                              fadeInDuration: const Duration(milliseconds: 100),
+                              fadeOutDuration: const Duration(
+                                milliseconds: 100,
+                              ),
+                              placeholder: (_, _) => Shimmer.fromColors(
+                                baseColor: const Color(0xFFE2E8F0),
+                                highlightColor: const Color(0xFFF8FAFC),
+                                child: Container(
+                                  width: 84,
+                                  height: 84,
+                                  color: Colors.white,
+                                ),
+                              ),
+                              errorWidget: (context, url, error) => Container(
+                                width: 84,
+                                height: 84,
+                                color: const Color(0xFFF1F5F9),
+                                child: const Icon(
+                                  Icons.category_rounded,
+                                  color: Color(0xFF64748B),
+                                  size: 32,
+                                ),
+                              ),
+                            ),
                           ),
                         ),
-                        const SizedBox(width: 12),
+                        const SizedBox(width: 14),
 
-                        // Service Details
+                        // Details (Category Pill + Title + Subtitle)
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(
-                                service.name,
-                                style: const TextStyle(
-                                  color: Color(0xFF10183F),
-                                  fontSize: 13.5,
-                                  fontWeight: FontWeight.w600,
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 7,
+                                  vertical: 2.5,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFF1F5F9),
+                                  borderRadius: BorderRadius.circular(6),
+                                  border: Border.all(
+                                    color: const Color(0xFFE2E8F0),
+                                  ),
+                                ),
+                                child: Text(
+                                  item.category,
+                                  style: TextStyle(
+                                    color: item.categoryColor,
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w700,
+                                  ),
                                 ),
                               ),
-                              if (service.shortDescription.isNotEmpty) ...[
+                              const SizedBox(height: 5),
+                              Text(
+                                item.title,
+                                style: const TextStyle(
+                                  color: Color(0xFF0F172A),
+                                  fontSize: 14.5,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              if (item.subtitle.isNotEmpty) ...[
                                 const SizedBox(height: 3),
                                 Text(
-                                  service.shortDescription,
+                                  item.subtitle,
                                   maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
-                                    color: Color(0xFF485A86),
-                                    fontSize: 11.5,
+                                    color: Color(0xFF64748B),
+                                    fontSize: 12,
                                     height: 1.25,
                                   ),
                                 ),
@@ -2190,39 +2592,38 @@ class _HomeScreenState extends State<HomeScreen> {
                         ),
                         const SizedBox(width: 10),
 
-                        // Book Action Button
+                        // Action Button
                         Container(
                           padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
+                            horizontal: 13,
                             vertical: 7,
                           ),
                           decoration: BoxDecoration(
-                            color: const Color(0xFF0753ED),
+                            color: const Color(0xFF0F172A),
                             borderRadius: BorderRadius.circular(10),
                             boxShadow: [
                               BoxShadow(
-                                color: const Color(0xFF0753ED)
-                                    .withValues(alpha: 0.25),
-                                blurRadius: 6,
-                                offset: const Offset(0, 2),
+                                color: Colors.black.withValues(alpha: 0.08),
+                                blurRadius: 4,
+                                offset: const Offset(0, 1.5),
                               ),
                             ],
                           ),
-                          child: const Row(
+                          child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               Text(
-                                'Book',
-                                style: TextStyle(
+                                item.actionLabel,
+                                style: const TextStyle(
                                   color: Colors.white,
                                   fontSize: 12,
                                   fontWeight: FontWeight.w600,
                                 ),
                               ),
-                              SizedBox(width: 3),
-                              Icon(
+                              const SizedBox(width: 3),
+                              const Icon(
                                 Icons.arrow_forward_rounded,
-                                size: 13,
+                                size: 12,
                                 color: Colors.white,
                               ),
                             ],
@@ -2232,12 +2633,271 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                   ),
                 ),
-              );
-            },
+              ),
+            );
+          },
+        ),
+        const SizedBox(height: 24),
+      ],
+    );
+  }
+
+  Widget _buildSearchFilterChip(String label, int count) {
+    final isSelected = _selectedSearchFilter == label;
+    return InkWell(
+      onTap: () {
+        setState(() => _selectedSearchFilter = label);
+      },
+      borderRadius: BorderRadius.circular(20),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(
+          color: isSelected ? const Color(0xFF0F172A) : Colors.white,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: isSelected
+                ? const Color(0xFF0F172A)
+                : const Color(0xFFE2E8F0),
           ),
-        ],
+        ),
+        child: Text(
+          '$label ($count)',
+          style: TextStyle(
+            color: isSelected ? Colors.white : const Color(0xFF475569),
+            fontSize: 12,
+            fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+          ),
+        ),
       ),
     );
+  }
+
+  List<_UnifiedSearchItem> _getServicesSearchResults(
+    List<ServiceItem> services,
+    String q,
+  ) {
+    final query = q.toLowerCase().trim();
+    final matchedServices = query.isEmpty
+        ? services
+        : services.where((s) {
+            if (s.name.toLowerCase().contains(query) ||
+                s.shortDescription.toLowerCase().contains(query)) {
+              return true;
+            }
+            if (s.subServices.any(
+              (sub) =>
+                  sub.name.toLowerCase().contains(query) ||
+                  sub.desc.toLowerCase().contains(query) ||
+                  (sub.titleHi != null &&
+                      sub.titleHi!.toLowerCase().contains(query)),
+            )) {
+              return true;
+            }
+            final tokens = query
+                .split(RegExp(r'\s+'))
+                .where((t) => t.isNotEmpty)
+                .toList();
+            if (tokens.length > 1) {
+              final combined =
+                  '${s.name} ${s.shortDescription} ${s.subServices.map((sub) => "${sub.name} ${sub.desc}").join(" ")}'
+                      .toLowerCase();
+              if (tokens.every((t) => combined.contains(t))) return true;
+            }
+            return false;
+          }).toList();
+
+    return matchedServices.map((s) {
+      String subSummary = s.shortDescription;
+      if (query.isNotEmpty) {
+        final matchedSubs = s.subServices
+            .where(
+              (sub) =>
+                  sub.name.toLowerCase().contains(query) ||
+                  sub.desc.toLowerCase().contains(query),
+            )
+            .toList();
+        if (matchedSubs.isNotEmpty) {
+          subSummary =
+              'Includes: ${matchedSubs.take(2).map((x) => x.name).join(", ")}';
+        }
+      }
+      return _UnifiedSearchItem(
+        id: 'srv_${s.id}',
+        title: s.name,
+        subtitle: subSummary.isNotEmpty
+            ? subSummary
+            : 'Verified Hipro engineering service',
+        category: 'Hipro Services',
+        categorySlug: 'services',
+        imageUrl: s.effectiveImageUrl,
+        actionLabel: 'Book',
+        categoryColor: const Color(0xFF0F172A),
+        onTap: () => ServiceSubservicesSheet.show(context, service: s),
+      );
+    }).toList();
+  }
+
+  List<_UnifiedSearchItem> _getFreshInBasketSearchResults(String q) {
+    if (_fibProducts.isEmpty) return [];
+
+    final raw = q.toLowerCase().trim();
+    final tokens = raw
+        .split(RegExp(r'\s+'))
+        .where(
+          (t) =>
+              t.isNotEmpty &&
+              t != 'the' &&
+              t != 'for' &&
+              t != 'in' &&
+              t != 'and' &&
+              t != 'of' &&
+              t != 'from' &&
+              t != 'a' &&
+              t != 'an' &&
+              t != 'search',
+        )
+        .toList();
+
+    final matched = tokens.isEmpty
+        ? _fibProducts
+        : _fibProducts.where((p) {
+            final name = p.name.toLowerCase();
+            final desc = p.description.toLowerCase();
+            final cat = p.category.toLowerCase();
+            final tag = p.tag.toLowerCase();
+
+            return tokens.any((t) {
+              if (name.contains(t) ||
+                  desc.contains(t) ||
+                  cat.contains(t) ||
+                  tag.contains(t)) {
+                return true;
+              }
+              // Vegetable category & synonyms
+              final isVeg = t.startsWith('veg') ||
+                  t == 'sabzi' ||
+                  t == 'sabji' ||
+                  t == 'tarkari' ||
+                  t == 'greens';
+              if (isVeg) {
+                return cat.contains('veg') ||
+                    tag.contains('veg') ||
+                    _isVegetableProduct(name);
+              }
+              // Fruit category & synonyms
+              final isFruit = t.startsWith('fruit') ||
+                  t == 'fal' ||
+                  t == 'fruits';
+              if (isFruit) {
+                return cat.contains('fruit') ||
+                    tag.contains('fruit') ||
+                    _isFruitProduct(name);
+              }
+              // Dairy category & synonyms
+              final isDairy = t == 'dairy' ||
+                  t == 'milk' ||
+                  t == 'doodh' ||
+                  t == 'paneer';
+              if (isDairy) {
+                return cat.contains('dairy') ||
+                    cat.contains('milk') ||
+                    name.contains('milk') ||
+                    name.contains('paneer');
+              }
+              return false;
+            });
+          }).toList();
+
+    return matched.map((p) {
+      final unitStr = p.unit.isNotEmpty ? ' • ${p.unit}' : '';
+      return _UnifiedSearchItem(
+        id: 'fib_${p.id}',
+        title: p.name,
+        subtitle: p.description.isNotEmpty
+            ? '${p.description}$unitStr'
+            : (p.category.isNotEmpty
+                ? '${p.category}$unitStr'
+                : 'Fresh Farm Produce$unitStr'),
+        category: 'FreshInBasket',
+        categorySlug: 'freshinbasket',
+        imageUrl: p.imageUrl,
+        actionLabel: 'Shop',
+        categoryColor: const Color(0xFF16A34A),
+        onTap: () => _showFreshInBasketSheet(context),
+      );
+    }).toList();
+  }
+
+  List<_UnifiedSearchItem> _getAdventureSearchResults(String q) {
+    if (_adventureExperiences.isEmpty) return [];
+
+    final raw = q.toLowerCase().trim();
+    final tokens = raw
+        .split(RegExp(r'\s+'))
+        .where((t) =>
+            t.isNotEmpty &&
+            t != 'the' &&
+            t != 'for' &&
+            t != 'in' &&
+            t != 'and' &&
+            t != 'of' &&
+            t != 'from' &&
+            t != 'a' &&
+            t != 'an' &&
+            t != 'search' &&
+            t != 'to' &&
+            t != 'at')
+        .toList();
+
+    final matched = tokens.isEmpty
+        ? _adventureExperiences
+        : _adventureExperiences.where((e) {
+            final title = e.title.toLowerCase();
+            final tag = e.tagline.toLowerCase();
+            final cat = e.category.toLowerCase();
+            final city = e.city.toLowerCase();
+            final loc = e.locationDetails.toLowerCase();
+
+            return tokens.any((t) {
+              if (title.contains(t) ||
+                  tag.contains(t) ||
+                  cat.contains(t) ||
+                  city.contains(t) ||
+                  loc.contains(t)) {
+                return true;
+              }
+              // Typo & root matching for adventure / advanture / outdoor / activities
+              if (t.startsWith('adv') ||
+                  t == 'advanture' ||
+                  t == 'outdoor' ||
+                  t == 'activities') {
+                return true;
+              }
+              return false;
+            });
+          }).toList();
+
+    return matched.map((e) {
+      final locStr = e.city.isNotEmpty ? ' • ${e.city}' : '';
+      return _UnifiedSearchItem(
+        id: 'adv_${e.id}',
+        title: e.title,
+        subtitle: e.tagline.isNotEmpty ? '${e.tagline}$locStr' : e.category,
+        category: 'Adventure',
+        categorySlug: 'adventure',
+        imageUrl: e.imageUrl,
+        actionLabel: 'View',
+        categoryColor: const Color(0xFFD97706),
+        onTap: () {
+          Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (context) => ExperienceDetailsScreen(experience: e),
+            ),
+          );
+        },
+      );
+    }).toList();
   }
 
   // 4. All Categories Directory (MakeMyTrip style browser)
@@ -2446,38 +3106,28 @@ class _HomeScreenState extends State<HomeScreen> {
                     borderRadius: BorderRadius.circular(20),
                     border: Border.all(color: const Color(0xFFDDE5FF)),
                   ),
-                  padding: (service.imageUrl.isNotEmpty && !service.imageUrl.contains('cdn-icons-png'))
-                      ? EdgeInsets.zero
-                      : const EdgeInsets.all(8),
-                  child: service.imageUrl.isNotEmpty
-                      ? CachedNetworkImage(
-                          imageUrl: service.imageUrl,
-                          fit: service.imageUrl.contains('cdn-icons-png')
-                              ? BoxFit.contain
-                              : BoxFit.cover,
-                          filterQuality: FilterQuality.high,
-                          fadeInDuration: const Duration(milliseconds: 100),
-                          fadeOutDuration: const Duration(milliseconds: 100),
-                          placeholder: (_, _) => Shimmer.fromColors(
-                            baseColor: const Color(0xFFE2E8F0),
-                            highlightColor: const Color(0xFFF8FAFC),
-                            child: Container(
-                              width: 88,
-                              height: 88,
-                              color: Colors.white,
-                            ),
-                          ),
-                          errorWidget: (_, _, _) => const Icon(
-                            Icons.construction_rounded,
-                            color: Color(0xFF0753ED),
-                            size: 38,
-                          ),
-                        )
-                      : const Icon(
-                          Icons.construction_rounded,
-                          color: Color(0xFF0753ED),
-                          size: 38,
-                        ),
+                  padding: EdgeInsets.zero,
+                  child: CachedNetworkImage(
+                    imageUrl: service.effectiveImageUrl,
+                    fit: BoxFit.cover,
+                    filterQuality: FilterQuality.high,
+                    fadeInDuration: const Duration(milliseconds: 100),
+                    fadeOutDuration: const Duration(milliseconds: 100),
+                    placeholder: (_, _) => Shimmer.fromColors(
+                      baseColor: const Color(0xFFE2E8F0),
+                      highlightColor: const Color(0xFFF8FAFC),
+                      child: Container(
+                        width: 88,
+                        height: 88,
+                        color: Colors.white,
+                      ),
+                    ),
+                    errorWidget: (_, _, _) => const Icon(
+                      Icons.construction_rounded,
+                      color: Color(0xFF0753ED),
+                      size: 38,
+                    ),
+                  ),
                 ),
               ),
               const SizedBox(height: 8),
@@ -2524,38 +3174,28 @@ class _HomeScreenState extends State<HomeScreen> {
                     borderRadius: BorderRadius.circular(20),
                     border: Border.all(color: const Color(0xFFDDE5FF)),
                   ),
-                  padding: (service.imageUrl.isNotEmpty && !service.imageUrl.contains('cdn-icons-png'))
-                      ? EdgeInsets.zero
-                      : const EdgeInsets.all(8),
-                  child: service.imageUrl.isNotEmpty
-                      ? CachedNetworkImage(
-                          imageUrl: service.imageUrl,
-                          fit: service.imageUrl.contains('cdn-icons-png')
-                              ? BoxFit.contain
-                              : BoxFit.cover,
-                          filterQuality: FilterQuality.high,
-                          fadeInDuration: const Duration(milliseconds: 100),
-                          fadeOutDuration: const Duration(milliseconds: 100),
-                          placeholder: (_, _) => Shimmer.fromColors(
-                            baseColor: const Color(0xFFE2E8F0),
-                            highlightColor: const Color(0xFFF8FAFC),
-                            child: Container(
-                              width: 88,
-                              height: 88,
-                              color: Colors.white,
-                            ),
-                          ),
-                          errorWidget: (_, _, _) => const Icon(
-                            Icons.build_circle_outlined,
-                            color: Color(0xFF0753ED),
-                            size: 38,
-                          ),
-                        )
-                      : const Icon(
-                          Icons.build_circle_outlined,
-                          color: Color(0xFF0753ED),
-                          size: 38,
-                        ),
+                  padding: EdgeInsets.zero,
+                  child: CachedNetworkImage(
+                    imageUrl: service.effectiveImageUrl,
+                    fit: BoxFit.cover,
+                    filterQuality: FilterQuality.high,
+                    fadeInDuration: const Duration(milliseconds: 100),
+                    fadeOutDuration: const Duration(milliseconds: 100),
+                    placeholder: (_, _) => Shimmer.fromColors(
+                      baseColor: const Color(0xFFE2E8F0),
+                      highlightColor: const Color(0xFFF8FAFC),
+                      child: Container(
+                        width: 88,
+                        height: 88,
+                        color: Colors.white,
+                      ),
+                    ),
+                    errorWidget: (_, _, _) => const Icon(
+                      Icons.build_circle_outlined,
+                      color: Color(0xFF0753ED),
+                      size: 38,
+                    ),
+                  ),
                 ),
               ),
               const SizedBox(height: 8),
@@ -2588,9 +3228,7 @@ class _HiproCategoryIcon extends StatelessWidget {
     return SizedBox(
       width: size,
       height: size,
-      child: CustomPaint(
-        painter: _HiproCategoryIconPainter(),
-      ),
+      child: CustomPaint(painter: _HiproCategoryIconPainter()),
     );
   }
 }
@@ -2615,7 +3253,10 @@ class _HiproCategoryIconPainter extends CustomPainter {
     canvas.drawPath(mainRoof, roofPaint);
 
     final mainWall = Rect.fromLTRB(w * 0.18, h * 0.44, w * 0.72, h * 0.90);
-    canvas.drawRRect(RRect.fromRectAndRadius(mainWall, const Radius.circular(2)), wallPaint);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(mainWall, const Radius.circular(2)),
+      wallPaint,
+    );
 
     // Secondary taller side wing
     final sideRoof = Path()
@@ -2627,13 +3268,28 @@ class _HiproCategoryIconPainter extends CustomPainter {
     canvas.drawPath(sideRoof, roofPaint);
 
     final sideWall = Rect.fromLTRB(w * 0.68, h * 0.35, w * 0.94, h * 0.90);
-    canvas.drawRRect(RRect.fromRectAndRadius(sideWall, const Radius.circular(2)), darkWallPaint);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(sideWall, const Radius.circular(2)),
+      darkWallPaint,
+    );
 
     // Windows on main wall
-    final win1 = RRect.fromRectAndRadius(Rect.fromLTWH(w * 0.26, h * 0.50, w * 0.14, h * 0.14), const Radius.circular(2));
-    final win2 = RRect.fromRectAndRadius(Rect.fromLTWH(w * 0.48, h * 0.50, w * 0.14, h * 0.14), const Radius.circular(2));
-    final win3 = RRect.fromRectAndRadius(Rect.fromLTWH(w * 0.26, h * 0.70, w * 0.14, h * 0.14), const Radius.circular(2));
-    final door = RRect.fromRectAndRadius(Rect.fromLTWH(w * 0.48, h * 0.68, w * 0.14, h * 0.22), const Radius.circular(2));
+    final win1 = RRect.fromRectAndRadius(
+      Rect.fromLTWH(w * 0.26, h * 0.50, w * 0.14, h * 0.14),
+      const Radius.circular(2),
+    );
+    final win2 = RRect.fromRectAndRadius(
+      Rect.fromLTWH(w * 0.48, h * 0.50, w * 0.14, h * 0.14),
+      const Radius.circular(2),
+    );
+    final win3 = RRect.fromRectAndRadius(
+      Rect.fromLTWH(w * 0.26, h * 0.70, w * 0.14, h * 0.14),
+      const Radius.circular(2),
+    );
+    final door = RRect.fromRectAndRadius(
+      Rect.fromLTWH(w * 0.48, h * 0.68, w * 0.14, h * 0.22),
+      const Radius.circular(2),
+    );
 
     canvas.drawRRect(win1, windowPaint);
     canvas.drawRRect(win2, windowPaint);
@@ -2641,8 +3297,14 @@ class _HiproCategoryIconPainter extends CustomPainter {
     canvas.drawRRect(door, windowPaint);
 
     // Windows on side wall
-    final win4 = RRect.fromRectAndRadius(Rect.fromLTWH(w * 0.75, h * 0.42, w * 0.12, h * 0.14), const Radius.circular(1.5));
-    final win5 = RRect.fromRectAndRadius(Rect.fromLTWH(w * 0.75, h * 0.62, w * 0.12, h * 0.14), const Radius.circular(1.5));
+    final win4 = RRect.fromRectAndRadius(
+      Rect.fromLTWH(w * 0.75, h * 0.42, w * 0.12, h * 0.14),
+      const Radius.circular(1.5),
+    );
+    final win5 = RRect.fromRectAndRadius(
+      Rect.fromLTWH(w * 0.75, h * 0.62, w * 0.12, h * 0.14),
+      const Radius.circular(1.5),
+    );
     canvas.drawRRect(win4, windowPaint);
     canvas.drawRRect(win5, windowPaint);
   }
@@ -2660,9 +3322,7 @@ class _FreshCategoryIcon extends StatelessWidget {
     return SizedBox(
       width: size,
       height: size,
-      child: CustomPaint(
-        painter: _FreshCategoryIconPainter(),
-      ),
+      child: CustomPaint(painter: _FreshCategoryIconPainter()),
     );
   }
 }
@@ -2697,8 +3357,16 @@ class _FreshCategoryIconPainter extends CustomPainter {
       ..color = const Color(0xFF16A34A)
       ..strokeWidth = 2.0
       ..style = PaintingStyle.stroke;
-    canvas.drawLine(Offset(w * 0.26, h * 0.18), Offset(w * 0.18, h * 0.10), carrotTopPaint);
-    canvas.drawLine(Offset(w * 0.28, h * 0.18), Offset(w * 0.24, h * 0.08), carrotTopPaint);
+    canvas.drawLine(
+      Offset(w * 0.26, h * 0.18),
+      Offset(w * 0.18, h * 0.10),
+      carrotTopPaint,
+    );
+    canvas.drawLine(
+      Offset(w * 0.28, h * 0.18),
+      Offset(w * 0.24, h * 0.08),
+      carrotTopPaint,
+    );
 
     // Shopping Cart basket
     final cartPaint = Paint()
@@ -2707,7 +3375,8 @@ class _FreshCategoryIconPainter extends CustomPainter {
       ..strokeCap = StrokeCap.round
       ..style = PaintingStyle.stroke;
 
-    final cartFill = Paint()..color = const Color(0xFFCCFBF1).withValues(alpha: 0.6);
+    final cartFill = Paint()
+      ..color = const Color(0xFFCCFBF1).withValues(alpha: 0.6);
 
     final basket = Path()
       ..moveTo(w * 0.12, h * 0.42)
@@ -2719,92 +3388,26 @@ class _FreshCategoryIconPainter extends CustomPainter {
     canvas.drawPath(basket, cartPaint);
 
     // Basket grid lines
-    canvas.drawLine(Offset(w * 0.18, h * 0.58), Offset(w * 0.83, h * 0.58), cartPaint..strokeWidth = 1.4);
-    canvas.drawLine(Offset(w * 0.42, h * 0.42), Offset(w * 0.38, h * 0.76), cartPaint);
-    canvas.drawLine(Offset(w * 0.62, h * 0.42), Offset(w * 0.58, h * 0.76), cartPaint);
+    canvas.drawLine(
+      Offset(w * 0.18, h * 0.58),
+      Offset(w * 0.83, h * 0.58),
+      cartPaint..strokeWidth = 1.4,
+    );
+    canvas.drawLine(
+      Offset(w * 0.42, h * 0.42),
+      Offset(w * 0.38, h * 0.76),
+      cartPaint,
+    );
+    canvas.drawLine(
+      Offset(w * 0.62, h * 0.42),
+      Offset(w * 0.58, h * 0.76),
+      cartPaint,
+    );
 
     // Cart wheels
     final wheelPaint = Paint()..color = const Color(0xFF0F766E);
     canvas.drawCircle(Offset(w * 0.32, h * 0.88), w * 0.08, wheelPaint);
     canvas.drawCircle(Offset(w * 0.70, h * 0.88), w * 0.08, wheelPaint);
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
-}
-
-class _FashionCategoryIcon extends StatelessWidget {
-  const _FashionCategoryIcon({this.size = 38});
-  final double size;
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      width: size,
-      height: size,
-      child: CustomPaint(
-        painter: _FashionCategoryIconPainter(),
-      ),
-    );
-  }
-}
-
-class _FashionCategoryIconPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final w = size.width;
-    final h = size.height;
-
-    // Hanger hook
-    final hangerPaint = Paint()
-      ..color = const Color(0xFF64748B)
-      ..strokeWidth = 2.0
-      ..style = PaintingStyle.stroke;
-
-    final hookPath = Path()
-      ..moveTo(w * 0.50, h * 0.22)
-      ..cubicTo(w * 0.50, h * 0.10, w * 0.62, h * 0.10, w * 0.62, h * 0.16)
-      ..cubicTo(w * 0.62, h * 0.20, w * 0.50, h * 0.20, w * 0.50, h * 0.26);
-    canvas.drawPath(hookPath, hangerPaint);
-
-    // Hanger triangular shoulder bar
-    canvas.drawLine(Offset(w * 0.26, h * 0.34), Offset(w * 0.50, h * 0.26), hangerPaint);
-    canvas.drawLine(Offset(w * 0.74, h * 0.34), Offset(w * 0.50, h * 0.26), hangerPaint);
-
-    // Dress bodice & skirt (flared pink sundress)
-    final dressPath = Path()
-      ..moveTo(w * 0.38, h * 0.30)
-      ..lineTo(w * 0.62, h * 0.30)
-      ..lineTo(w * 0.58, h * 0.48)
-      ..lineTo(w * 0.42, h * 0.48)
-      ..close();
-
-    final dressPaint = Paint()..color = const Color(0xFFF43F5E);
-    canvas.drawPath(dressPath, dressPaint);
-
-    // Flared skirt
-    final skirtPath = Path()
-      ..moveTo(w * 0.40, h * 0.48)
-      ..lineTo(w * 0.60, h * 0.48)
-      ..cubicTo(w * 0.70, h * 0.68, w * 0.86, h * 0.85, w * 0.86, h * 0.90)
-      ..lineTo(w * 0.14, h * 0.90)
-      ..cubicTo(w * 0.14, h * 0.85, w * 0.30, h * 0.68, w * 0.40, h * 0.48)
-      ..close();
-
-    final skirtGrad = Paint()
-      ..shader = const LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: [Color(0xFFFB7185), Color(0xFFE11D48)],
-      ).createShader(Rect.fromLTWH(0, h * 0.48, w, h * 0.42));
-    canvas.drawPath(skirtPath, skirtGrad);
-
-    // Waist ribbon band (white/soft pink accent)
-    final beltPaint = Paint()
-      ..color = Colors.white.withValues(alpha: 0.9)
-      ..strokeWidth = 2.5
-      ..style = PaintingStyle.stroke;
-    canvas.drawLine(Offset(w * 0.39, h * 0.48), Offset(w * 0.61, h * 0.48), beltPaint);
   }
 
   @override
@@ -2820,9 +3423,7 @@ class _AdventureCategoryIcon extends StatelessWidget {
     return SizedBox(
       width: size,
       height: size,
-      child: CustomPaint(
-        painter: _AdventureCategoryIconPainter(),
-      ),
+      child: CustomPaint(painter: _AdventureCategoryIconPainter()),
     );
   }
 }
@@ -2842,9 +3443,21 @@ class _AdventureCategoryIconPainter extends CustomPainter {
       ..color = const Color(0xFFFCD34D)
       ..strokeWidth = 2.0
       ..strokeCap = StrokeCap.round;
-    canvas.drawLine(Offset(w * 0.66, h * 0.12), Offset(w * 0.66, h * 0.04), rayPaint);
-    canvas.drawLine(Offset(w * 0.86, h * 0.22), Offset(w * 0.94, h * 0.16), rayPaint);
-    canvas.drawLine(Offset(w * 0.88, h * 0.36), Offset(w * 0.96, h * 0.36), rayPaint);
+    canvas.drawLine(
+      Offset(w * 0.66, h * 0.12),
+      Offset(w * 0.66, h * 0.04),
+      rayPaint,
+    );
+    canvas.drawLine(
+      Offset(w * 0.86, h * 0.22),
+      Offset(w * 0.94, h * 0.16),
+      rayPaint,
+    );
+    canvas.drawLine(
+      Offset(w * 0.88, h * 0.36),
+      Offset(w * 0.96, h * 0.36),
+      rayPaint,
+    );
 
     // Left mountain peak (dark slate)
     final leftPeak = Path()
@@ -2891,94 +3504,26 @@ class _AdventureCategoryIconPainter extends CustomPainter {
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
-class _GiftBoxBadge extends StatelessWidget {
-  const _GiftBoxBadge({this.size = 46});
-  final double size;
+class _UnifiedSearchItem {
+  final String id;
+  final String title;
+  final String subtitle;
+  final String category;
+  final String categorySlug;
+  final String imageUrl;
+  final String actionLabel;
+  final Color categoryColor;
+  final VoidCallback onTap;
 
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      width: size,
-      height: size,
-      child: CustomPaint(
-        painter: _GiftBoxBadgePainter(),
-      ),
-    );
-  }
-}
-
-class _GiftBoxBadgePainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final w = size.width;
-    final h = size.height;
-
-    // Gift box container (warm golden yellow)
-    final boxRect = RRect.fromRectAndRadius(
-      Rect.fromLTWH(w * 0.14, h * 0.28, w * 0.72, h * 0.64),
-      const Radius.circular(8),
-    );
-    final boxPaint = Paint()
-      ..shader = const LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [Color(0xFFFEF08A), Color(0xFFEAB308)],
-      ).createShader(boxRect.outerRect);
-    canvas.drawRRect(boxRect, boxPaint);
-
-    // Lid border/lip
-    final lidRect = RRect.fromRectAndRadius(
-      Rect.fromLTWH(w * 0.10, h * 0.24, w * 0.80, h * 0.16),
-      const Radius.circular(5),
-    );
-    final lidPaint = Paint()
-      ..shader = const LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [Color(0xFFFFF59D), Color(0xFFFBC02D)],
-      ).createShader(lidRect.outerRect);
-    canvas.drawRRect(lidRect, lidPaint);
-
-    // Vertical red ribbon
-    final vertRibbon = Paint()..color = const Color(0xFFDC2626);
-    canvas.drawRect(Rect.fromLTWH(w * 0.44, h * 0.24, w * 0.12, h * 0.68), vertRibbon);
-
-    // Horizontal red ribbon
-    canvas.drawRect(Rect.fromLTWH(w * 0.14, h * 0.52, w * 0.72, h * 0.12), vertRibbon);
-
-    // Red Bow loops on top
-    final bowPaint = Paint()..color = const Color(0xFFDC2626);
-    final leftLoop = Path()
-      ..moveTo(w * 0.50, h * 0.24)
-      ..cubicTo(w * 0.32, h * 0.08, w * 0.24, h * 0.16, w * 0.50, h * 0.24);
-    final rightLoop = Path()
-      ..moveTo(w * 0.50, h * 0.24)
-      ..cubicTo(w * 0.68, h * 0.08, w * 0.76, h * 0.16, w * 0.50, h * 0.24);
-    canvas.drawPath(leftLoop, bowPaint);
-    canvas.drawPath(rightLoop, bowPaint);
-    canvas.drawCircle(Offset(w * 0.50, h * 0.24), w * 0.07, bowPaint);
-
-    // Sparkle stars around the box
-    final starPaint = Paint()..color = const Color(0xFFF59E0B);
-    _drawSparkle(canvas, Offset(w * 0.08, h * 0.16), w * 0.06, starPaint);
-    _drawSparkle(canvas, Offset(w * 0.90, h * 0.24), w * 0.05, starPaint);
-    _drawSparkle(canvas, Offset(w * 0.12, h * 0.82), w * 0.04, starPaint);
-  }
-
-  void _drawSparkle(Canvas canvas, Offset center, double r, Paint paint) {
-    final path = Path()
-      ..moveTo(center.dx, center.dy - r)
-      ..lineTo(center.dx + r * 0.3, center.dy - r * 0.3)
-      ..lineTo(center.dx + r, center.dy)
-      ..lineTo(center.dx + r * 0.3, center.dy + r * 0.3)
-      ..lineTo(center.dx, center.dy + r)
-      ..lineTo(center.dx - r * 0.3, center.dy + r * 0.3)
-      ..lineTo(center.dx - r, center.dy)
-      ..lineTo(center.dx - r * 0.3, center.dy - r * 0.3)
-      ..close();
-    canvas.drawPath(path, paint);
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  const _UnifiedSearchItem({
+    required this.id,
+    required this.title,
+    required this.subtitle,
+    required this.category,
+    required this.categorySlug,
+    required this.imageUrl,
+    required this.actionLabel,
+    required this.categoryColor,
+    required this.onTap,
+  });
 }

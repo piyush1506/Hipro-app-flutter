@@ -1,4 +1,6 @@
+import 'dart:convert';
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/session/user_session.dart';
 import '../../services/models/service_model.dart';
@@ -11,7 +13,114 @@ class ServiceApiService {
 
   ServiceApiService(this.apiClient);
 
-  Future<List<ServiceItem>> fetchServices({String? city, String? section}) async {
+  // In-memory instant caches
+  static final Map<String, List<ServiceItem>> _cachedServicesMap = {};
+  static final Map<String, List<SlideItem>> _cachedSlidesMap = {};
+  static final Map<String, List<OfferItem>> _cachedOffersMap = {};
+  static List<CityItem>? _cachedCities;
+
+  static String _cityKey(String? city) =>
+      (city == null || city.trim().isEmpty) ? 'default' : city.trim().toLowerCase();
+
+  static String _sectionKey(String? section) =>
+      (section == null || section.trim().isEmpty) ? 'all' : section.trim().toLowerCase();
+
+  /// Synchronous retrieval of cached services for instant widget build without shimmer delay
+  static List<ServiceItem> getCachedServices(String? city) {
+    final key = _cityKey(city);
+    if (_cachedServicesMap.containsKey(key) && _cachedServicesMap[key]!.isNotEmpty) {
+      return _cachedServicesMap[key]!;
+    }
+    final raw = UserSession.prefs?.getString('cache_services_$key');
+    if (raw != null && raw.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is List) {
+          final list = decoded
+              .map((json) => ServiceItem.fromJson(json as Map<String, dynamic>))
+              .toList();
+          _cachedServicesMap[key] = list;
+          return list;
+        }
+      } catch (e) {
+        debugPrint('Error restoring cached services: $e');
+      }
+    }
+    return [];
+  }
+
+  /// Synchronous retrieval of cached slides for instant banner paint
+  static List<SlideItem> getCachedSlides({String? section}) {
+    final key = _sectionKey(section);
+    if (_cachedSlidesMap.containsKey(key) && _cachedSlidesMap[key]!.isNotEmpty) {
+      return _cachedSlidesMap[key]!;
+    }
+    final raw = UserSession.prefs?.getString('cache_slides_$key');
+    if (raw != null && raw.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is List) {
+          final list = decoded
+              .map((json) => SlideItem.fromJson(json as Map<String, dynamic>))
+              .toList();
+          _cachedSlidesMap[key] = list;
+          return list;
+        }
+      } catch (e) {
+        debugPrint('Error restoring cached slides: $e');
+      }
+    }
+    return [];
+  }
+
+  /// Synchronous retrieval of cached offers for instant deals display
+  static List<OfferItem> getCachedOffers({String? section}) {
+    final key = _sectionKey(section);
+    if (_cachedOffersMap.containsKey(key) && _cachedOffersMap[key]!.isNotEmpty) {
+      return _cachedOffersMap[key]!;
+    }
+    final raw = UserSession.prefs?.getString('cache_offers_$key');
+    if (raw != null && raw.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is List) {
+          final list = decoded
+              .map((json) => OfferItem.fromJson(json as Map<String, dynamic>))
+              .toList();
+          _cachedOffersMap[key] = list;
+          return list;
+        }
+      } catch (e) {
+        debugPrint('Error restoring cached offers: $e');
+      }
+    }
+    return [];
+  }
+
+  Future<List<ServiceItem>> fetchServices({
+    String? city,
+    String? section,
+    bool forceRefresh = false,
+  }) async {
+    final key = _cityKey(city);
+    final cached = getCachedServices(city);
+
+    // If cache exists and refresh not forced, return cached data immediately
+    // and revalidate silently in the background (stale-while-revalidate pattern)
+    if (!forceRefresh && cached.isNotEmpty) {
+      _revalidateServices(city: city, section: section, key: key);
+      return cached;
+    }
+
+    return _fetchServicesFromNetwork(city: city, section: section, key: key, cachedFallback: cached);
+  }
+
+  Future<List<ServiceItem>> _fetchServicesFromNetwork({
+    String? city,
+    String? section,
+    required String key,
+    List<ServiceItem>? cachedFallback,
+  }) async {
     try {
       final response = await apiClient.dio.get(
         '/services',
@@ -24,25 +133,35 @@ class ServiceApiService {
         final dynamic rawlist =
             response.data['services'] ?? response.data['data'] ?? response.data;
         if (rawlist is List) {
-          return rawlist
+          final list = rawlist
               .map((json) => ServiceItem.fromJson(json as Map<String, dynamic>))
               .toList();
+          _cachedServicesMap[key] = list;
+          // Persist to local disk for 0ms startup on next launch
+          UserSession.prefs?.setString(
+            'cache_services_$key',
+            jsonEncode(list.map((e) => e.toJson()).toList()),
+          );
+          return list;
         }
       }
-      return [];
+      return cachedFallback ?? [];
     } catch (e) {
-      throw Exception('Failed to fetch service $e');
+      if (cachedFallback != null && cachedFallback.isNotEmpty) {
+        return cachedFallback;
+      }
+      return [];
     }
   }
 
-  static List<CityItem>? _cachedCities;
-  static List<SlideItem>? _cachedSlides;
-  static List<OfferItem>? _cachedOffers;
+  void _revalidateServices({String? city, String? section, required String key}) {
+    _fetchServicesFromNetwork(city: city, section: section, key: key).catchError((_) => <ServiceItem>[]);
+  }
 
   /// Returns true if there are 2 or more operational cities.
   /// If false, only a single city exists and city selection should be bypassed.
   static bool get hasMultipleCities {
-    if (_cachedCities == null) return true; // Default to true until fetched
+    if (_cachedCities == null) return true;
     final active = _cachedCities!.where((c) => c.isActive).toList();
     return active.length > 1;
   }
@@ -128,13 +247,23 @@ class ServiceApiService {
     }
   }
 
-  static List<SlideItem>? get cachedSlides => _cachedSlides;
-  static List<OfferItem>? get cachedOffers => _cachedOffers;
-
   Future<List<SlideItem>> fetchSlides({String? section, bool forceRefresh = false}) async {
-    if (!forceRefresh && section == null && _cachedSlides != null && _cachedSlides!.isNotEmpty) {
-      return _cachedSlides!;
+    final key = _sectionKey(section);
+    final cached = getCachedSlides(section: section);
+
+    if (!forceRefresh && cached.isNotEmpty) {
+      _revalidateSlides(section: section, key: key);
+      return cached;
     }
+
+    return _fetchSlidesFromNetwork(section: section, key: key, cachedFallback: cached);
+  }
+
+  Future<List<SlideItem>> _fetchSlidesFromNetwork({
+    String? section,
+    required String key,
+    List<SlideItem>? cachedFallback,
+  }) async {
     try {
       final response = await apiClient.dio.get(
         '/slides',
@@ -147,21 +276,42 @@ class ServiceApiService {
           final list = rawList
               .map((json) => SlideItem.fromJson(json as Map<String, dynamic>))
               .toList();
-          if (section == null) _cachedSlides = list;
+          _cachedSlidesMap[key] = list;
+          UserSession.prefs?.setString(
+            'cache_slides_$key',
+            jsonEncode(list.map((e) => e.toJson()).toList()),
+          );
           return list;
         }
       }
     } catch (_) {
-      // If network fails or no slides configured, return empty list
+      // Return cached fallback on network issues
     }
 
-    return [];
+    return cachedFallback ?? [];
+  }
+
+  void _revalidateSlides({String? section, required String key}) {
+    _fetchSlidesFromNetwork(section: section, key: key).catchError((_) => <SlideItem>[]);
   }
 
   Future<List<OfferItem>> fetchOffers({String? section, bool forceRefresh = false}) async {
-    if (!forceRefresh && section == null && _cachedOffers != null && _cachedOffers!.isNotEmpty) {
-      return _cachedOffers!;
+    final key = _sectionKey(section);
+    final cached = getCachedOffers(section: section);
+
+    if (!forceRefresh && cached.isNotEmpty) {
+      _revalidateOffers(section: section, key: key);
+      return cached;
     }
+
+    return _fetchOffersFromNetwork(section: section, key: key, cachedFallback: cached);
+  }
+
+  Future<List<OfferItem>> _fetchOffersFromNetwork({
+    String? section,
+    required String key,
+    List<OfferItem>? cachedFallback,
+  }) async {
     try {
       final session = UserSession();
       final response = await apiClient.dio.get(
@@ -183,15 +333,23 @@ class ServiceApiService {
           final list = rawList
               .map((json) => OfferItem.fromJson(json as Map<String, dynamic>))
               .toList();
-          if (section == null) _cachedOffers = list;
+          _cachedOffersMap[key] = list;
+          UserSession.prefs?.setString(
+            'cache_offers_$key',
+            jsonEncode(list.map((e) => e.toJson()).toList()),
+          );
           return list;
         }
       }
     } catch (_) {
-      // If network fails or no offers configured, return empty list
+      // Return cached fallback on network issues
     }
 
-    return [];
+    return cachedFallback ?? [];
+  }
+
+  void _revalidateOffers({String? section, required String key}) {
+    _fetchOffersFromNetwork(section: section, key: key).catchError((_) => <OfferItem>[]);
   }
 
   Future<AppliedCoupon?> validateCoupon({
@@ -228,4 +386,3 @@ class ServiceApiService {
     return null;
   }
 }
-

@@ -75,7 +75,7 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen> {
             child: Stack(
               children: [
                 CachedNetworkImage(
-                  imageUrl: service.imageUrl,
+                  imageUrl: service.effectiveImageUrl,
                   fit: BoxFit.cover,
                   width: double.infinity,
                   height: double.infinity,
@@ -629,9 +629,11 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen> {
   }
 
   Widget _buildSubServiceCard(SubService sub, ServiceItem service) {
-    final subImage = (sub.image != null && sub.image!.isNotEmpty)
+    final subImage = (sub.image != null &&
+            sub.image!.isNotEmpty &&
+            !sub.image!.contains('cdn-icons-png'))
         ? sub.image!
-        : service.imageUrl;
+        : service.effectiveImageUrl;
 
     return Material(
       color: const Color(0xFFF8FAFC),

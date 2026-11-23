@@ -17,18 +17,15 @@ enum BookingMode { instant, quotable }
 
 class ServiceSubservicesSheet extends StatefulWidget {
   final ServiceItem service;
-  final BookingMode initialMode;
 
   const ServiceSubservicesSheet({
     super.key,
     required this.service,
-    this.initialMode = BookingMode.instant,
   });
 
   static Future<void> show(
     BuildContext context, {
     required ServiceItem service,
-    BookingMode initialMode = BookingMode.instant,
   }) {
     return showModalBottomSheet<void>(
       context: context,
@@ -36,10 +33,7 @@ class ServiceSubservicesSheet extends StatefulWidget {
       useSafeArea: true,
       useRootNavigator: true,
       backgroundColor: Colors.transparent,
-      builder: (ctx) => ServiceSubservicesSheet(
-        service: service,
-        initialMode: initialMode,
-      ),
+      builder: (ctx) => ServiceSubservicesSheet(service: service),
     );
   }
 
@@ -48,35 +42,21 @@ class ServiceSubservicesSheet extends StatefulWidget {
 }
 
 class _ServiceSubservicesSheetState extends State<ServiceSubservicesSheet> {
-  late BookingMode _mode;
+  // Default flow: engineer inspection request. Instant booking is opt-in
+  // through the emergency banner shown at the top of the sheet.
+  BookingMode _mode = BookingMode.quotable;
   late ServiceItem _currentService;
   bool _isLoadingSubs = false;
-
-  void _autoSelectSupportedMode() {
-    final subs = _currentService.subServices.where((s) => s.isActive).toList();
-    if (subs.isEmpty) return;
-
-    final hasInstant = subs.any((s) => s.bookNowEnabled);
-    final hasQuote = subs.any((s) => s.getQuoteEnabled);
-
-    if (_mode == BookingMode.instant && !hasInstant && hasQuote) {
-      _mode = BookingMode.quotable;
-    } else if (_mode == BookingMode.quotable && !hasQuote && hasInstant) {
-      _mode = BookingMode.instant;
-    }
-  }
 
   @override
   void initState() {
     super.initState();
-    _mode = widget.initialMode;
     _currentService = widget.service;
     ActivityTracker.instance.trackServiceExploration(
       serviceId: widget.service.id,
       serviceName: widget.service.name,
-      metadata: {'sheet': 'ServiceSubservicesSheet', 'mode': widget.initialMode.toString()},
+      metadata: {'sheet': 'ServiceSubservicesSheet', 'mode': _mode.toString()},
     );
-    _autoSelectSupportedMode();
 
     if (_currentService.subServices.isEmpty) {
       _loadFullService();
@@ -91,7 +71,6 @@ class _ServiceSubservicesSheetState extends State<ServiceSubservicesSheet> {
         setState(() {
           _currentService = full;
           _isLoadingSubs = false;
-          _autoSelectSupportedMode();
         });
       } else {
         if (mounted) setState(() => _isLoadingSubs = false);
@@ -102,13 +81,19 @@ class _ServiceSubservicesSheetState extends State<ServiceSubservicesSheet> {
   }
 
   String _getSubServiceImage(SubService sub) {
-    if (sub.image != null && sub.image!.isNotEmpty) {
+    if (sub.image != null &&
+        sub.image!.isNotEmpty &&
+        !sub.image!.contains('cdn-icons-png') &&
+        !sub.image!.contains('quotation') &&
+        !sub.image!.contains('proposal') &&
+        !sub.image!.contains('invoice') &&
+        !sub.image!.contains('document')) {
       return sub.image!;
     }
-    if (_currentService.imageUrl.isNotEmpty) {
-      return _currentService.imageUrl;
-    }
-    return '';
+    return ServiceImageResolver.resolve(
+      sub.name,
+      _currentService.effectiveImageUrl,
+    );
   }
 
   @override
@@ -161,39 +146,33 @@ class _ServiceSubservicesSheetState extends State<ServiceSubservicesSheet> {
                   child: Container(
                     width: 68,
                     height: 68,
-                    color: const Color(0xFFEFF6FF),
-                    padding: (_currentService.imageUrl.isNotEmpty && !_currentService.imageUrl.contains('cdn-icons-png'))
-                        ? EdgeInsets.zero
-                        : const EdgeInsets.all(7),
-                    child: _currentService.imageUrl.isNotEmpty
-                        ? CachedNetworkImage(
-                            imageUrl: _currentService.imageUrl,
-                            fit: _currentService.imageUrl.contains('cdn-icons-png')
-                                ? BoxFit.contain
-                                : BoxFit.cover,
-                            filterQuality: FilterQuality.high,
-                            fadeInDuration: const Duration(milliseconds: 100),
-                            fadeOutDuration: const Duration(milliseconds: 100),
-                            placeholder: (_, _) => Shimmer.fromColors(
-                              baseColor: const Color(0xFFE2E8F0),
-                              highlightColor: const Color(0xFFF8FAFC),
-                              child: Container(
-                                width: 68,
-                                height: 68,
-                                color: Colors.white,
-                              ),
-                            ),
-                            errorWidget: (_, _, _) => const Icon(
-                              Icons.construction_rounded,
-                              color: Color.fromARGB(255, 31, 33, 36),
-                              size: 32,
-                            ),
-                          )
-                        : const Icon(
-                            Icons.construction_rounded,
-                            color: Color.fromARGB(255, 42, 43, 46),
-                            size: 32,
-                          ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF8FAFC),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: const Color(0xFFE2E8F0)),
+                    ),
+                    padding: EdgeInsets.zero,
+                    child: CachedNetworkImage(
+                      imageUrl: _currentService.effectiveImageUrl,
+                      fit: BoxFit.cover,
+                      filterQuality: FilterQuality.high,
+                      fadeInDuration: const Duration(milliseconds: 100),
+                      fadeOutDuration: const Duration(milliseconds: 100),
+                      placeholder: (_, _) => Shimmer.fromColors(
+                        baseColor: const Color(0xFFE2E8F0),
+                        highlightColor: const Color(0xFFF8FAFC),
+                        child: Container(
+                          width: 68,
+                          height: 68,
+                          color: Colors.white,
+                        ),
+                      ),
+                      errorWidget: (_, _, _) => const Icon(
+                        Icons.construction_rounded,
+                        color: Color(0xFF94A3B8),
+                        size: 32,
+                      ),
+                    ),
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -214,7 +193,9 @@ class _ServiceSubservicesSheetState extends State<ServiceSubservicesSheet> {
                       Text(
                         _currentService.shortDescription.isNotEmpty
                             ? _currentService.shortDescription
-                            : 'Select sub-service for instant visit or quotation',
+                            : _mode == BookingMode.instant
+                                ? 'Select a sub-service for instant booking'
+                                : 'Select a sub-service to request an engineer inspection',
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
@@ -226,14 +207,14 @@ class _ServiceSubservicesSheetState extends State<ServiceSubservicesSheet> {
                       Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Icon(Icons.location_on_rounded, size: 12, color: Color(0xFF1864E8)),
+                          const Icon(Icons.location_on_rounded, size: 12, color: Color(0xFF64748B)),
                           const SizedBox(width: 3),
                           Text(
                             UserSession().selectedCity,
                             style: const TextStyle(
-                              color: Color(0xFF1864E8),
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
+                              color: Color(0xFF64748B),
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
                         ],
@@ -252,10 +233,10 @@ class _ServiceSubservicesSheetState extends State<ServiceSubservicesSheet> {
                           tooltip: 'View Cart',
                           icon: Badge(
                             label: Text('${cart.count}'),
-                            backgroundColor: const Color.fromARGB(255, 83, 81, 87),
+                            backgroundColor: const Color(0xFF0F172A),
                             child: const Icon(
                               Icons.shopping_bag_outlined,
-                              color: Color.fromARGB(255, 65, 63, 68),
+                              color: Color(0xFF0F172A),
                               size: 22,
                             ),
                           ),
@@ -273,119 +254,8 @@ class _ServiceSubservicesSheetState extends State<ServiceSubservicesSheet> {
             ),
           ),
 
-          // Segmented Switcher: Instant Booking vs Quotable Booking
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            child: Container(
-              padding: const EdgeInsets.all(4),
-              decoration: BoxDecoration(
-                color: const Color(0xFFF1F5F9),
-                borderRadius: BorderRadius.circular(14),
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: GestureDetector(
-                      onTap: () => setState(() => _mode = BookingMode.instant),
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 200),
-                        padding: const EdgeInsets.symmetric(vertical: 10),
-                        decoration: BoxDecoration(
-                          color: _mode == BookingMode.instant
-                              ? Colors.white
-                              : Colors.transparent,
-                          borderRadius: BorderRadius.circular(10),
-                          boxShadow: _mode == BookingMode.instant
-                              ? [
-                                  BoxShadow(
-                                    color: Colors.black.withValues(alpha: 0.05),
-                                    blurRadius: 4,
-                                    offset: const Offset(0, 2),
-                                  ),
-                                ]
-                              : [],
-                        ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(
-                              Icons.bolt_rounded,
-                              size: 17,
-                              color: _mode == BookingMode.instant
-                                  ? const Color.fromARGB(255, 45, 48, 53)
-                                  : const Color.fromARGB(255, 47, 49, 53),
-                            ),
-                            const SizedBox(width: 5),
-                            Text(
-                              'Instant Booking',
-                              style: TextStyle(
-                                color: _mode == BookingMode.instant
-                                    ? const Color(0xFF0F172A)
-                                    : const Color.fromARGB(255, 46, 51, 58),
-                                fontSize: 13,
-                                fontWeight: _mode == BookingMode.instant
-                                    ? FontWeight.w700
-                                    : FontWeight.w600,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                  Expanded(
-                    child: GestureDetector(
-                      onTap: () => setState(() => _mode = BookingMode.quotable),
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 200),
-                        padding: const EdgeInsets.symmetric(vertical: 10),
-                        decoration: BoxDecoration(
-                          color: _mode == BookingMode.quotable
-                              ? Colors.white
-                              : Colors.transparent,
-                          borderRadius: BorderRadius.circular(10),
-                          boxShadow: _mode == BookingMode.quotable
-                              ? [
-                                  BoxShadow(
-                                    color: Colors.black.withValues(alpha: 0.05),
-                                    blurRadius: 4,
-                                    offset: const Offset(0, 2),
-                                  ),
-                                ]
-                              : [],
-                        ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(
-                              Icons.engineering_outlined,
-                              size: 16,
-                              color: _mode == BookingMode.quotable
-                                  ? const Color(0xFF16A34A)
-                                  : const Color.fromARGB(255, 49, 53, 58),
-                            ),
-                            const SizedBox(width: 5),
-                            Text(
-                              'Inspection Request',
-                              style: TextStyle(
-                                color: _mode == BookingMode.quotable
-                                    ? const Color(0xFF0F172A)
-                                    : const Color.fromARGB(255, 44, 49, 56),
-                                fontSize: 13,
-                                fontWeight: _mode == BookingMode.quotable
-                                    ? FontWeight.w700
-                                    : FontWeight.w600,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
+          // Emergency shortcut: opt-in instant booking
+          _buildEmergencyBanner(),
 
           const SizedBox(height: 12),
 
@@ -480,7 +350,7 @@ class _ServiceSubservicesSheetState extends State<ServiceSubservicesSheet> {
                             Text(
                               '₹${cart.totalVisitingCharge.toInt()} Total Fee',
                               style: const TextStyle(
-                                color: Color(0xFF1864E8),
+                                color: Color(0xFF0F172A),
                                 fontSize: 17,
                                 fontWeight: FontWeight.w900,
                               ),
@@ -496,7 +366,7 @@ class _ServiceSubservicesSheetState extends State<ServiceSubservicesSheet> {
                             style: TextStyle(fontWeight: FontWeight.w700),
                           ),
                           style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFF1864E8),
+                            backgroundColor: const Color(0xFF0F172A),
                             foregroundColor: Colors.white,
                             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
                             shape: RoundedRectangleBorder(
@@ -513,6 +383,113 @@ class _ServiceSubservicesSheetState extends State<ServiceSubservicesSheet> {
             },
           ),
         ],
+      ),
+    );
+  }
+
+  // Emergency shortcut banner. Default flow stays on inspection request;
+  // tapping the banner opts the user into instant booking.
+  Widget _buildEmergencyBanner() {
+    final isInstant = _mode == BookingMode.instant;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: () {
+            setState(() {
+              _mode = isInstant ? BookingMode.quotable : BookingMode.instant;
+            });
+          },
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 220),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(
+              color: isInstant ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: isInstant ? const Color(0xFF0F172A) : const Color(0xFFE2E8F0),
+              ),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: isInstant
+                        ? Colors.white.withValues(alpha: 0.15)
+                        : const Color(0xFFF1F5F9),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Icon(
+                    isInstant ? Icons.bolt_rounded : Icons.flash_on_rounded,
+                    size: 20,
+                    color: isInstant ? Colors.white : const Color(0xFF0F172A),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        isInstant ? 'Instant Booking Mode' : 'Have an emergency?',
+                        style: TextStyle(
+                          color: isInstant ? Colors.white : const Color(0xFF0F172A),
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        isInstant
+                            ? 'Tap here to switch back to inspection request'
+                            : 'Skip the wait — book an instant service now',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: isInstant
+                              ? Colors.white.withValues(alpha: 0.8)
+                              : const Color(0xFF64748B),
+                          fontSize: 11.5,
+                          height: 1.25,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: isInstant ? Colors.white : const Color(0xFF0F172A),
+                    borderRadius: BorderRadius.circular(9),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        isInstant ? 'Switch' : 'Book Instant',
+                        style: TextStyle(
+                          color: isInstant ? const Color(0xFF0F172A) : Colors.white,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(width: 3),
+                      Icon(
+                        isInstant ? Icons.swap_horiz_rounded : Icons.arrow_forward_rounded,
+                        size: 14,
+                        color: isInstant ? const Color(0xFF0F172A) : Colors.white,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -573,7 +550,7 @@ class _ServiceSubservicesSheetState extends State<ServiceSubservicesSheet> {
             color: Colors.white,
             borderRadius: BorderRadius.circular(16),
             border: Border.all(
-              color: inCart ? const Color.fromARGB(255, 231, 229, 235) : const Color(0xFFE2E8F0),
+              color: inCart ? const Color(0xFFCBD5E1) : const Color(0xFFE2E8F0),
               width: inCart ? 1.5 : 1,
             ),
             boxShadow: [
@@ -586,7 +563,7 @@ class _ServiceSubservicesSheetState extends State<ServiceSubservicesSheet> {
           ),
           child: Row(
             children: [
-              // Clean Prominent Subservice Image (Enlarged to 94x94 with zero inner padding)
+              // Clean Prominent Subservice Image (Enlarged to 104x104 with zero inner padding)
               ClipRRect(
                 borderRadius: BorderRadius.circular(14),
                 child: Container(
@@ -614,23 +591,23 @@ class _ServiceSubservicesSheetState extends State<ServiceSubservicesSheet> {
                             ),
                           ),
                           errorWidget: (_, _, _) => Container(
-                            color: const Color(0xFFEFF6FF),
+                            color: const Color(0xFFF1F5F9),
                             child: const Center(
                               child: Icon(
                                 Icons.construction_rounded,
-                                color: Color.fromARGB(255, 152, 142, 170),
-                                size: 40,
+                                color: Color(0xFF94A3B8),
+                                size: 36,
                               ),
                             ),
                           ),
                         )
                       : Container(
-                          color: const Color(0xFFEFF6FF),
+                          color: const Color(0xFFF1F5F9),
                           child: const Center(
                             child: Icon(
                               Icons.construction_rounded,
-                              color: Color.fromARGB(255, 152, 142, 170),
-                              size: 40,
+                              color: Color(0xFF94A3B8),
+                              size: 36,
                             ),
                           ),
                         ),
@@ -662,33 +639,27 @@ class _ServiceSubservicesSheetState extends State<ServiceSubservicesSheet> {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        // Visit Fee Tag or Site Inspection Tag
+                        // Visit Fee Tag or Site Inspection Tag (Clean Neutral Pill)
                         Container(
                           padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 3.5,
+                            horizontal: 9,
+                            vertical: 4,
                           ),
                           decoration: BoxDecoration(
-                            color: _mode == BookingMode.instant
-                                ? const Color(0xFFEFF6FF)
-                                : const Color(0xFFF0FDF4),
+                            color: const Color(0xFFF1F5F9),
                             borderRadius: BorderRadius.circular(6),
                             border: Border.all(
-                              color: _mode == BookingMode.instant
-                                  ? const Color(0xFFDBEAFE)
-                                  : const Color(0xFFBBF7D0),
+                              color: const Color(0xFFE2E8F0),
                             ),
                           ),
                           child: Text(
                             _mode == BookingMode.instant
                                 ? '₹${sub.visitingCharge.toInt()} Visit Fee'
                                 : 'Site Inspection',
-                            style: TextStyle(
-                              color: _mode == BookingMode.instant
-                                  ? const Color(0xFF1D4ED8)
-                                  : const Color(0xFF16A34A),
+                            style: const TextStyle(
+                              color: Color(0xFF475569),
                               fontSize: 11,
-                              fontWeight: FontWeight.w700,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
                         ),
@@ -727,19 +698,20 @@ class _ServiceSubservicesSheetState extends State<ServiceSubservicesSheet> {
                               ),
                               decoration: BoxDecoration(
                                 color: inCart
-                                    ? const Color.fromARGB(255, 83, 81, 87)
+                                    ? const Color(0xFF0F172A)
                                     : Colors.white,
                                 borderRadius: BorderRadius.circular(8),
                                 border: Border.all(
-                                  color: const Color.fromARGB(255, 128, 114, 153),
+                                  color: inCart
+                                      ? const Color(0xFF0F172A)
+                                      : const Color(0xFFCBD5E1),
                                   width: 1.2,
                                 ),
                                 boxShadow: inCart
                                     ? [
                                         BoxShadow(
-                                          color: const Color.fromARGB(255, 93, 78, 119)
-                                              .withValues(alpha: 0.25),
-                                          blurRadius: 6,
+                                          color: Colors.black.withValues(alpha: 0.12),
+                                          blurRadius: 4,
                                           offset: const Offset(0, 2),
                                         ),
                                       ]
@@ -755,7 +727,7 @@ class _ServiceSubservicesSheetState extends State<ServiceSubservicesSheet> {
                                     size: 14,
                                     color: inCart
                                         ? Colors.white
-                                        : const Color.fromARGB(255, 124, 113, 143),
+                                        : const Color(0xFF0F172A),
                                   ),
                                   const SizedBox(width: 3),
                                   Text(
@@ -763,7 +735,7 @@ class _ServiceSubservicesSheetState extends State<ServiceSubservicesSheet> {
                                     style: TextStyle(
                                       color: inCart
                                           ? Colors.white
-                                          : const Color.fromARGB(255, 142, 127, 167),
+                                          : const Color(0xFF0F172A),
                                       fontSize: 12,
                                       fontWeight: FontWeight.w700,
                                     ),
@@ -775,38 +747,32 @@ class _ServiceSubservicesSheetState extends State<ServiceSubservicesSheet> {
                         else
                           Container(
                             padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 6,
+                              horizontal: 13,
+                              vertical: 6.5,
                             ),
                             decoration: BoxDecoration(
-                              color: const Color(0xFF16A34A),
+                              color: const Color(0xFF0F172A),
                               borderRadius: BorderRadius.circular(8),
                               boxShadow: [
                                 BoxShadow(
-                                  color: const Color(0xFF16A34A).withValues(alpha: 0.25),
-                                  blurRadius: 6,
-                                  offset: const Offset(0, 2),
+                                  color: Colors.black.withValues(alpha: 0.1),
+                                  blurRadius: 4,
+                                  offset: const Offset(0, 1.5),
                                 ),
                               ],
                             ),
                             child: const Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                Icon(
-                                  Icons.engineering_outlined,
-                                  size: 14,
-                                  color: Colors.white,
-                                ),
-                                SizedBox(width: 4),
                                 Text(
                                   'Request',
                                   style: TextStyle(
                                     color: Colors.white,
                                     fontSize: 12,
-                                    fontWeight: FontWeight.w700,
+                                    fontWeight: FontWeight.w600,
                                   ),
                                 ),
-                                SizedBox(width: 3),
+                                SizedBox(width: 4),
                                 Icon(
                                   Icons.arrow_forward_rounded,
                                   size: 13,
@@ -845,8 +811,8 @@ class _ServiceSubservicesSheetState extends State<ServiceSubservicesSheet> {
               ),
               child: Icon(
                 isInstant ? Icons.bolt_outlined : Icons.engineering_outlined,
-                size: 36,
-                color: isInstant ? const Color(0xFF1864E8) : const Color(0xFF16A34A),
+                size: 32,
+                color: const Color(0xFF0F172A),
               ),
             ),
             const SizedBox(height: 16),
@@ -863,13 +829,32 @@ class _ServiceSubservicesSheetState extends State<ServiceSubservicesSheet> {
             const SizedBox(height: 6),
             Text(
               isInstant
-                  ? 'Sub-services in this category require on-site engineer inspection. Switch to Inspection Request above.'
-                  : 'Sub-services in this category are available for instant on-demand visits. Switch to Instant Booking above.',
+                  ? 'Sub-services in this category require an on-site engineer inspection.'
+                  : 'Sub-services in this category are available for instant on-demand visits.',
               textAlign: TextAlign.center,
               style: const TextStyle(
                 fontSize: 13,
                 color: Color(0xFF64748B),
                 height: 1.4,
+              ),
+            ),
+            const SizedBox(height: 14),
+            TextButton.icon(
+              onPressed: () {
+                setState(() {
+                  _mode = isInstant ? BookingMode.quotable : BookingMode.instant;
+                });
+              },
+              icon: Icon(
+                isInstant ? Icons.engineering_outlined : Icons.bolt_rounded,
+                size: 16,
+              ),
+              label: Text(
+                isInstant ? 'Switch to Inspection Request' : 'Switch to Instant Booking',
+                style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+              ),
+              style: TextButton.styleFrom(
+                foregroundColor: const Color(0xFF0F172A),
               ),
             ),
           ],
@@ -885,7 +870,7 @@ class _ServiceSubservicesSheetState extends State<ServiceSubservicesSheet> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.build_circle_outlined, size: 48, color: Color.fromARGB(255, 152, 142, 170)),
+            const Icon(Icons.build_circle_outlined, size: 44, color: Color(0xFF94A3B8)),
             const SizedBox(height: 12),
             const Text(
               'Standard Site Inspection',
@@ -913,7 +898,7 @@ class _ServiceSubservicesSheetState extends State<ServiceSubservicesSheet> {
                 );
               },
               style: ElevatedButton.styleFrom(
-                backgroundColor: const Color.fromARGB(255, 65, 63, 68),
+                backgroundColor: const Color(0xFF0F172A),
                 foregroundColor: Colors.white,
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
               ),

@@ -410,9 +410,7 @@ class _AdventureCategoriesScreenState extends State<AdventureCategoriesScreen> {
                       : Container(
                           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                           decoration: BoxDecoration(
-                            gradient: const LinearGradient(
-                              colors: [Color(0xFFE11D48), Color(0xFFF97316)],
-                            ),
+                            color: const Color(0xFFE11D48),
                             borderRadius: BorderRadius.circular(8),
                             boxShadow: [
                               BoxShadow(
