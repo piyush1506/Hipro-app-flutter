@@ -5,6 +5,7 @@ const crypto = require('crypto');
 const prisma = require('../prisma');
 const { addNotification } = require('./notifications');
 const { authenticate, requireAdmin, optionalAuth } = require('../middleware/auth');
+const { resolveCity, cityMatches } = require('../utils/city');
 const {
   syncRequestStatusFromBooking,
   emitStatusSync,
@@ -248,12 +249,16 @@ router.post('/', authenticate, async (req, res) => {
         ? req.body.subServiceIds.filter(Boolean)
         : (req.body.subServiceId ? [req.body.subServiceId] : []);
 
-    if (targetSubServiceIds.length === 0 || !customerName || !customerPhone || !customerAddress || !scheduledDate || !scheduledSlot) {
+    if (targetSubServiceIds.length === 0 || !customerName || !customerPhone || !customerAddress || !city || !String(city).trim() || !scheduledDate || !scheduledSlot) {
       return res.status(400).json({
         success: false,
-        message: 'Missing required booking fields (service/subservices, customerName, customerPhone, customerAddress, scheduledDate, scheduledSlot)'
+        message: 'Missing required booking fields (service/subservices, customerName, customerPhone, customerAddress, city, scheduledDate, scheduledSlot)'
       });
     }
+
+    // Canonicalize city against City master so bookings are city-linked consistently
+    const resolvedBookingCity = await resolveCity(city);
+    const bookingCity = resolvedBookingCity.name || String(city).trim();
 
     // Require complete Razorpay payment credentials including cryptographic signature
     if (!razorpayPaymentId || !razorpayOrderId || !razorpaySignature) {
@@ -393,6 +398,9 @@ router.post('/', authenticate, async (req, res) => {
       where: {
         id: { in: targetSubServiceIds },
         isActive: true
+      },
+      include: {
+        service: { select: { name: true, cities: true, isActive: true } }
       }
     });
 
@@ -401,6 +409,18 @@ router.post('/', authenticate, async (req, res) => {
         success: false,
         message: 'No active services found matching your booking request.'
       });
+    }
+
+    // Enforce city availability of every selected service/subservice
+    for (const sub of dbSubServices) {
+      const subCities = sub.cities || [];
+      const serviceCities = sub.service?.cities || [];
+      if (!cityMatches(subCities, bookingCity) || !cityMatches(serviceCities, bookingCity)) {
+        return res.status(400).json({
+          success: false,
+          message: `"${sub.titleEn}" is not available in ${bookingCity}.`
+        });
+      }
     }
 
     let expectedTotalPayable = 0;
@@ -435,7 +455,6 @@ router.post('/', authenticate, async (req, res) => {
         });
       }
     }
-    const bookingCity = (city || '').trim();
     const createdBookings = [];
 
     for (const sid of targetSubServiceIds) {
@@ -624,7 +643,7 @@ router.post('/', authenticate, async (req, res) => {
       try {
         const offersRouter = require('./offers');
         if (offersRouter && typeof offersRouter.recordCouponRedemption === 'function') {
-          offersRouter.recordCouponRedemption({
+          await offersRouter.recordCouponRedemption({
             couponCode: redeemedCoupon,
             userId: validUserId,
             phone: customerPhone,

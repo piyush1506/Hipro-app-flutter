@@ -112,6 +112,7 @@ model ServiceRequest {
     // Vendor Assignment (Multi-panel vendor system)
     vendorId           String?
     cityId             String?      // City this request belongs to (multi-city routing)
+    city               String?      // City name snapshot for city-scoped filtering
     vendor             Vendor?      @relation("VendorAssignedJobs", fields: [vendorId], references: [id], onDelete: SetNull)
     assignedVendorName String?
     assignedQuotePrice Float?
@@ -795,8 +796,8 @@ model Project {
     @@index([status])
 }
 
-  // Promotional Banner Slides (used in home hero banners for each section)
-  model Slide {
+// Promotional Banner Slides (used in home hero banners for each section)
+model Slide {
     id          String   @id @default(uuid())
     title       String
     subtitle    String?
@@ -804,6 +805,7 @@ model Project {
     targetRoute String   @default("")
     badgeText   String   @default("")
     section     String   @default("services")
+    cities      String[] @default([])
     order       Int      @default(0)
     isActive    Boolean  @default(true)
     createdAt   DateTime @default(now())
@@ -812,4 +814,45 @@ model Project {
     @@index([section])
     @@index([isActive])
     @@index([order])
-  }
+}
+
+// City-scoped promotional offers & coupons
+model Offer {
+    id          String   @id @default(uuid())
+    title       String
+    subtitle    String   @default("")
+    category    String   @default("")
+    section     String   @default("services")
+    discount    String   @default("")
+    code        String
+    badge       String   @default("")
+    imageUrl    String   @default("")
+    minAmount   Float    @default(0)
+    validTill   String   @default("")
+    targetRoute String   @default("")
+    terms       String   @default("")
+    cities      String[] @default([])
+    order       Int      @default(0)
+    isActive    Boolean  @default(true)
+    createdAt   DateTime @default(now())
+    updatedAt   DateTime @updatedAt
+
+    @@index([code])
+    @@index([section])
+    @@index([isActive])
+}
+
+// One-time-per-customer coupon redemption tracking
+model CouponRedemption {
+    id            String   @id @default(uuid())
+    couponCode    String
+    userId        String?
+    phone         String?
+    email         String?
+    orderId       String?
+    bookingNumber String?
+    quotationId   String?
+    redeemedAt    DateTime @default(now())
+
+    @@index([couponCode])
+}

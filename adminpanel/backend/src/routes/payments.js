@@ -5,6 +5,7 @@ const crypto = require('crypto');
 const prisma = require('../prisma');
 const { addNotification } = require('./notifications');
 const { authenticate } = require('../middleware/auth');
+const { resolveCity, cityMatches } = require('../utils/city');
 
 // ==========================================
 // 1. GET /api/v1/payments/quotation-summary/:id
@@ -171,8 +172,22 @@ router.post('/create-order', authenticate, async (req, res) => {
     // 3. Backend calculates amount from SubService record or multi-item cart
     else if (Array.isArray(req.body.subServiceIds) && req.body.subServiceIds.length > 0) {
       const subServices = await prisma.subService.findMany({
-        where: { id: { in: req.body.subServiceIds } }
+        where: { id: { in: req.body.subServiceIds } },
+        include: { service: { select: { name: true, cities: true } } }
       });
+      const rawPayCity = String(req.body.city || '').trim();
+      if (rawPayCity && rawPayCity.toLowerCase() !== 'all') {
+        const resolvedPayCity = await resolveCity(rawPayCity);
+        const payCity = resolvedPayCity.name || rawPayCity;
+        for (const ss of subServices) {
+          if (!cityMatches(ss.cities, payCity) || (ss.service && !cityMatches(ss.service.cities, payCity))) {
+            return res.status(400).json({
+              success: false,
+              message: `"${ss.titleEn}" is not available in ${payCity}.`
+            });
+          }
+        }
+      }
       let total = 0;
       for (const ss of subServices) {
         let base = parseFloat(ss.visitingCharge || 199.0);
@@ -182,8 +197,20 @@ router.post('/create-order', authenticate, async (req, res) => {
     }
     else if (subServiceId) {
       const subService = await prisma.subService.findUnique({
-        where: { id: subServiceId }
+        where: { id: subServiceId },
+        include: { service: { select: { name: true, cities: true } } }
       });
+      const rawPayCity = String(req.body.city || '').trim();
+      if (subService && rawPayCity && rawPayCity.toLowerCase() !== 'all') {
+        const resolvedPayCity = await resolveCity(rawPayCity);
+        const payCity = resolvedPayCity.name || rawPayCity;
+        if (!cityMatches(subService.cities, payCity) || (subService.service && !cityMatches(subService.service.cities, payCity))) {
+          return res.status(400).json({
+            success: false,
+            message: `"${subService.titleEn}" is not available in ${payCity}.`
+          });
+        }
+      }
       if (subService) {
         let base = parseFloat(subService.visitingCharge || 199.0);
         let extra = 0;
@@ -216,7 +243,8 @@ router.post('/create-order', authenticate, async (req, res) => {
       try {
         const offersRouter = require('./offers');
         if (offersRouter && typeof offersRouter.readOffers === 'function') {
-          const offers = offersRouter.readOffers();
+          const paymentCity = req.body.city || req.body.bookingCity || '';
+          const offers = await offersRouter.readOffers({ city: paymentCity });
           const cleanCode = incomingCoupon.trim().toUpperCase();
 
           // Enforce one-time per customer restriction
@@ -225,7 +253,7 @@ router.post('/create-order', authenticate, async (req, res) => {
             phone: customerPhone || req.body.customerPhone || req.user?.phoneNumber || req.user?.phone,
             email: customerEmail || req.body.customerEmail || req.user?.email
           };
-          if (offersRouter.hasCustomerUsedCoupon && offersRouter.hasCustomerUsedCoupon(cleanCode, checkUser)) {
+          if (offersRouter.hasCustomerUsedCoupon && await offersRouter.hasCustomerUsedCoupon(cleanCode, checkUser)) {
             return res.status(400).json({
               success: false,
               message: `You have already used coupon "${cleanCode}". Each coupon can only be used once per customer.`
@@ -687,7 +715,7 @@ router.post('/verify', authenticate, async (req, res) => {
       try {
         const offersRouter = require('./offers');
         if (offersRouter && typeof offersRouter.recordCouponRedemption === 'function') {
-          offersRouter.recordCouponRedemption({
+          await offersRouter.recordCouponRedemption({
             couponCode: redeemedCoupon,
             userId: req.user?.id,
             phone: req.user?.phoneNumber || rzPaymentData?.notes?.customerPhone || req.body.customerPhone,
