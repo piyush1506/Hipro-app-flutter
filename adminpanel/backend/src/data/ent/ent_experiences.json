@@ -1,1 +1,177 @@
-[]
+﻿[
+    {
+        "id":  "ent_jai_mxr7m5o3",
+        "title":  "Thar 4x4 Jeep Dune Safari",
+        "tagline":  "Thrilling dune bashing, camel ride \u0026 folk sunset dinner",
+        "city":  "Jaisalmer",
+        "locationDetails":  "Sam Sand Dunes, Jaisalmer",
+        "categoryId":  "cat_desert-safari",
+        "category":  "Desert Safari",
+        "rating":  0,
+        "reviewsCount":  0,
+        "startingPrice":  1799,
+        "originalPrice":  2299,
+        "discountBadge":  "22% OFF",
+        "duration":  "5 Hours",
+        "groupSize":  "2 - 6 Guests",
+        "minAge":  6,
+        "difficulty":  "Easy",
+        "imageUrl":  "https://images.unsplash.com/photo-1509316785289-025f5b846b35?w=900\u0026q=80",
+        "gallery":  [
+                        "https://images.unsplash.com/photo-1509316785289-025f5b846b35?w=900\u0026q=80"
+                    ],
+        "inclusions":  [
+                           "4x4 Open Jeep Dune Bash",
+                           "Camel Sunset Ride",
+                           "Rajasthani Cultural Dinner"
+                       ],
+        "safetyGuidelines":  [
+                                 "Fasten seatbelts during dune bash",
+                                 "Carry sunglasses \u0026 scarf"
+                             ],
+        "slots":  [
+                      "03:30 PM - 08:30 PM"
+                  ],
+        "reportingPoint":  "Sam Dunes Camp Reception",
+        "vendorId":  "",
+        "vendorName":  "",
+        "vendorBusiness":  "",
+        "vendorPhone":  "",
+        "isFeatured":  true,
+        "isActive":  true,
+        "createdAt":  "2026-12-17T07:00:05.043Z"
+    },
+    {
+        "id":  "ent_uda_mxr7m51c",
+        "title":  "Udaipur Zipline \u0026 Rope Course",
+        "tagline":  "Fly across canyon valleys on 4-line zipline circuit",
+        "city":  "Udaipur",
+        "locationDetails":  "Neemach Mata Hills, Udaipur",
+        "categoryId":  "cat_aerial-zipline",
+        "category":  "Aerial \u0026 Zipline",
+        "rating":  0,
+        "reviewsCount":  0,
+        "startingPrice":  1299,
+        "originalPrice":  1599,
+        "discountBadge":  "19% OFF",
+        "duration":  "2 Hours",
+        "groupSize":  "1 - 8 Guests",
+        "minAge":  12,
+        "difficulty":  "Moderate",
+        "imageUrl":  "https://images.unsplash.com/photo-1501555088652-021faa106b9b?w=900\u0026q=80",
+        "gallery":  [
+                        "https://images.unsplash.com/photo-1501555088652-021faa106b9b?w=900\u0026q=80"
+                    ],
+        "inclusions":  [
+                           "UIAA Certified Harness \u0026 Helmet",
+                           "Safety Instructor",
+                           "4 Zipline Runs"
+                       ],
+        "safetyGuidelines":  [
+                                 "Weight limit 35kg - 110kg",
+                                 "Closed-toe shoes required"
+                             ],
+        "slots":  [
+                      "09:30 AM - 11:30 AM",
+                      "03:00 PM - 05:00 PM"
+                  ],
+        "reportingPoint":  "Neemach Mata Adventure Base",
+        "vendorId":  "",
+        "vendorName":  "",
+        "vendorBusiness":  "",
+        "vendorPhone":  "",
+        "isFeatured":  true,
+        "isActive":  true,
+        "createdAt":  "2026-12-17T07:00:04.224Z"
+    },
+    {
+        "id":  "ent_bhi_mxr7m4fn",
+        "title":  "Meja Dam Kayaking \u0026 Boating",
+        "tagline":  "Calm lake kayaking \u0026 paddle adventure with life jackets",
+        "city":  "Bhilwara",
+        "locationDetails":  "Meja Dam Reservoir, Bhilwara",
+        "categoryId":  "cat_water-sports",
+        "category":  "Water Sports",
+        "rating":  0,
+        "reviewsCount":  0,
+        "startingPrice":  699,
+        "originalPrice":  999,
+        "discountBadge":  "30% OFF",
+        "duration":  "90 Mins",
+        "groupSize":  "1 - 6 Guests",
+        "minAge":  12,
+        "difficulty":  "Easy",
+        "imageUrl":  "https://images.unsplash.com/photo-1544551763-46a013bb70d5?w=900\u0026q=80",
+        "gallery":  [
+                        "https://images.unsplash.com/photo-1544551763-46a013bb70d5?w=900\u0026q=80"
+                    ],
+        "inclusions":  [
+                           "Kayak \u0026 Paddle Gear",
+                           "Life Jacket \u0026 Safety Briefing",
+                           "Instructor Support"
+                       ],
+        "safetyGuidelines":  [
+                                 "Life jacket mandatory",
+                                 "No standing inside kayak"
+                             ],
+        "slots":  [
+                      "07:00 AM - 08:30 AM",
+                      "09:00 AM - 10:30 AM",
+                      "04:30 PM - 06:00 PM"
+                  ],
+        "reportingPoint":  "Meja Dam Boating Pier",
+        "vendorId":  "",
+        "vendorName":  "",
+        "vendorBusiness":  "",
+        "vendorPhone":  "",
+        "isFeatured":  true,
+        "isActive":  true,
+        "createdAt":  "2026-12-17T07:00:03.443Z"
+    },
+    {
+        "id":  "ent_bhi_mxr7m3mv",
+        "title":  "Aravalli Ridge Trek \u0026 Sunset Camp",
+        "tagline":  "Guided hillside trek with sunset viewpoint \u0026 bonfire",
+        "city":  "Bhilwara",
+        "locationDetails":  "Menal \u0026 Aravalli Foothills, Bhilwara",
+        "categoryId":  "cat_trekking-camping",
+        "category":  "Trekking \u0026 Camping",
+        "rating":  0,
+        "reviewsCount":  0,
+        "startingPrice":  899,
+        "originalPrice":  1199,
+        "discountBadge":  "25% OFF",
+        "duration":  "4 Hours",
+        "groupSize":  "2 - 12 Guests",
+        "minAge":  10,
+        "difficulty":  "Moderate",
+        "imageUrl":  "https://images.unsplash.com/photo-1551632811-561732d1e306?w=900\u0026q=80",
+        "gallery":  [
+                        "https://images.unsplash.com/photo-1551632811-561732d1e306?w=900\u0026q=80",
+                        "https://images.unsplash.com/photo-1504280390367-361c6d9f38f4?w=900\u0026q=80"
+                    ],
+        "inclusions":  [
+                           "Certified Trek Guide",
+                           "Refreshments \u0026 Chai",
+                           "First-Aid Kit",
+                           "Bonfire Session"
+                       ],
+        "safetyGuidelines":  [
+                                 "Wear sturdy trekking shoes",
+                                 "Carry 1L water bottle",
+                                 "Follow guide instructions"
+                             ],
+        "slots":  [
+                      "06:00 AM - 10:00 AM",
+                      "03:30 PM - 07:30 PM"
+                  ],
+        "reportingPoint":  "Menal Waterfall Parking Gate",
+        "vendorId":  "",
+        "vendorName":  "",
+        "vendorBusiness":  "",
+        "vendorPhone":  "",
+        "isFeatured":  true,
+        "isActive":  true,
+        "createdAt":  "2026-12-17T07:00:02.408Z"
+    }
+]
