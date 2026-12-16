@@ -8,6 +8,7 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const prisma = require('../prisma');
 const { authenticate, requireAdmin, optionalAuth } = require('../middleware/auth');
+const { resolveCity, cityMatches } = require('../utils/city');
 const JWT_SECRET = process.env.JWT_SECRET;
 if (!JWT_SECRET) {
   console.error('⛔ FATAL: JWT_SECRET environment variable is not set. Request auth will fail.');
@@ -239,14 +240,56 @@ router.post('/', authenticateUser,
     }
     mediaList = Array.from(new Set(mediaList.filter(Boolean)));
 
+    // Resolve request city (canonical City name + cityId) for city-scoped inspection requests
+    const rawCity = String(req.body.city || req.body.locationCity || req.body.location || 'Bhilwara').trim();
+    const resolvedCity = await resolveCity(rawCity || 'Bhilwara');
+    const requestCity = resolvedCity.name || rawCity || 'Bhilwara';
+    const requestCityId = resolvedCity.id || null;
+
+    // Validate that the selected service / subservice is actually available in this city
+    const selectedServiceId = req.body.serviceId || null;
+    const selectedSubServiceId = req.body.subServiceId || null;
+    if (selectedServiceId) {
+      const service = await prisma.service.findUnique({
+        where: { id: selectedServiceId },
+        select: { name: true, cities: true }
+      });
+      if (service && !cityMatches(service.cities, requestCity)) {
+        return res.status(400).json({
+          success: false,
+          message: `Service "${service.name}" is not available in ${requestCity}.`
+        });
+      }
+    }
+    if (selectedSubServiceId) {
+      const subService = await prisma.subService.findUnique({
+        where: { id: selectedSubServiceId },
+        include: { service: { select: { name: true, cities: true } } }
+      });
+      if (subService && !cityMatches(subService.cities, requestCity)) {
+        return res.status(400).json({
+          success: false,
+          message: `Sub-service "${subService.titleEn}" is not available in ${requestCity}.`
+        });
+      }
+      if (subService?.service && !cityMatches(subService.service.cities, requestCity)) {
+        return res.status(400).json({
+          success: false,
+          message: `Service "${subService.service.name}" is not available in ${requestCity}.`
+        });
+      }
+    }
+
     const requestNumber = `REQ-${(Date.now())+ Math.floor(1000 + Math.random() * 9000)}`;
 
     const newRequest = await prisma.serviceRequest.create({
       data: {
         requestNumber,
         userId: user.id,
-        serviceId: req.body.serviceId || null,
-        subServiceId: req.body.subServiceId || null,
+        serviceId: selectedServiceId,
+        subServiceId: selectedSubServiceId,
+        city: requestCity,
+        cityId: requestCityId,
         servicecode: servicecode || req.body.categoryName || req.body.categoryId || '',
         subServiceCode: subServiceCode || req.body.subServiceName || '',
         issueDescription: issueDescription || '',
@@ -297,7 +340,7 @@ router.post('/', authenticateUser,
           propertyType: propertyType || '',
           propertySize: propertySize || '',
           location: location || addressline || '',
-          city: req.body.city || 'Bhilwara',
+          city: requestCity,
           latitude: req.body.latitude ? parseFloat(req.body.latitude) : null,
           longitude: req.body.longitude ? parseFloat(req.body.longitude) : null,
           preferredDate: preferredDate || null,
@@ -400,7 +443,7 @@ router.patch('/phone', requireAuth, async (req, res) => {
 // GET /api/v1/requests - Get service requests (Strictly scoped by authenticated role)
 router.get('/', authenticate, async (req, res) => {
   try {
-    const { phone, userId } = req.query;
+    const { phone, userId, city } = req.query;
     const where = {};
     const isAdmin = req.user.role === 'ADMIN' || req.user.role === 'SUPER_ADMIN';
     const isVendor = req.user.role === 'VENDOR';
@@ -414,6 +457,13 @@ router.get('/', authenticate, async (req, res) => {
     } else {
       // Customers strictly see their own requests
       where.userId = req.user.id;
+    }
+
+    // Optional city scope (e.g. /requests?city=Bhilwara)
+    if (city && String(city).trim() && String(city).trim().toLowerCase() !== 'all') {
+      const resolved = await resolveCity(city);
+      const cityName = resolved.name || String(city).trim();
+      where.city = { equals: cityName, mode: 'insensitive' };
     }
 
     const requests = await prisma.serviceRequest.findMany({

@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const { authenticate, requireAdmin } = require('../middleware/auth');
 const prisma = require('../prisma');
+const { resolveCity, resolveCityList, cityMatches } = require('../utils/city');
 
 function normalizeSection(raw) {
   const sec = String(raw || '').toLowerCase().trim();
@@ -11,10 +12,10 @@ function normalizeSection(raw) {
   return sec;
 }
 
-// GET /api/v1/slides - Public endpoint for mobile app (Active slides only)
+// GET /api/v1/slides - Public endpoint for mobile app (Active slides, city-scoped)
 router.get('/', async (req, res) => {
   try {
-    const { section } = req.query;
+    const { section, city } = req.query;
     const normalizedSection = section ? normalizeSection(section) : '';
 
     const where = {
@@ -22,10 +23,17 @@ router.get('/', async (req, res) => {
       ...(normalizedSection ? { section: normalizedSection } : {}),
     };
 
-    const slides = await prisma.slide.findMany({
+    let slides = await prisma.slide.findMany({
       where,
       orderBy: { order: 'asc' },
     });
+
+    // City scoping: slides with empty cities apply everywhere, otherwise only matching city
+    if (city && String(city).trim() && String(city).trim().toLowerCase() !== 'all') {
+      const resolved = await resolveCity(city);
+      const cityName = resolved.name || String(city).trim();
+      slides = slides.filter((s) => cityMatches(s.cities, cityName));
+    }
 
     res.json({
       success: true,
@@ -62,7 +70,7 @@ router.get('/admin', authenticate, requireAdmin, async (req, res) => {
 // POST /api/v1/slides/admin - Create a new slide
 router.post('/admin', authenticate, requireAdmin, async (req, res) => {
   try {
-    const { title, subtitle, imageUrl, targetRoute, badgeText, section, order, isActive } = req.body;
+    const { title, subtitle, imageUrl, targetRoute, badgeText, section, order, isActive, cities } = req.body;
 
     if (!title || !imageUrl) {
       return res.status(400).json({
@@ -70,6 +78,8 @@ router.post('/admin', authenticate, requireAdmin, async (req, res) => {
         message: 'Title and Image URL are required',
       });
     }
+
+    const parsedCities = cities !== undefined ? await resolveCityList(cities) : [];
 
     const newSlide = await prisma.slide.create({
       data: {
@@ -79,6 +89,7 @@ router.post('/admin', authenticate, requireAdmin, async (req, res) => {
         targetRoute: (targetRoute || '').trim(),
         badgeText: (badgeText || '').trim().toUpperCase(),
         section: normalizeSection(section) || 'services',
+        cities: parsedCities,
         isActive: isActive !== false,
         order: typeof order === 'number' ? order : Number(order) || 0,
       },
@@ -102,7 +113,7 @@ router.post('/admin', authenticate, requireAdmin, async (req, res) => {
 router.put('/admin/:id', authenticate, requireAdmin, async (req, res) => {
   try {
     const { id } = req.params;
-    const { title, subtitle, imageUrl, targetRoute, badgeText, section, order, isActive } = req.body;
+    const { title, subtitle, imageUrl, targetRoute, badgeText, section, order, isActive, cities } = req.body;
 
     const existing = await prisma.slide.findUnique({ where: { id } });
     if (!existing) {
@@ -121,6 +132,7 @@ router.put('/admin/:id', authenticate, requireAdmin, async (req, res) => {
         targetRoute: targetRoute !== undefined ? targetRoute.trim() : existing.targetRoute,
         badgeText: badgeText !== undefined ? badgeText.trim().toUpperCase() : existing.badgeText,
         section: section !== undefined ? (normalizeSection(section) || existing.section) : existing.section,
+        cities: cities !== undefined ? await resolveCityList(cities) : existing.cities,
         isActive: isActive !== undefined ? Boolean(isActive) : existing.isActive,
         order: order !== undefined ? Number(order) : existing.order,
       },
