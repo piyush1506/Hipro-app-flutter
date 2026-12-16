@@ -794,3 +794,22 @@ model Project {
     @@index([managerId])
     @@index([status])
 }
+
+  // Promotional Banner Slides (used in home hero banners for each section)
+  model Slide {
+    id          String   @id @default(uuid())
+    title       String
+    subtitle    String?
+    imageUrl    String
+    targetRoute String   @default("")
+    badgeText   String   @default("")
+    section     String   @default("services")
+    order       Int      @default(0)
+    isActive    Boolean  @default(true)
+    createdAt   DateTime @default(now())
+    updatedAt   DateTime @updatedAt
+
+    @@index([section])
+    @@index([isActive])
+    @@index([order])
+  }

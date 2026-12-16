@@ -1,1 +1,58 @@
-[]
+﻿[
+    {
+        "id":  "cat_water-sports",
+        "name":  "Water Sports",
+        "slug":  "water-sports",
+        "tagline":  "Kayaking, Boating \u0026 Lake Adventures",
+        "icon":  "kayaking",
+        "color":  "#0284C7",
+        "imageUrl":  "https://images.unsplash.com/photo-1544551763-46a013bb70d5?w=800\u0026q=80",
+        "displayOrder":  1,
+        "isActive":  true,
+        "createdAt":  "2026-12-17T06:59:59.301Z",
+        "activitiesCount":  1,
+        "count":  1
+    },
+    {
+        "id":  "cat_trekking-camping",
+        "name":  "Trekking \u0026 Camping",
+        "slug":  "trekking-camping",
+        "tagline":  "Aravalli Trails, Bonfires \u0026 Night Camps",
+        "icon":  "terrain",
+        "color":  "#16A34A",
+        "imageUrl":  "https://images.unsplash.com/photo-1551632811-561732d1e306?w=800\u0026q=80",
+        "displayOrder":  2,
+        "isActive":  true,
+        "createdAt":  "2026-12-17T07:00:00.074Z",
+        "activitiesCount":  1,
+        "count":  1
+    },
+    {
+        "id":  "cat_desert-safari",
+        "name":  "Desert Safari",
+        "slug":  "desert-safari",
+        "tagline":  "Jeep Dunes, Camel Rides \u0026 Sunset Camps",
+        "icon":  "explore",
+        "color":  "#EA580C",
+        "imageUrl":  "https://images.unsplash.com/photo-1509316785289-025f5b846b35?w=800\u0026q=80",
+        "displayOrder":  3,
+        "isActive":  true,
+        "createdAt":  "2026-12-17T07:00:00.851Z",
+        "activitiesCount":  1,
+        "count":  1
+    },
+    {
+        "id":  "cat_aerial-zipline",
+        "name":  "Aerial \u0026 Zipline",
+        "slug":  "aerial-zipline",
+        "tagline":  "Ziplining, Paragliding \u0026 Hot Air Balloon",
+        "icon":  "flight",
+        "color":  "#7C3AED",
+        "imageUrl":  "https://images.unsplash.com/photo-1501555088652-021faa106b9b?w=800\u0026q=80",
+        "displayOrder":  4,
+        "isActive":  true,
+        "createdAt":  "2026-12-17T07:00:01.626Z",
+        "activitiesCount":  1,
+        "count":  1
+    }
+]
