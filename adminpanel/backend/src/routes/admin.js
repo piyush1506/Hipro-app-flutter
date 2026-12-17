@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const prisma = require('../prisma');
 const { authenticate, requireAdmin } = require('../middleware/auth');
+const { resolveCityList } = require('../utils/city');
 
 // Enforce strict Super Admin authentication on all admin endpoints
 router.use(authenticate, requireAdmin);
@@ -199,11 +200,12 @@ router.get('/users/:id/bookings', async (req, res) => {
 // POST /api/v1/admin/services - Create new service
 router.post('/services', async (req, res) => {
   try {
-    const { code, name, description, icon, rating, imageUrl, iconImage, image } = req.body;
+    const { code, name, description, icon, rating, imageUrl, iconImage, image, cities } = req.body;
     if (!code || !name) {
       return res.status(400).json({ success: false, message: 'Code and Name are required' });
     }
     const finalImage = imageUrl || iconImage || image || icon || '';
+    const parsedCities = await resolveCityList(cities);
     const service = await prisma.service.create({
       data: {
         code: code.toUpperCase().trim(),
@@ -212,7 +214,8 @@ router.post('/services', async (req, res) => {
         icon: finalImage,
         iconImage: finalImage,
         imageUrl: finalImage,
-        rating: parseFloat(rating || 0)
+        rating: parseFloat(rating || 0),
+        cities: parsedCities
       }
     });
     res.status(201).json({ success: true, message: 'Service created successfully', data: service });
@@ -224,7 +227,7 @@ router.post('/services', async (req, res) => {
 // PUT /api/v1/admin/services/:id - Update service
 router.put('/services/:id', async (req, res) => {
   try {
-    const { code, name, description, icon, rating, imageUrl, iconImage, image } = req.body;
+    const { code, name, description, icon, rating, imageUrl, iconImage, image, cities } = req.body;
     const updateData = {};
     if (code) updateData.code = code.toUpperCase().trim();
     if (name) updateData.name = name;
@@ -236,6 +239,7 @@ router.put('/services/:id', async (req, res) => {
       updateData.imageUrl = finalImage;
     }
     if (rating !== undefined) updateData.rating = parseFloat(rating);
+    if (cities !== undefined) updateData.cities = await resolveCityList(cities);
 
     const service = await prisma.service.update({
       where: { id: req.params.id },
@@ -274,7 +278,8 @@ router.post('/sub-services', async (req, res) => {
       bookNowEnabled,
       getQuoteEnabled,
       requiredFields,
-      isActive
+      isActive,
+      cities
     } = req.body;
 
     if (!serviceId || !titleEn) {
@@ -285,6 +290,7 @@ router.post('/sub-services', async (req, res) => {
     if (typeof requiredFields === 'string' && requiredFields.trim()) {
       try { parsedRequiredFields = JSON.parse(requiredFields); } catch (_) {}
     }
+    const parsedCities = await resolveCityList(cities);
 
     const subService = await prisma.subService.create({
       data: {
@@ -298,7 +304,8 @@ router.post('/sub-services', async (req, res) => {
         bookNowEnabled: bookNowEnabled !== undefined ? Boolean(bookNowEnabled) : true,
         getQuoteEnabled: getQuoteEnabled !== undefined ? Boolean(getQuoteEnabled) : true,
         isActive: isActive !== undefined ? Boolean(isActive) : true,
-        requiredFields: parsedRequiredFields || []
+        requiredFields: parsedRequiredFields || [],
+        cities: parsedCities
       }
     });
     res.status(201).json({ success: true, message: 'SubService created successfully', data: subService });
@@ -321,7 +328,8 @@ router.put('/sub-services/:id', async (req, res) => {
       bookNowEnabled,
       getQuoteEnabled,
       requiredFields,
-      isActive
+      isActive,
+      cities
     } = req.body;
 
     const updateData = {};
@@ -329,6 +337,7 @@ router.put('/sub-services/:id', async (req, res) => {
     if (titleHi !== undefined) updateData.titleHi = titleHi;
     if (desc !== undefined) updateData.desc = desc;
     if (image !== undefined || imageUrl !== undefined) updateData.image = image !== undefined ? image : imageUrl;
+    if (cities !== undefined) updateData.cities = await resolveCityList(cities);
     if (checklist !== undefined) {
       updateData.checklist = Array.isArray(checklist) ? checklist : (checklist ? checklist.split('\n').filter(Boolean) : []);
     }
