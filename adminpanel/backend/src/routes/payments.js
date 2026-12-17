@@ -620,12 +620,13 @@ router.post('/verify', authenticate, async (req, res) => {
         try {
           const io = req.app.get('io');
           const formattedAmount = Math.round(quote.advanceAmount || quote.grandtotal * 0.5).toLocaleString('en-IN');
-          addNotification({
+          await addNotification({
             title: `💳 Payment Received for #${quote.quoteNumber}`,
             description: `Payment of ₹${formattedAmount} successfully processed. Work order is now initiated!`,
             type: 'PAYMENT',
             referenceId: quote.id,
             quoteNumber: quote.quoteNumber,
+            city: quote.request?.city || undefined,
             unread: true
           }, io);
         } catch (_) {}

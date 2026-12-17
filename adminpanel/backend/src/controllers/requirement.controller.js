@@ -1,4 +1,5 @@
 const prisma = require('../prisma');
+const { resolveCity } = require('../utils/city');
 
 /**
  * Civil Engineer creates Requirement Analysis for a Lead after site visit
@@ -30,6 +31,15 @@ async function createRequirementAnalysis(req, res) {
     const engineerId = req.user.staffId || req.user.id;
     const engineerName = req.user.name || 'Civil Engineer';
 
+    // Propagate the lead's canonical city to the analysis and every requirement item
+    let analysisCity = lead.city || null;
+    let analysisCityId = lead.cityId || null;
+    if (!analysisCityId && analysisCity) {
+      const resolvedAnalysisCity = await resolveCity(analysisCity);
+      if (resolvedAnalysisCity.name) analysisCity = resolvedAnalysisCity.name;
+      analysisCityId = resolvedAnalysisCity.id || null;
+    }
+
     // Create Requirement Analysis with nested materials and labors
     const analysis = await prisma.requirementAnalysis.create({
       data: {
@@ -41,6 +51,8 @@ async function createRequirementAnalysis(req, res) {
         inspectionDate: inspectionDate ? new Date(inspectionDate) : new Date(),
         estimatedBudget: estimatedBudget ? parseFloat(estimatedBudget) : null,
         estimatedDuration: estimatedDuration || null,
+        city: analysisCity,
+        cityId: analysisCityId,
         materialRequirements: {
           create: materials.map(m => ({
             materialName: m.materialName || 'Material Item',
@@ -50,6 +62,8 @@ async function createRequirementAnalysis(req, res) {
             unit: m.unit || 'Pieces',
             estimatedRate: m.estimatedRate ? parseFloat(m.estimatedRate) : null,
             notes: m.notes || null,
+            city: analysisCity,
+            cityId: analysisCityId,
             status: 'PENDING'
           }))
         },
@@ -62,6 +76,8 @@ async function createRequirementAnalysis(req, res) {
             skillLevel: l.skillLevel || 'Skilled',
             description: l.description || null,
             estimatedRate: l.estimatedRate ? parseFloat(l.estimatedRate) : null,
+            city: analysisCity,
+            cityId: analysisCityId,
             status: 'PENDING'
           }))
         }
@@ -181,6 +197,14 @@ async function addMaterialItem(req, res) {
     const { analysisId } = req.params;
     const { materialName, materialCategory, specification, quantity, unit, estimatedRate, notes } = req.body;
 
+    const analysis = await prisma.requirementAnalysis.findUnique({
+      where: { id: analysisId },
+      include: { lead: { select: { city: true, cityId: true } } }
+    });
+    if (!analysis) {
+      return res.status(404).json({ success: false, message: 'Requirement analysis not found' });
+    }
+
     const item = await prisma.materialRequirement.create({
       data: {
         requirementAnalysisId: analysisId,
@@ -190,7 +214,9 @@ async function addMaterialItem(req, res) {
         quantity: parseFloat(quantity) || 1,
         unit: unit || 'Pieces',
         estimatedRate: estimatedRate ? parseFloat(estimatedRate) : null,
-        notes: notes || null
+        notes: notes || null,
+        city: analysis.city || analysis.lead?.city || null,
+        cityId: analysis.cityId || analysis.lead?.cityId || null
       }
     });
 
@@ -205,6 +231,14 @@ async function addLaborItem(req, res) {
     const { analysisId } = req.params;
     const { laborType, laborCategory, numberOfWorkers, durationDays, skillLevel, description, estimatedRate } = req.body;
 
+    const analysis = await prisma.requirementAnalysis.findUnique({
+      where: { id: analysisId },
+      include: { lead: { select: { city: true, cityId: true } } }
+    });
+    if (!analysis) {
+      return res.status(404).json({ success: false, message: 'Requirement analysis not found' });
+    }
+
     const item = await prisma.laborRequirement.create({
       data: {
         requirementAnalysisId: analysisId,
@@ -214,7 +248,9 @@ async function addLaborItem(req, res) {
         durationDays: durationDays ? parseInt(durationDays, 10) : null,
         skillLevel: skillLevel || 'Skilled',
         description: description || null,
-        estimatedRate: estimatedRate ? parseFloat(estimatedRate) : null
+        estimatedRate: estimatedRate ? parseFloat(estimatedRate) : null,
+        city: analysis.city || analysis.lead?.city || null,
+        cityId: analysis.cityId || analysis.lead?.cityId || null
       }
     });
 

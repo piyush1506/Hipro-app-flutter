@@ -152,7 +152,13 @@ model Quotation {
     created_by         String
     quotation_url      String?
     estimatedTimeline  String
+    city               String?
+    cityId             String?
+    cityRef            City?          @relation(fields: [cityId], references: [id], onDelete: SetNull)
     created_at         DateTime       @default(now())
+
+    @@index([city])
+    @@index([cityId])
 }
 
 // Direct Maintenance Booking Model (Pre-paid Instant Visits & On-Demand Service)
@@ -174,6 +180,8 @@ model DirectBooking {
     customerPhone        String
     customerAddress      String
     city                 String
+    cityId               String?
+    cityRef              City?       @relation(fields: [cityId], references: [id], onDelete: SetNull)
     pincode              String?
     landmark             String?
     latitude             Float?      // Geo-coordinates for live technician dispatch
@@ -219,6 +227,9 @@ model DirectBooking {
 
     created_at           DateTime    @default(now())
     updated_at           DateTime    @default(now()) @updatedAt
+
+    @@index([city])
+    @@index([cityId])
 }
 
 // City Master Model (Dynamic Multi-City Configuration like Zomato)
@@ -233,6 +244,19 @@ model City {
     partnerCount Int       @default(0)
     serviceCount Int       @default(0)
     partners     Partner[]
+    entExperiences EntExperience[]
+    entBookings  EntBooking[]
+    chatThreads  ChatThread[]
+    notifications Notification[]
+    leads        Lead[]
+    directBookings DirectBooking[]
+    activities   CustomerActivity[]
+    quotations   Quotation[]
+    requirementAnalyses RequirementAnalysis[]
+    materialRequirements MaterialRequirement[]
+    laborRequirements LaborRequirement[]
+    rfqs         RFQ[]
+    projects     Project[]
     created_at   DateTime  @default(now())
     updated_at   DateTime  @default(now()) @updatedAt
 }
@@ -267,6 +291,8 @@ model CustomerActivity {
     customerPhone  String?
     customerEmail  String?
     city           String?
+    cityId         String?
+    cityRef        City?    @relation(fields: [cityId], references: [id], onDelete: SetNull)
     eventType      String    // EXPLORING_SERVICE, VIEWED_SUBSERVICE, ADDED_TO_CART, REMOVED_FROM_CART, VIEWED_CART, PROCEED_TO_CHECKOUT
     serviceId      String?
     serviceName    String?
@@ -276,6 +302,9 @@ model CustomerActivity {
     metadata       Json?     // Screen, device, extra attributes
     created_at     DateTime  @default(now())
     updated_at     DateTime  @default(now()) @updatedAt
+
+    @@index([city])
+    @@index([cityId])
 }
 
 // ==========================================
@@ -594,6 +623,8 @@ model Lead {
     propertySize     String?
     location         String?
     city             String?
+    cityId           String?
+    cityRef          City?        @relation(fields: [cityId], references: [id], onDelete: SetNull)
     latitude         Float?
     longitude        Float?
     preferredDate    String?
@@ -629,6 +660,7 @@ model Lead {
     @@index([assignedToId])
     @@index([verifiedById])
     @@index([city])
+    @@index([cityId])
 }
 
 model LeadStatusHistory {
@@ -663,6 +695,9 @@ model RequirementAnalysis {
 
     estimatedBudget   Float?
     estimatedDuration String?
+    city              String?
+    cityId            String?
+    cityRef           City?        @relation(fields: [cityId], references: [id], onDelete: SetNull)
 
     createdAt      DateTime     @default(now())
     updatedAt      DateTime     @updatedAt
@@ -672,6 +707,8 @@ model RequirementAnalysis {
 
     @@index([leadId])
     @@index([engineerId])
+    @@index([city])
+    @@index([cityId])
 }
 
 model MaterialRequirement {
@@ -686,6 +723,9 @@ model MaterialRequirement {
     unit                  String              // "Sq Ft", "Kg", "Bags", "Pieces", etc.
     estimatedRate         Float?
     notes                 String?
+    city                  String?
+    cityId                String?
+    cityRef               City?               @relation(fields: [cityId], references: [id], onDelete: SetNull)
 
     status                String              @default("PENDING") // PENDING, RFQ_SENT, QUOTATIONS_RECEIVED, VENDOR_ASSIGNED, DELIVERED, CANCELLED
 
@@ -702,6 +742,8 @@ model MaterialRequirement {
     @@index([requirementAnalysisId])
     @@index([materialCategory])
     @@index([status])
+    @@index([city])
+    @@index([cityId])
 }
 
 model LaborRequirement {
@@ -716,6 +758,9 @@ model LaborRequirement {
     skillLevel            String?             // "Skilled", "Semi-Skilled", "Unskilled"
     description           String?
     estimatedRate         Float?
+    city                  String?
+    cityId                String?
+    cityRef               City?               @relation(fields: [cityId], references: [id], onDelete: SetNull)
 
     status                String              @default("PENDING") // PENDING, RFQ_SENT, QUOTATIONS_RECEIVED, VENDOR_ASSIGNED, ACTIVE, COMPLETED, CANCELLED
 
@@ -732,6 +777,8 @@ model LaborRequirement {
     @@index([requirementAnalysisId])
     @@index([laborType])
     @@index([status])
+    @@index([city])
+    @@index([cityId])
 }
 
 model RFQ {
@@ -750,6 +797,10 @@ model RFQ {
 
     vendorId              String
     vendor                Vendor               @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+
+    city                  String?
+    cityId                String?
+    cityRef               City?                @relation(fields: [cityId], references: [id], onDelete: SetNull)
 
     status                String               @default("SENT") // SENT, VIEWED, QUOTED, ACCEPTED, REJECTED, EXPIRED
 
@@ -770,6 +821,8 @@ model RFQ {
     @@index([status])
     @@index([materialRequirementId])
     @@index([laborRequirementId])
+    @@index([city])
+    @@index([cityId])
 }
 
 model Project {
@@ -788,12 +841,17 @@ model Project {
     actualEnd     DateTime?
     totalBudget   Float?
     notes         String?
+    city          String?
+    cityId        String?
+    cityRef       City?        @relation(fields: [cityId], references: [id], onDelete: SetNull)
 
     createdAt     DateTime     @default(now())
     updatedAt     DateTime     @updatedAt
 
     @@index([managerId])
     @@index([status])
+    @@index([city])
+    @@index([cityId])
 }
 
 // Promotional Banner Slides (used in home hero banners for each section)
@@ -855,4 +913,218 @@ model CouponRedemption {
     redeemedAt    DateTime @default(now())
 
     @@index([couponCode])
+}
+
+// ==========================================
+// ENT (Entertainment & Adventures) - DB-backed & city-scoped
+// ==========================================
+
+model EntCategory {
+    id           String          @id
+    name         String          @unique
+    slug         String          @unique
+    tagline      String          @default("")
+    icon         String          @default("")
+    color        String          @default("")
+    imageUrl     String          @default("")
+    displayOrder Int             @default(0)
+    isActive     Boolean         @default(true)
+    createdAt    DateTime        @default(now())
+    updatedAt    DateTime        @default(now()) @updatedAt
+    experiences  EntExperience[]
+
+    @@index([isActive])
+    @@index([displayOrder])
+}
+
+model EntExperience {
+    id               String        @id
+    title            String
+    tagline          String        @default("")
+    city             String
+    cityId           String?
+    cityRef          City?         @relation(fields: [cityId], references: [id], onDelete: SetNull)
+    locationDetails  String        @default("")
+    categoryId       String?
+    categoryRef      EntCategory?  @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+    category         String        @default("")
+    rating           Float         @default(0)
+    reviewsCount     Int           @default(0)
+    startingPrice    Float
+    originalPrice    Float?
+    discountBadge    String        @default("")
+    duration         String        @default("")
+    groupSize        String        @default("")
+    minAge           Int?
+    difficulty       String        @default("")
+    imageUrl         String        @default("")
+    gallery          String[]      @default([])
+    inclusions       String[]      @default([])
+    safetyGuidelines String[]      @default([])
+    slots            String[]      @default([])
+    reportingPoint   String        @default("")
+    vendorId         String?
+    vendorName       String        @default("")
+    vendorBusiness   String        @default("")
+    vendorPhone      String        @default("")
+    isFeatured       Boolean       @default(false)
+    isActive         Boolean       @default(true)
+    createdAt        DateTime      @default(now())
+    updatedAt        DateTime      @default(now()) @updatedAt
+    bookings         EntBooking[]
+    reviews          EntReview[]
+
+    @@index([city])
+    @@index([cityId])
+    @@index([categoryId])
+    @@index([isActive])
+    @@index([isFeatured])
+}
+
+model EntBooking {
+    id                String         @id @default(uuid())
+    bookingCode       String         @unique
+    entId             String?
+    experience        EntExperience? @relation(fields: [entId], references: [id], onDelete: SetNull)
+    experienceTitle   String         @default("")
+    title             String         @default("")
+    city              String         @default("")
+    cityId            String?
+    cityRef           City?          @relation(fields: [cityId], references: [id], onDelete: SetNull)
+    category          String         @default("")
+    imageUrl          String         @default("")
+    reportingPoint    String         @default("")
+    vendorId          String         @default("")
+    vendorName        String         @default("")
+    vendorBusiness    String         @default("")
+    vendorPhone       String         @default("")
+    userId            String
+    travelerName      String
+    travelerPhone     String
+    travelDate        String
+    timeSlot          String
+    guestsCount       Int            @default(1)
+    unitPrice         Float          @default(0)
+    baseAmount        Float          @default(0)
+    taxGST            Float          @default(0)
+    totalAmount       Float          @default(0)
+    currency          String         @default("INR")
+    notes             String         @default("")
+    razorpayPaymentId String?
+    razorpayOrderId   String?
+    status            String         @default("CONFIRMED")
+    paymentStatus     String         @default("PAID")
+    cancelReason      String?
+    refundStatus      String?
+    cancelledAt       DateTime?
+    createdAt         DateTime       @default(now())
+    updatedAt         DateTime       @default(now()) @updatedAt
+
+    @@index([entId])
+    @@index([city])
+    @@index([cityId])
+    @@index([userId])
+    @@index([vendorId])
+    @@index([status])
+}
+
+model EntReview {
+    id         String        @id
+    entId      String
+    experience EntExperience @relation(fields: [entId], references: [id], onDelete: Cascade)
+    userName   String
+    rating     Float
+    comment    String        @default("")
+    createdAt  DateTime      @default(now())
+
+    @@index([entId])
+}
+
+// ==========================================
+// LEGACY / VENDOR CHAT THREADS - DB-backed
+// ==========================================
+
+model ChatThread {
+    id                  String        @id
+    customerId          String?
+    customerName        String        @default("Client")
+    customerPhone       String        @default("")
+    contextType         String        @default("GENERAL")
+    contextTag          String        @default("")
+    quoteNumber         String        @default("")
+    requestNumber       String        @default("")
+    bookingNumber       String        @default("")
+    vendorId            String?
+    city                String?
+    cityId              String?
+    cityRef             City?         @relation(fields: [cityId], references: [id], onDelete: SetNull)
+    lastMessage         String        @default("")
+    lastMessageTime     DateTime      @default(now())
+    unreadCountAdmin    Int           @default(0)
+    unreadCountCustomer Int           @default(0)
+    createdAt           DateTime      @default(now())
+    updatedAt           DateTime      @default(now()) @updatedAt
+    messages            ChatMessage[]
+
+    @@index([customerId])
+    @@index([vendorId])
+    @@index([city])
+    @@index([lastMessageTime])
+}
+
+model ChatMessage {
+    id         String     @id
+    threadId   String
+    thread     ChatThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+    sender     String
+    senderName String     @default("")
+    text       String
+    isRead     Boolean    @default(false)
+    createdAt  DateTime   @default(now())
+
+    @@index([threadId, createdAt])
+}
+
+// ==========================================
+// NOTIFICATIONS & FCM TOKENS - DB-backed
+// ==========================================
+
+model Notification {
+    id            String   @id @default(uuid())
+    title         String   @default("")
+    description   String   @default("")
+    imageUrl      String   @default("")
+    type          String   @default("")
+    userId        String?
+    isBroadcast   Boolean  @default(false)
+    referenceId   String   @default("")
+    threadId      String   @default("")
+    quoteNumber   String   @default("")
+    grandTotal    Float    @default(0)
+    requestId     String   @default("")
+    requestNumber String   @default("")
+    bookingNumber String   @default("")
+    projectName   String   @default("")
+    location      String   @default("")
+    city          String?
+    cityId        String?
+    cityRef       City?    @relation(fields: [cityId], references: [id], onDelete: SetNull)
+    unread        Boolean  @default(true)
+    createdAt     DateTime @default(now())
+    updatedAt     DateTime @default(now()) @updatedAt
+
+    @@index([userId])
+    @@index([isBroadcast])
+    @@index([type])
+    @@index([city])
+    @@index([createdAt])
+}
+
+model FcmToken {
+    token     String   @id
+    userId    String?
+    platform  String   @default("android")
+    updatedAt DateTime @default(now()) @updatedAt
+
+    @@index([userId])
 }

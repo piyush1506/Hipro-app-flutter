@@ -3,6 +3,7 @@ const router = express.Router();
 const { PrismaClient } = require('@prisma/client');
 const prisma = new PrismaClient();
 const { authenticate, requireAdmin } = require('../middleware/auth');
+const { resolveCity } = require('../utils/city');
 
 /**
  * POST /api/v1/activity/track
@@ -82,6 +83,13 @@ router.post('/track', async (req, res) => {
       }
     }
 
+    // Canonicalize the resolved city against the City master so every activity is city-linked
+    let resolvedCity = { name: '', id: null };
+    if (finalCity && String(finalCity).trim()) {
+      resolvedCity = await resolveCity(finalCity);
+      finalCity = resolvedCity.name || null;
+    }
+
     const activityRecord = await prisma.customerActivity.create({
       data: {
         userId: validUserId,
@@ -90,6 +98,7 @@ router.post('/track', async (req, res) => {
         customerPhone: finalCustomerPhone || null,
         customerEmail: finalCustomerEmail || null,
         city: finalCity,
+        cityId: resolvedCity.id || null,
         eventType,
         serviceId: serviceId || null,
         serviceName: serviceName || null,
@@ -136,12 +145,14 @@ router.post('/track', async (req, res) => {
               serviceName: serviceName || existingCartLead.serviceName,
               subServiceName: subServiceName || existingCartLead.subServiceName,
               issueDescription: `Cart updated: ${subServiceName || serviceName || 'Items added'}`,
-              city: finalCity || existingCartLead.city
+              city: finalCity || existingCartLead.city,
+              cityId: resolvedCity.id || existingCartLead.cityId
             }
           });
         } else {
           const dateStr = new Date().toISOString().slice(2, 10).replace(/-/g, '');
           const rand = Math.floor(1000 + Math.random() * 9000);
+          const fallbackCity = resolvedCity.name ? resolvedCity : await resolveCity('Bhilwara');
           await prisma.lead.create({
             data: {
               leadNumber: `LEAD-CART-${dateStr}-${rand}`,
@@ -155,7 +166,8 @@ router.post('/track', async (req, res) => {
               serviceName: serviceName || 'Cart Item',
               subServiceName: subServiceName || null,
               issueDescription: `Customer added ${subServiceName || serviceName || 'item'} to cart`,
-              city: finalCity || 'Bhilwara',
+              city: finalCity || fallbackCity.name || 'Bhilwara',
+              cityId: resolvedCity.id || fallbackCity.id || null,
               status: 'NEW',
               statusHistory: {
                 create: {
@@ -198,7 +210,8 @@ router.get('/admin/stream', authenticate, requireAdmin, async (req, res) => {
 
     const where = {};
     if (city && city.toLowerCase() !== 'all') {
-      where.city = { equals: city, mode: 'insensitive' };
+      const resolved = await resolveCity(city);
+      where.city = { equals: resolved.name || city.trim(), mode: 'insensitive' };
     }
     if (eventType && eventType.toLowerCase() !== 'all') {
       where.eventType = eventType;
@@ -254,7 +267,8 @@ router.get('/admin/leads', authenticate, requireAdmin, async (req, res) => {
 
     const where = {};
     if (city && city.toLowerCase() !== 'all') {
-      where.city = { equals: city, mode: 'insensitive' };
+      const resolved = await resolveCity(city);
+      where.city = { equals: resolved.name || city.trim(), mode: 'insensitive' };
     }
 
     // Fetch the most recent 1000 activities to construct rich customer profiles

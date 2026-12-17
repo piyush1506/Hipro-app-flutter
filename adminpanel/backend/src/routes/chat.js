@@ -1,9 +1,8 @@
 const express = require('express');
 const router = express.Router();
-const fs = require('fs');
-const path = require('path');
 const rateLimit = require('express-rate-limit');
 const prisma = require('../prisma');
+const { resolveCity } = require('../utils/city');
 const {
   createConversation,
   sendMessage,
@@ -31,59 +30,44 @@ router.post('/message', authenticate, chatMessageLimiter, sendMessage);
 router.post('/conversations/:id/handoff', authenticate, customerHandoff);
 router.post('/conversations/:id/reset-ai', authenticate, resetToAi);
 
-// Move chat storage outside publicly accessible /uploads folder to protected data folder
-const DATA_DIR = path.join(__dirname, '../data');
-const CHATS_FILE = path.join(DATA_DIR, 'chats.json');
-const OLD_CHATS_FILE = path.join(__dirname, '../../uploads/chats.json');
-
-// Auto-migrate from public uploads folder if exists
-try {
-  if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-  }
-  if (fs.existsSync(OLD_CHATS_FILE) && !fs.existsSync(CHATS_FILE)) {
-    fs.copyFileSync(OLD_CHATS_FILE, CHATS_FILE);
-    fs.unlinkSync(OLD_CHATS_FILE);
-    console.log('✅ Migrated chats.json from uploads to secure data directory');
-  }
-} catch (migErr) {
-  console.warn('Chat data directory check warning:', migErr.message);
+function toIso(value) {
+  if (!value) return new Date(0).toISOString();
+  return value instanceof Date ? value.toISOString() : String(value);
 }
 
-// Default initial chat thread
-const DEFAULT_CHATS = {
-  threads: [],
-  messages: []
-};
-
-function readChatData() {
-  try {
-    if (!fs.existsSync(CHATS_FILE)) {
-      fs.mkdirSync(path.dirname(CHATS_FILE), { recursive: true });
-      fs.writeFileSync(CHATS_FILE, JSON.stringify(DEFAULT_CHATS, null, 2), 'utf-8');
-      return DEFAULT_CHATS;
-    }
-    const data = fs.readFileSync(CHATS_FILE, 'utf-8');
-    return JSON.parse(data);
-  } catch (err) {
-    console.error('Error reading chats file:', err);
-    return DEFAULT_CHATS;
-  }
+function serializeThread(thread) {
+  return {
+    id: thread.id,
+    customerId: thread.customerId || null,
+    customerName: thread.customerName || 'Client',
+    customerPhone: thread.customerPhone || '',
+    contextType: thread.contextType || 'GENERAL',
+    contextTag: thread.contextTag || '',
+    quoteNumber: thread.quoteNumber || '',
+    requestNumber: thread.requestNumber || '',
+    bookingNumber: thread.bookingNumber || '',
+    vendorId: thread.vendorId || null,
+    city: thread.city || null,
+    cityId: thread.cityId || null,
+    lastMessage: thread.lastMessage || '',
+    lastMessageTime: toIso(thread.lastMessageTime),
+    unreadCountAdmin: thread.unreadCountAdmin || 0,
+    unreadCountCustomer: thread.unreadCountCustomer || 0,
+    createdAt: toIso(thread.createdAt),
+    updatedAt: toIso(thread.updatedAt),
+  };
 }
 
-// Atomic file write to avoid race conditions and file corruption
-function writeChatData(data) {
-  try {
-    const dir = path.dirname(CHATS_FILE);
-    if (!fs.existsSync(dir)) {
-      fs.mkdirSync(dir, { recursive: true });
-    }
-    const tmpFile = `${CHATS_FILE}.${Date.now()}.${Math.random().toString(36).substring(7)}.tmp`;
-    fs.writeFileSync(tmpFile, JSON.stringify(data, null, 2), 'utf-8');
-    fs.renameSync(tmpFile, CHATS_FILE);
-  } catch (err) {
-    console.error('Error atomically writing chats file:', err);
-  }
+function serializeMessage(message) {
+  return {
+    id: message.id,
+    threadId: message.threadId,
+    sender: message.sender,
+    senderName: message.senderName || '',
+    text: message.text,
+    createdAt: toIso(message.createdAt),
+    isRead: !!message.isRead,
+  };
 }
 
 // Validate and sanitize thread ID to prevent injection / path traversal
@@ -114,6 +98,17 @@ function resolveThreadId(body) {
   return 'thread_general';
 }
 
+async function resolveOptionalCity(rawCity) {
+  if (!rawCity || !String(rawCity).trim()) return null;
+  const trimmed = String(rawCity).trim();
+  if (trimmed.toLowerCase() === 'all') return null;
+  const resolved = await resolveCity(trimmed);
+  return {
+    name: resolved.name || trimmed,
+    id: resolved.id || null,
+  };
+}
+
 // GET /api/v1/chat/threads - List chat conversations (Authenticated & Role-Scoped)
 router.get('/threads', optionalAuth, async (req, res) => {
   try {
@@ -122,10 +117,31 @@ router.get('/threads', optionalAuth, async (req, res) => {
     const isVendor = userRole === 'VENDOR' || Boolean(req.query.vendorId);
     const userId = req.user?.id;
     const vendorId = req.query.vendorId || req.user?.vendorId || userId;
-    const data = readChatData();
-    let threads = [...(data.threads || [])];
+
+    const cityResolved = await resolveOptionalCity(req.query.city);
+    const where = {};
+    if (cityResolved) {
+      where.OR = [
+        { city: { equals: cityResolved.name, mode: 'insensitive' } },
+        { city: null },
+        { city: '' },
+      ];
+    }
+
+    let dbThreads = [];
+    try {
+      const rows = await prisma.chatThread.findMany({
+        where,
+        orderBy: { lastMessageTime: 'desc' },
+        take: 200,
+      });
+      dbThreads = rows.map(serializeThread);
+    } catch (dbErr) {
+      console.warn('Could not fetch chat threads:', dbErr.message);
+    }
 
     // Bridge DB SupportConversations (scoped by ownership unless admin)
+    let supportThreads = [];
     try {
       const whereCondition = isAdmin ? {} : (userId ? { customerId: userId } : { id: 'none' });
       const dbConversations = await prisma.supportConversation.findMany({
@@ -143,7 +159,7 @@ router.get('/threads', optionalAuth, async (req, res) => {
         take: 50
       });
 
-      const dbThreads = dbConversations.map(conv => {
+      supportThreads = dbConversations.map(conv => {
         const lastMsg = conv.messages[0];
         const isWaiting = conv.status === 'WAITING_FOR_AGENT';
         const isHuman = conv.status === 'HUMAN_ACTIVE';
@@ -164,14 +180,14 @@ router.get('/threads', optionalAuth, async (req, res) => {
           isDbConversation: true
         };
       });
-
-      // Merge: DB conversations first, then file threads
-      threads = [...dbThreads, ...threads];
     } catch (dbErr) {
       console.warn('Could not fetch DB support conversations for threads:', dbErr.message);
     }
 
-    // Filter file threads if user is not admin
+    // Merge: DB support conversations first, then DB chat threads
+    let threads = [...supportThreads, ...dbThreads];
+
+    // Filter legacy/vendor chat threads if user is not admin
     if (!isAdmin) {
       if (isVendor) {
         threads = threads.filter(t =>
@@ -180,7 +196,11 @@ router.get('/threads', optionalAuth, async (req, res) => {
           (t.contextType === 'VENDOR' && t.vendorId === vendorId)
         );
       } else if (userId) {
-        threads = threads.filter(t => t.isDbConversation || t.customerId === userId || t.customerPhone === req.user?.phoneNumber);
+        threads = threads.filter(
+          t => t.isDbConversation ||
+            t.customerId === userId ||
+            (t.customerPhone && req.user?.phoneNumber && t.customerPhone === req.user.phoneNumber)
+        );
       }
     }
 
@@ -191,6 +211,7 @@ router.get('/threads', optionalAuth, async (req, res) => {
 
     res.json({ success: true, data: threads, total: threads.length });
   } catch (error) {
+    console.error('Fetch chat threads error:', error);
     res.status(500).json({ success: false, message: 'Failed to fetch chat threads' });
   }
 });
@@ -242,12 +263,18 @@ router.get('/threads/:threadId/messages', optionalAuth, async (req, res) => {
     }
 
     if (threadMessages.length === 0) {
-      const data = readChatData();
-      const thread = (data.threads || []).find(t => t.id === threadId);
-      if (thread && !isAdmin && thread.customerId && thread.customerId !== userId) {
+      const thread = await prisma.chatThread.findUnique({ where: { id: threadId } });
+      if (!thread) {
+        return res.status(404).json({ success: false, message: 'Chat thread not found' });
+      }
+      if (!isAdmin && thread.customerId && thread.customerId !== userId) {
         return res.status(403).json({ success: false, message: 'Access denied to this thread' });
       }
-      threadMessages = (data.messages || []).filter(m => m.threadId === threadId);
+      const messages = await prisma.chatMessage.findMany({
+        where: { threadId },
+        orderBy: { createdAt: 'asc' },
+      });
+      threadMessages = messages.map(serializeMessage);
     }
 
     res.json({
@@ -257,6 +284,7 @@ router.get('/threads/:threadId/messages', optionalAuth, async (req, res) => {
       total: threadMessages.length
     });
   } catch (error) {
+    console.error('Fetch chat messages error:', error);
     res.status(500).json({ success: false, message: 'Failed to fetch messages' });
   }
 });
@@ -366,15 +394,15 @@ router.post('/messages', optionalAuth, chatMessageLimiter, async (req, res) => {
         });
       }
     } catch (dbErr) {
-      // not a uuid, continue to file
+      // not a uuid, continue to ChatThread table
     }
 
-    const data = readChatData();
+    const now = new Date();
+    const cleanText = text.trim();
+    const rawCity = req.body.city || req.body.locationCity || req.body.cityName;
+    const cityResolved = await resolveOptionalCity(rawCity);
 
-    // Find or create thread
-    let thread = (data.threads || []).find(t => t.id === threadId);
-    const nowIso = new Date().toISOString();
-
+    let thread = await prisma.chatThread.findUnique({ where: { id: threadId } });
     if (!thread) {
       let derivedTag = contextTag || 'Technical Consultation';
       if (quoteNumber) derivedTag = `Quotation #${quoteNumber}`;
@@ -383,52 +411,70 @@ router.post('/messages', optionalAuth, chatMessageLimiter, async (req, res) => {
         derivedTag = `${customerName || 'Vendor'} (Partner Desk)`;
       }
 
-      thread = {
-        id: threadId,
-        customerName: customerName || (effectiveSender === 'vendor' ? (senderName || 'Vendor Partner') : 'Client'),
-        customerPhone: customerPhone || '',
-        contextType: contextType || (effectiveSender === 'vendor' ? 'VENDOR' : (quoteNumber ? 'QUOTATION' : requestNumber ? 'REQUEST' : 'GENERAL')),
-        contextTag: derivedTag,
-        quoteNumber: quoteNumber || '',
-        requestNumber: requestNumber || '',
-        bookingNumber: bookingNumber || '',
-        vendorId: vendorId || (threadId.startsWith('thread_vendor_') ? threadId.replace('thread_vendor_', '') : null),
-        lastMessage: text.trim(),
-        lastMessageTime: nowIso,
-        unreadCountAdmin: effectiveSender !== 'admin' ? 1 : 0,
-        unreadCountCustomer: effectiveSender === 'admin' ? 1 : 0,
-        createdAt: nowIso
-      };
-      data.threads.unshift(thread);
+      thread = await prisma.chatThread.create({
+        data: {
+          id: threadId,
+          customerId: req.user?.id || null,
+          customerName: customerName || (effectiveSender === 'vendor' ? (senderName || 'Vendor Partner') : 'Client'),
+          customerPhone: customerPhone || '',
+          contextType: contextType || (effectiveSender === 'vendor' ? 'VENDOR' : (quoteNumber ? 'QUOTATION' : (requestNumber ? 'REQUEST' : 'GENERAL'))),
+          contextTag: derivedTag,
+          quoteNumber: quoteNumber || '',
+          requestNumber: requestNumber || '',
+          bookingNumber: bookingNumber || '',
+          vendorId: vendorId || (threadId.startsWith('thread_vendor_') ? threadId.replace('thread_vendor_', '') : null),
+          city: cityResolved?.name || null,
+          cityId: cityResolved?.id || null,
+          lastMessage: cleanText,
+          lastMessageTime: now,
+          unreadCountAdmin: effectiveSender !== 'admin' ? 1 : 0,
+          unreadCountCustomer: effectiveSender === 'admin' ? 1 : 0,
+        },
+      });
     } else {
-      thread.lastMessage = text.trim();
-      thread.lastMessageTime = nowIso;
+      const updateData = {
+        lastMessage: cleanText,
+        lastMessageTime: now,
+      };
       if (effectiveSender === 'admin') {
-        thread.unreadCountCustomer = (thread.unreadCountCustomer || 0) + 1;
-        thread.unreadCountAdmin = 0;
+        updateData.unreadCountCustomer = (thread.unreadCountCustomer || 0) + 1;
+        updateData.unreadCountAdmin = 0;
       } else {
-        thread.unreadCountAdmin = (thread.unreadCountAdmin || 0) + 1;
+        updateData.unreadCountAdmin = (thread.unreadCountAdmin || 0) + 1;
       }
       if (customerName && (!thread.customerName || thread.customerName === 'Client')) {
-        thread.customerName = customerName;
+        updateData.customerName = customerName;
       }
-      if (vendorId) thread.vendorId = vendorId;
-      if (contextType) thread.contextType = contextType;
+      if (vendorId) updateData.vendorId = vendorId;
+      if (contextType) updateData.contextType = contextType;
+      if (cityResolved) {
+        updateData.city = cityResolved.name;
+        updateData.cityId = cityResolved.id;
+      }
+      if (req.user?.id && !thread.customerId) {
+        updateData.customerId = req.user.id;
+      }
+
+      thread = await prisma.chatThread.update({
+        where: { id: threadId },
+        data: updateData,
+      });
     }
 
-    // Create Message Object
-    const newMessage = {
-      id: `msg_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
-      threadId,
-      sender: effectiveSender,
-      senderName: senderName || (effectiveSender === 'admin' ? 'Admin Desk' : (effectiveSender === 'vendor' ? 'Vendor Desk' : 'Client')),
-      text: text.trim(),
-      createdAt: nowIso,
-      isRead: false
-    };
+    const newRow = await prisma.chatMessage.create({
+      data: {
+        id: `msg_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+        threadId,
+        sender: effectiveSender,
+        senderName: senderName || (effectiveSender === 'admin' ? 'Admin Desk' : (effectiveSender === 'vendor' ? 'Vendor Desk' : 'Client')),
+        text: cleanText,
+        createdAt: now,
+        isRead: false,
+      },
+    });
 
-    data.messages.push(newMessage);
-    writeChatData(data);
+    const newMessage = serializeMessage(newRow);
+    const serializedThread = serializeThread(thread);
 
     // Real-Time Socket.io Broadcast
     const io = req.app.get('io');
@@ -438,20 +484,21 @@ router.post('/messages', optionalAuth, chatMessageLimiter, async (req, res) => {
       // Also broadcast to admin room and global
       io.to('admin').emit('new_message', newMessage);
       io.emit('new_message', newMessage);
-      io.emit('thread_updated', { thread, message: newMessage });
+      io.emit('thread_updated', { thread: serializedThread, message: newMessage });
     }
 
     // If Admin replied, generate notification for customer app
     if (effectiveSender === 'admin') {
       try {
         const { addNotification } = require('./notifications');
-        const snippet = text.trim().length > 100 ? text.trim().substring(0, 97) + '...' : text.trim();
-        addNotification({
+        const snippet = cleanText.length > 100 ? cleanText.substring(0, 97) + '...' : cleanText;
+        await addNotification({
           title: `💬 New Message from ${senderName || 'Support Team'}`,
           description: snippet,
           type: 'CHAT',
           referenceId: threadId,
-          meta: { threadId }
+          meta: { threadId },
+          city: serializedThread.city || undefined,
         });
       } catch (errNotif) {
         console.error('Failed to dispatch notification for chat message:', errNotif);
@@ -469,35 +516,37 @@ router.post('/messages', optionalAuth, chatMessageLimiter, async (req, res) => {
 });
 
 // PATCH /api/v1/chat/threads/:threadId/read - Mark messages as read
-router.patch('/threads/:threadId/read', (req, res) => {
+router.patch('/threads/:threadId/read', async (req, res) => {
   try {
     const threadId = sanitizeThreadId(req.params.threadId);
     if (!threadId) {
       return res.status(400).json({ success: false, message: 'Invalid thread ID format' });
     }
     const { reader } = req.body; // 'admin' or 'customer'
-    const data = readChatData();
+    const isAdminReader = reader === 'admin';
 
-    const thread = (data.threads || []).find(t => t.id === threadId);
+    const thread = await prisma.chatThread.findUnique({ where: { id: threadId } });
+    const ops = [];
     if (thread) {
-      if (reader === 'admin') {
-        thread.unreadCountAdmin = 0;
-      } else {
-        thread.unreadCountCustomer = 0;
-      }
+      ops.push(
+        prisma.chatThread.update({
+          where: { id: threadId },
+          data: isAdminReader ? { unreadCountAdmin: 0 } : { unreadCountCustomer: 0 },
+        })
+      );
     }
-
-    (data.messages || []).forEach(m => {
-      if (m.threadId === threadId) {
-        if (reader === 'admin' && (m.sender === 'customer' || m.sender === 'vendor')) {
-          m.isRead = true;
-        } else if ((reader === 'customer' || reader === 'vendor') && m.sender === 'admin') {
-          m.isRead = true;
-        }
-      }
-    });
-
-    writeChatData(data);
+    ops.push(
+      prisma.chatMessage.updateMany({
+        where: {
+          threadId,
+          ...(isAdminReader
+            ? { sender: { in: ['customer', 'vendor'] } }
+            : { sender: 'admin' }),
+        },
+        data: { isRead: true },
+      })
+    );
+    await prisma.$transaction(ops);
 
     const io = req.app.get('io');
     if (io) {
@@ -507,9 +556,9 @@ router.patch('/threads/:threadId/read', (req, res) => {
 
     res.json({ success: true, message: 'Messages marked as read' });
   } catch (error) {
+    console.error('Mark chat read error:', error);
     res.status(500).json({ success: false, message: 'Failed to mark messages as read' });
   }
 });
 
 module.exports = router;
-module.exports.readChatData = readChatData;

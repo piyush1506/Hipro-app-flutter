@@ -1,5 +1,6 @@
 const prisma = require('../prisma');
 const { addNotification } = require('../routes/notifications');
+const { resolveCity } = require('../utils/city');
 
 // ==========================================
 // VENDOR CONTROLLER - Full vendor management
@@ -56,17 +57,25 @@ const getVendors = async (req, res) => {
     const where = {};
     const andConditions = [];
 
-    if (city) where.city = city;
+    if (city && String(city).trim() && String(city).trim().toLowerCase() !== 'all') {
+      const resolvedCity = await resolveCity(city);
+      const cityName = resolvedCity.name || String(city).trim();
+      const cityOr = [{ city: { equals: cityName, mode: 'insensitive' } }];
+      if (resolvedCity.id) cityOr.push({ cityId: resolvedCity.id });
+      andConditions.push({ OR: cityOr });
+    }
     if (state) where.state = state;
     
     // Vendor Type filter (MATERIAL, LABOR, BOTH)
     if (vendorType && vendorType.toUpperCase() !== 'ALL') {
       const typeUpper = vendorType.toUpperCase();
       if (typeUpper === 'MATERIAL' || typeUpper === 'LABOR') {
-        where.OR = [
-          { vendorType: typeUpper },
-          { vendorType: 'BOTH' }
-        ];
+        andConditions.push({
+          OR: [
+            { vendorType: typeUpper },
+            { vendorType: 'BOTH' }
+          ]
+        });
       } else {
         where.vendorType = typeUpper;
       }
@@ -307,6 +316,23 @@ const createVendor = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Name, business name, phone, city, and specialization are required' });
     }
 
+    // Canonicalize city against City master and keep cityId in sync
+    let resolvedVendorCity = await resolveCity(city);
+    if ((!resolvedVendorCity.name || !resolvedVendorCity.exists) && cityId) {
+      const cityById = await prisma.city.findUnique({ where: { id: cityId }, select: { id: true, name: true } });
+      if (cityById) {
+        resolvedVendorCity = { name: cityById.name, id: cityById.id, all: false, exists: true };
+      }
+    }
+    if (!resolvedVendorCity.exists) {
+      return res.status(400).json({
+        success: false,
+        message: `City "${String(city).trim()}" is not configured. Please select a valid operational city.`
+      });
+    }
+    const vendorCity = resolvedVendorCity.name;
+    const vendorCityId = resolvedVendorCity.id;
+
     const validCapacity = ['SMALL', 'MEDIUM', 'LARGE'].includes((capacity || 'SMALL').toUpperCase())
       ? (capacity || 'SMALL').toUpperCase()
       : 'SMALL';
@@ -331,8 +357,8 @@ const createVendor = async (req, res) => {
         phone,
         email: email || null,
         state: state || null,
-        city,
-        cityId: cityId || null,
+        city: vendorCity,
+        cityId: vendorCityId,
         category: determinedCategory,
         specialization,
         experience: experience || null,
@@ -391,8 +417,6 @@ const updateVendor = async (req, res) => {
       phone: phone || undefined,
       email: email || null,
       state: state !== undefined ? state : undefined,
-      city: city || undefined,
-      cityId: cityId !== undefined ? cityId : undefined,
       category: category || undefined,
       specialization: specialization || undefined,
       experience: experience || undefined,
@@ -405,6 +429,30 @@ const updateVendor = async (req, res) => {
       laborCategories: Array.isArray(laborCategories) ? laborCategories : undefined,
       gstinNumber: gstinNumber !== undefined ? (gstinNumber ? gstinNumber.trim().toUpperCase() : null) : undefined
     };
+
+    // Canonicalize city updates whenever city or cityId is supplied
+    if (city !== undefined && String(city).trim()) {
+      const resolved = await resolveCity(city);
+      if (!resolved.exists) {
+        return res.status(400).json({
+          success: false,
+          message: `City "${String(city).trim()}" is not configured. Please select a valid operational city.`
+        });
+      }
+      updateData.city = resolved.name;
+      updateData.cityId = resolved.id;
+    } else if (cityId !== undefined) {
+      if (!cityId) {
+        updateData.cityId = null;
+      } else {
+        const cityById = await prisma.city.findUnique({ where: { id: cityId }, select: { id: true, name: true } });
+        if (!cityById) {
+          return res.status(400).json({ success: false, message: 'Invalid cityId' });
+        }
+        updateData.cityId = cityById.id;
+        updateData.city = cityById.name;
+      }
+    }
 
     if (capacity) {
       const upperCap = capacity.toUpperCase();

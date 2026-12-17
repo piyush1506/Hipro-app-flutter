@@ -71,7 +71,8 @@ router.get('/', authenticate, async (req, res) => {
     }
 
     if (city && city !== 'ALL' && city !== 'All') {
-      additionalFilters.push({ city: { equals: city, mode: 'insensitive' } });
+      const resolvedCityFilter = await resolveCity(city);
+      additionalFilters.push({ city: { equals: resolvedCityFilter.name || city.trim(), mode: 'insensitive' } });
     }
 
     if (serviceId && serviceId !== 'ALL') {
@@ -259,6 +260,13 @@ router.post('/', authenticate, async (req, res) => {
     // Canonicalize city against City master so bookings are city-linked consistently
     const resolvedBookingCity = await resolveCity(city);
     const bookingCity = resolvedBookingCity.name || String(city).trim();
+    const bookingCityId = resolvedBookingCity.id || null;
+    if (!resolvedBookingCity.exists) {
+      return res.status(400).json({
+        success: false,
+        message: `City "${bookingCity}" is not configured. Please choose a valid operational city.`
+      });
+    }
 
     // Require complete Razorpay payment credentials including cryptographic signature
     if (!razorpayPaymentId || !razorpayOrderId || !razorpaySignature) {
@@ -553,6 +561,7 @@ router.post('/', authenticate, async (req, res) => {
           customerPhone: customerPhone.trim(),
           customerAddress: customerAddress.trim(),
           city: bookingCity,
+          cityId: bookingCityId,
           pincode: pincode ? pincode.trim() : null,
           landmark: landmark ? landmark.trim() : null,
           latitude: latitude ? parseFloat(latitude) : null,
@@ -601,6 +610,7 @@ router.post('/', authenticate, async (req, res) => {
             subServiceName: subService.titleEn,
             issueDescription: `Prepaid Direct Booking: ${subService.titleEn} (₹${totalAmount})`,
             city: bookingCity,
+            cityId: bookingCityId,
             latitude: latitude ? parseFloat(latitude) : null,
             longitude: longitude ? parseFloat(longitude) : null,
             preferredDate: scheduledDate.trim(),
@@ -757,7 +767,7 @@ const handleAssignTechnician = async (req, res) => {
 
     // Real-Time Notification dispatched to customer's app
     try {
-      addNotification({
+      await addNotification({
         title: 'Technician Assigned',
         description: `${updated.technicianName} (${updated.technicianRole}) has been assigned to your instant booking #${updated.bookingNumber}. Contact: ${updated.technicianPhone}`,
         type: 'BOOKING',
@@ -766,6 +776,7 @@ const handleAssignTechnician = async (req, res) => {
         requestId: updated.id,
         projectName: updated.subServiceName,
         location: `${updated.customerAddress}, ${updated.city}`,
+        city: updated.city,
         technicianName: updated.technicianName,
         technicianPhone: updated.technicianPhone,
         technicianRole: updated.technicianRole,

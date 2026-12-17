@@ -1,4 +1,5 @@
 const prisma = require('../prisma');
+const { resolveCity, detectCityFromText, cleanCityName, cityMatches } = require('../utils/city');
 
 /**
  * Generate human-friendly Lead Number: LEAD-YYMMDD-XXXX
@@ -59,7 +60,11 @@ async function listLeads(req, res) {
     // Explicit query filters
     if (status && !where.status) where.status = status;
     if (source) where.source = source.toUpperCase();
-    if (city) where.city = { contains: city, mode: 'insensitive' };
+    if (city && String(city).trim() && String(city).trim().toLowerCase() !== 'all') {
+      const resolved = await resolveCity(city);
+      const cityName = resolved.name || cleanCityName(city);
+      where.city = { equals: cityName, mode: 'insensitive' };
+    }
     if (assignedToId) where.assignedToId = assignedToId;
     if (verifiedById) where.verifiedById = verifiedById;
 
@@ -111,9 +116,11 @@ async function listLeads(req, res) {
       })
     ]);
 
-    // Stage counts for Kanban / Quick Filters
+    // Stage counts for Kanban / Quick Filters (scoped to the same city/source/role filters)
+    const { status: _statusFilterForCounts, ...stageCountWhere } = where;
     const stageCounts = await prisma.lead.groupBy({
       by: ['status'],
+      where: stageCountWhere,
       _count: { status: true }
     });
 
@@ -245,6 +252,47 @@ async function createLead(req, res) {
       });
     }
 
+    // Canonicalize city: explicit city -> match from address text -> configured fallback
+    let resolvedCity = city ? await resolveCity(city) : null;
+    if (!resolvedCity || !resolvedCity.name) {
+      const detected = await detectCityFromText(`${location || ''} ${customerAddress || ''}`);
+      resolvedCity = detected || await resolveCity('Bhilwara');
+    }
+    const leadCity = resolvedCity.name || cleanCityName(city) || 'Bhilwara';
+    const leadCityId = resolvedCity.id || null;
+
+    // Validate that the requested service / subservice is available in this city
+    if (serviceId) {
+      const service = await prisma.service.findUnique({
+        where: { id: serviceId },
+        select: { name: true, cities: true }
+      });
+      if (service && !cityMatches(service.cities, leadCity)) {
+        return res.status(400).json({
+          success: false,
+          message: `Service "${service.name}" is not available in ${leadCity}.`
+        });
+      }
+    }
+    if (subServiceId) {
+      const subService = await prisma.subService.findUnique({
+        where: { id: subServiceId },
+        include: { service: { select: { name: true, cities: true } } }
+      });
+      if (subService && !cityMatches(subService.cities, leadCity)) {
+        return res.status(400).json({
+          success: false,
+          message: `Sub-service "${subService.titleEn}" is not available in ${leadCity}.`
+        });
+      }
+      if (subService?.service && !cityMatches(subService.service.cities, leadCity)) {
+        return res.status(400).json({
+          success: false,
+          message: `Service "${subService.service.name}" is not available in ${leadCity}.`
+        });
+      }
+    }
+
     const leadNumber = generateLeadNumber();
 
     const newLead = await prisma.lead.create({
@@ -263,7 +311,8 @@ async function createLead(req, res) {
         propertyType: propertyType || null,
         propertySize: propertySize || null,
         location: location || customerAddress || null,
-        city: city || 'Bhilwara',
+        city: leadCity,
+        cityId: leadCityId,
         preferredDate: preferredDate || null,
         preferredTime: preferredTime || null,
         status: 'NEW',

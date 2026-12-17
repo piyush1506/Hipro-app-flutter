@@ -40,10 +40,12 @@ router.get('/partners', async (req, res) => {
         const where = { isActive: true };
 
         if (city && city.toLowerCase() !== 'all') {
-            where.cityName = {
-                equals: city.trim(),
-                mode: 'insensitive'
-            };
+            const resolvedPartnerCity = await resolveCity(city);
+            const partnerCityName = resolvedPartnerCity.name || city.trim();
+            where.OR = [
+                { cityName: { equals: partnerCityName, mode: 'insensitive' } },
+                ...(resolvedPartnerCity.id ? [{ cityId: resolvedPartnerCity.id }] : []),
+            ];
         }
 
         const partners = await prisma.partner.findMany({

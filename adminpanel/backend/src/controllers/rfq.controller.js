@@ -1,4 +1,5 @@
 const prisma = require('../prisma');
+const { resolveCity, cityMatches } = require('../utils/city');
 
 function generateRFQNumber() {
   const dateStr = new Date().toISOString().slice(2, 10).replace(/-/g, '');
@@ -57,12 +58,35 @@ async function sendRFQ(req, res) {
       });
     }
 
-    // Create RFQs for each selected vendor
+    // Resolve the parent lead's city so RFQs inherit the canonical city
+    const parentLead = parentLeadId
+      ? await prisma.lead.findUnique({
+          where: { id: parentLeadId },
+          select: { id: true, city: true, cityId: true }
+        })
+      : null;
+    let rfqCity = parentLead?.city || null;
+    let rfqCityId = parentLead?.cityId || null;
+    if (!rfqCityId && rfqCity) {
+      const resolvedRfqCity = await resolveCity(rfqCity);
+      if (resolvedRfqCity.name) rfqCity = resolvedRfqCity.name;
+      rfqCityId = resolvedRfqCity.id || null;
+    }
+
+    // Create RFQs for each selected vendor (city guard: vendor must serve the lead's city)
     const createdRFQs = [];
+    const skippedVendors = [];
     for (const vendorId of vendorIds) {
       // Check if vendor exists
       const vendor = await prisma.vendor.findUnique({ where: { id: vendorId } });
       if (!vendor) continue;
+
+      if (rfqCity && vendor.city && String(vendor.city).trim().toLowerCase() !== 'all') {
+        if (!cityMatches([vendor.city], rfqCity)) {
+          skippedVendors.push({ vendorId, vendorName: vendor.businessName || vendor.name, reason: `Vendor city (${vendor.city}) does not match lead city (${rfqCity})` });
+          continue;
+        }
+      }
 
       const rfq = await prisma.rFQ.create({
         data: {
@@ -72,6 +96,8 @@ async function sendRFQ(req, res) {
           laborRequirementId: !isMaterial ? requirementId : null,
           sentById: staffId,
           vendorId,
+          city: rfqCity,
+          cityId: rfqCityId,
           status: 'SENT',
           expiresAt: expiresAt ? new Date(expiresAt) : null
         },
@@ -95,6 +121,22 @@ async function sendRFQ(req, res) {
           });
         }
       } catch (e) {}
+    }
+
+    if (createdRFQs.length === 0) {
+      // Roll back requirement status when no RFQ could be created
+      if (isMaterial) {
+        await prisma.materialRequirement.update({ where: { id: requirementId }, data: { status: 'PENDING' } }).catch(() => {});
+      } else {
+        await prisma.laborRequirement.update({ where: { id: requirementId }, data: { status: 'PENDING' } }).catch(() => {});
+      }
+      return res.status(400).json({
+        success: false,
+        message: skippedVendors.length > 0
+          ? `No selected vendor matches the lead city${rfqCity ? ` (${rfqCity})` : ''}`
+          : 'No valid vendors found for RFQ',
+        skippedVendors
+      });
     }
 
     // Update parent Lead status to PROCUREMENT_IN_PROGRESS if still in REQUIREMENTS_CREATED
@@ -121,7 +163,8 @@ async function sendRFQ(req, res) {
     return res.status(201).json({
       success: true,
       message: `RFQs successfully sent to ${createdRFQs.length} vendor(s)`,
-      rfqs: createdRFQs
+      rfqs: createdRFQs,
+      ...(skippedVendors.length > 0 ? { skippedVendors } : {})
     });
   } catch (error) {
     console.error('Send RFQ error:', error);

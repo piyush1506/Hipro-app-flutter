@@ -60,9 +60,34 @@ function cityMatches(cities, cityName) {
   return cities.some((c) => cleanCityName(c).toLowerCase() === target);
 }
 
+/**
+ * Finds a configured City name mentioned inside free-text address/location.
+ * Returns the same shape as resolveCity, or null when nothing matches.
+ */
+async function detectCityFromText(text) {
+  const cleaned = cleanCityName(text);
+  if (!cleaned) return null;
+  try {
+    const cities = await prisma.city.findMany({
+      select: { id: true, name: true },
+      orderBy: { name: 'asc' },
+    });
+    const haystack = cleaned.toLowerCase();
+    const match = cities.find((c) => {
+      const name = cleanCityName(c.name).toLowerCase();
+      return name && haystack.includes(name);
+    });
+    if (match) return { name: match.name, id: match.id, all: false, exists: true };
+  } catch (err) {
+    console.warn('City text detection warning:', err.message);
+  }
+  return null;
+}
+
 module.exports = {
   cleanCityName,
   resolveCity,
   resolveCityList,
   cityMatches,
+  detectCityFromText,
 };
