@@ -104,6 +104,44 @@ class DirectBookingModel {
   bool get isAssigned =>
       technicianName != null && technicianName!.trim().isNotEmpty;
 
+  bool get isEmergency {
+    final slotLower = scheduledSlot.toLowerCase();
+    final notesLower = (notes ?? '').toLowerCase();
+    if (slotLower.contains('emergency') ||
+        slotLower.contains('urgent') ||
+        notesLower.contains('emergency') ||
+        notesLower.contains('urgent')) {
+      return true;
+    }
+    if (customFieldAnswers != null) {
+      final flag = customFieldAnswers!['isEmergency'] ??
+          customFieldAnswers!['emergency'];
+      if (flag == true || flag?.toString().toLowerCase() == 'true') {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /// True when this booking was placed as an instant (on-demand) booking,
+  /// e.g. via cart instant checkout or flagged as emergency/urgent.
+  bool get isInstantBooking {
+    final notesLower = (notes ?? '').toLowerCase();
+    if (notesLower.contains('instant booking') ||
+        notesLower.contains('instant')) {
+      return true;
+    }
+    return isEmergency;
+  }
+
+  /// Reads a date field that the backend may send as `created_at` or as
+  /// `createdAt`, and falls back to now when the value is unusable.
+  static DateTime _parseDate(dynamic raw) {
+    if (raw == null) return DateTime.now();
+    final parsed = DateTime.tryParse(raw.toString());
+    return parsed ?? DateTime.now();
+  }
+
   factory DirectBookingModel.fromJson(Map<String, dynamic> json) {
     return DirectBookingModel(
       id: json['id']?.toString() ?? '',
@@ -150,7 +188,9 @@ class DirectBookingModel {
       razorpayPaymentId: json['razorpayPaymentId']?.toString(),
       notes: json['notes']?.toString(),
       cancelReason: json['cancelReason']?.toString(),
-      statusHistory: json['statusHistory'] as List<dynamic>?,
+      statusHistory: json['statusHistory'] is List
+          ? List<dynamic>.from(json['statusHistory'] as List)
+          : null,
       refundStatus:
           json['refundStatus']?.toString().toUpperCase() ?? '',
       refundAmount: (json['refundAmount'] as num?)?.toDouble() ?? 0.0,
@@ -160,9 +200,7 @@ class DirectBookingModel {
       ratedAt: json['ratedAt'] != null
           ? DateTime.tryParse(json['ratedAt'].toString())
           : null,
-      createdAt: json['created_at'] != null
-          ? DateTime.tryParse(json['created_at'].toString()) ?? DateTime.now()
-          : DateTime.now(),
+      createdAt: _parseDate(json['created_at'] ?? json['createdAt']),
     );
   }
 

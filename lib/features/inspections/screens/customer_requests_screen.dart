@@ -203,7 +203,65 @@ class _CustomerRequestsScreenState extends State<CustomerRequestsScreen> {
           ),
           body: RefreshIndicator(
             onRefresh: () => appState.fetchRequests(),
-            child: requests.isEmpty
+            child: requests.isEmpty && appState.requestsError != null
+                ? ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 60),
+                    children: [
+                      Center(
+                        child: Container(
+                          width: 80,
+                          height: 80,
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFEF4444).withValues(alpha: 0.08),
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(
+                            Icons.cloud_off_rounded,
+                            size: 40,
+                            color: Color(0xFFEF4444),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 20),
+                      const Text(
+                        'Could Not Load Requests',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF0F172A),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        appState.requestsError!,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontSize: 13.5,
+                          color: Color(0xFF64748B),
+                          height: 1.5,
+                        ),
+                      ),
+                      const SizedBox(height: 28),
+                      Center(
+                        child: ElevatedButton.icon(
+                          onPressed: () => appState.fetchRequests(),
+                          icon: const Icon(Icons.refresh_rounded, size: 18),
+                          label: const Text('Try Again'),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFF2563EB),
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  )
+                : requests.isEmpty
                 ? ListView(
                     physics: const AlwaysScrollableScrollPhysics(),
                     padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 60),
@@ -256,7 +314,7 @@ class _CustomerRequestsScreenState extends State<CustomerRequestsScreen> {
                           icon: const Icon(Icons.add_rounded, size: 18),
                           label: const Text('Book New Inspection'),
                           style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFF0F172A),
+                            backgroundColor: const Color(0xFF2563EB),
                             foregroundColor: Colors.white,
                             padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
                             shape: RoundedRectangleBorder(
@@ -617,7 +675,7 @@ class _CustomerRequestsScreenState extends State<CustomerRequestsScreen> {
                                       style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
                                     ),
                                     style: ElevatedButton.styleFrom(
-                                      backgroundColor: const Color(0xFF0F172A),
+                                      backgroundColor: const Color(0xFF2563EB),
                                       foregroundColor: Colors.white,
                                       elevation: 0,
                                       padding: const EdgeInsets.symmetric(vertical: 10),
@@ -664,11 +722,11 @@ class _CustomerRequestsScreenState extends State<CustomerRequestsScreen> {
                                   const SizedBox(width: 6),
                                   ElevatedButton(
                                     onPressed: () {
-                                      MainNavScreen.switchTab(context, 2);
+                                      MainNavScreen.switchTab(context, 2, section: 2);
                                       Navigator.of(context).pop();
                                     },
                                     style: ElevatedButton.styleFrom(
-                                      backgroundColor: const Color.fromARGB(255, 134, 133, 136),
+                                      backgroundColor: const Color(0xFF1864E8),
                                       foregroundColor: Colors.white,
                                       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
                                       minimumSize: Size.zero,

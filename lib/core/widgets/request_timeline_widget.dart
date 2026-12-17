@@ -115,32 +115,32 @@ class RequestTimelineWidget extends StatelessWidget {
 
     final List<_TimelineStep> steps = [
       _TimelineStep(
-        title: 'Request Logged & Evidence Saved',
-        subtitle: 'Site details, property measurements & evidence photos registered.',
+        title: 'Request Logged',
+        subtitle: 'Details & photos saved.',
         icon: Icons.assignment_turned_in_rounded,
         timeText: _formatDate(request.createdAt),
       ),
       if (isAuditCase)
         _TimelineStep(
-          title: 'Specialist Site Audit Visit',
+          title: 'Site Audit Visit',
           subtitle: request.preferredDate.isNotEmpty
-              ? 'On-site technical inspection booked for ${request.preferredDate} (${request.preferredTime.isNotEmpty ? request.preferredTime : "Standard Slot"}).'
-              : 'Senior engineer dispatched for physical core assessment and moisture reading.',
+              ? 'Scheduled for ${request.preferredDate}.'
+              : 'Engineer site visit.',
           icon: Icons.person_pin_circle_rounded,
-          timeText: currentIndex >= 1 ? 'Site Auditor Assigned' : 'Audit Pending',
+          timeText: currentIndex >= 1 ? 'Auditor Assigned' : 'Pending',
         )
       else
         _TimelineStep(
-          title: 'Technical Review & Estimation',
-          subtitle: 'Engineering desk analyzing damage photos & specs to prepare itemized BOQ (Digital review - no physical audit needed).',
+          title: 'Technical Review',
+          subtitle: 'Reviewing photos & scope.',
           icon: Icons.analytics_outlined,
-          timeText: currentIndex >= 1 ? 'Technical Desk Reviewing' : null,
+          timeText: currentIndex >= 1 ? 'Under Review' : null,
         ),
       _TimelineStep(
-        title: 'Itemized Quotation Ready',
-        subtitle: 'Comprehensive bill of quantities (BOQ) with materials, labor & pricing breakdown.',
+        title: 'Quotation Ready',
+        subtitle: 'Itemized price breakdown.',
         icon: Icons.receipt_long_rounded,
-        timeText: currentIndex >= 2 ? 'BOQ Pricing Calculated' : null,
+        timeText: currentIndex >= 2 ? 'Quote Ready' : null,
         actionWidget: (currentIndex >= 2 || matchedQuote != null)
             ? InkWell(
                 onTap: () async {
@@ -177,15 +177,8 @@ class RequestTimelineWidget extends StatelessWidget {
                   margin: const EdgeInsets.only(top: 8),
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
                   decoration: BoxDecoration(
-                    color: const Color.fromARGB(255, 65, 53, 85),
+                    color: const Color(0xFF2563EB),
                     borderRadius: BorderRadius.circular(8),
-                    boxShadow: [
-                      BoxShadow(
-                        color: const Color.fromARGB(255, 38, 37, 41).withValues(alpha: 0.25),
-                        blurRadius: 6,
-                        offset: const Offset(0, 2),
-                      ),
-                    ],
                   ),
                   child: const Row(
                     mainAxisSize: MainAxisSize.min,
@@ -193,7 +186,7 @@ class RequestTimelineWidget extends StatelessWidget {
                       Icon(Icons.visibility_rounded, color: Colors.white, size: 14),
                       SizedBox(width: 6),
                       Text(
-                        'View Itemized Quote',
+                        'View Quote',
                         style: TextStyle(
                           color: Colors.white,
                           fontSize: 12,
@@ -209,27 +202,27 @@ class RequestTimelineWidget extends StatelessWidget {
             : null,
       ),
       _TimelineStep(
-        title: 'Approval & Crew Mobilization',
+        title: 'Crew Scheduled',
         subtitle: request.preferredDate.isNotEmpty
-            ? 'Scheduled for ${request.preferredDate} (${request.preferredTime.isNotEmpty ? request.preferredTime : "Standard Slot"}).'
-            : 'Advance secured. Specialized application team and chemicals dispatched.',
+            ? 'For ${request.preferredDate}.'
+            : 'Team assigned.',
         icon: Icons.local_shipping_rounded,
-        timeText: currentIndex >= 3 ? 'Crew Scheduled' : null,
+        timeText: currentIndex >= 3 ? 'Scheduled' : null,
       ),
       _TimelineStep(
-        title: 'Site Execution & Work Completion',
-        subtitle: 'Surface prep, application, quality testing & final site handover.',
+        title: 'Work Completed',
+        subtitle: 'Execution & handover.',
         icon: Icons.task_alt_rounded,
-        timeText: currentIndex == 4 ? 'Work Completed' : null,
+        timeText: currentIndex == 4 ? 'Completed' : null,
       ),
     ];
 
     if (isCancelled) {
       return Container(
-        padding: const EdgeInsets.all(18),
+        padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
           color: const Color(0xFFFEF2F2),
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(16),
           border: Border.all(color: const Color(0xFFFCA5A5)),
         ),
         child: Row(
@@ -240,7 +233,7 @@ class RequestTimelineWidget extends StatelessWidget {
                 color: Color(0xFFEF4444),
                 shape: BoxShape.circle,
               ),
-              child: const Icon(Icons.cancel_rounded, color: Colors.white, size: 24),
+              child: const Icon(Icons.cancel_rounded, color: Colors.white, size: 22),
             ),
             const SizedBox(width: 14),
             const Expanded(
@@ -248,17 +241,17 @@ class RequestTimelineWidget extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Request Cancelled / Closed',
+                    'Request Cancelled',
                     style: TextStyle(
                       color: Color(0xFF991B1B),
                       fontSize: 15,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
-                  SizedBox(height: 3),
+                  SizedBox(height: 2),
                   Text(
-                    'This request was marked cancelled. Feel free to submit a new service request anytime.',
-                    style: TextStyle(color: Color(0xFFB91C1C), fontSize: 12, height: 1.35),
+                    'Submit a new request anytime.',
+                    style: TextStyle(color: Color(0xFFB91C1C), fontSize: 12),
                   ),
                 ],
               ),
@@ -269,18 +262,11 @@ class RequestTimelineWidget extends StatelessWidget {
     }
 
     return Container(
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(color: const Color(0xFFE2E8F0)),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFF0F172A).withValues(alpha: 0.03),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
-          ),
-        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -289,15 +275,17 @@ class RequestTimelineWidget extends StatelessWidget {
           Row(
             children: [
               Container(
-                padding: const EdgeInsets.all(7),
+                width: 36,
+                height: 36,
                 decoration: BoxDecoration(
-                  color: const Color.fromARGB(255, 42, 38, 48).withValues(alpha: 0.1),
+                  color: const Color(0xFFEFF6FF),
                   borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: const Color(0xFFDBEAFE)),
                 ),
                 child: const Icon(
                   Icons.timeline_rounded,
                   size: 18,
-                  color: Color.fromARGB(255, 52, 48, 59),
+                  color: Color(0xFF2563EB),
                 ),
               ),
               const SizedBox(width: 10),
@@ -306,7 +294,7 @@ class RequestTimelineWidget extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Service Progress Timeline',
+                      'Service Progress',
                       style: TextStyle(
                         color: Color(0xFF0F172A),
                         fontSize: 15,
@@ -314,8 +302,9 @@ class RequestTimelineWidget extends StatelessWidget {
                         letterSpacing: -0.2,
                       ),
                     ),
+                    SizedBox(height: 1),
                     Text(
-                      'Live milestones for complete clarity',
+                      'Live status',
                       style: TextStyle(
                         color: Color(0xFF64748B),
                         fontSize: 11.5,
@@ -326,15 +315,19 @@ class RequestTimelineWidget extends StatelessWidget {
                 ),
               ),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 5,
+                ),
                 decoration: BoxDecoration(
-                  color: const Color.fromARGB(255, 44, 42, 48).withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(12),
+                  color: const Color(0xFFEFF6FF),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: const Color(0xFFBFDBFE)),
                 ),
                 child: Text(
                   'Stage ${currentIndex + 1} of ${steps.length}',
                   style: const TextStyle(
-                    color: Color.fromARGB(255, 40, 32, 54),
+                    color: Color(0xFF2563EB),
                     fontSize: 11,
                     fontWeight: FontWeight.w700,
                   ),
@@ -350,9 +343,11 @@ class RequestTimelineWidget extends StatelessWidget {
             borderRadius: BorderRadius.circular(6),
             child: LinearProgressIndicator(
               value: progress,
-              minHeight: 5,
-              backgroundColor: const Color(0xFFF1F5F9),
-              valueColor: const AlwaysStoppedAnimation<Color>(Color.fromARGB(255, 48, 43, 56)),
+              minHeight: 6,
+              backgroundColor: const Color(0xFFE2E8F0),
+              valueColor: const AlwaysStoppedAnimation<Color>(
+                Color(0xFF2563EB),
+              ),
             ),
           ),
 
@@ -390,9 +385,9 @@ class RequestTimelineWidget extends StatelessWidget {
                               width: 2,
                               margin: const EdgeInsets.symmetric(vertical: 4),
                               color: state == _StepState.completed
-                                  ? const Color(0xFFD97706)
+                                  ? const Color(0xFF16A34A)
                                   : (state == _StepState.current
-                                      ? const Color(0xFF1864E8).withValues(alpha: 0.4)
+                                      ? const Color(0xFF93C5FD)
                                       : const Color(0xFFE2E8F0)),
                             ),
                           ),
@@ -404,20 +399,21 @@ class RequestTimelineWidget extends StatelessWidget {
                     // Milestone Details
                     Expanded(
                       child: Padding(
-                        padding: EdgeInsets.only(bottom: isLast ? 0 : 20),
+                        padding: EdgeInsets.only(bottom: isLast ? 0 : 18),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Expanded(
                                   child: Text(
                                     step.title,
                                     style: TextStyle(
                                       color: state == _StepState.upcoming
-                                          ? const Color(0xFF94A3B8)
+                                          ? const Color(0xFF475569)
                                           : const Color(0xFF0F172A),
-                                      fontSize: 13.8,
+                                      fontSize: 13.5,
                                       fontWeight: state == _StepState.current
                                           ? FontWeight.w800
                                           : (state == _StepState.completed
@@ -426,28 +422,29 @@ class RequestTimelineWidget extends StatelessWidget {
                                     ),
                                   ),
                                 ),
+                                const SizedBox(width: 8),
                                 _buildStatusBadge(state),
                               ],
                             ),
-                            const SizedBox(height: 3),
+                            const SizedBox(height: 4),
                             Text(
                               step.subtitle,
                               style: TextStyle(
                                 color: state == _StepState.upcoming
-                                    ? const Color(0xFFCBD5E1)
-                                    : const Color(0xFF64748B),
+                                    ? const Color(0xFF64748B)
+                                    : const Color(0xFF475569),
                                 fontSize: 12,
-                                height: 1.35,
+                                height: 1.4,
                               ),
                             ),
                             if (step.timeText != null) ...[
-                              const SizedBox(height: 4),
+                              const SizedBox(height: 5),
                               Text(
                                 step.timeText!,
                                 style: TextStyle(
                                   color: state == _StepState.current
-                                      ? const Color(0xFF1864E8)
-                                      : const Color(0xFF94A3B8),
+                                      ? const Color(0xFF2563EB)
+                                      : const Color(0xFF64748B),
                                   fontSize: 11,
                                   fontWeight: FontWeight.w600,
                                 ),
@@ -475,7 +472,7 @@ class RequestTimelineWidget extends StatelessWidget {
           width: 28,
           height: 28,
           decoration: const BoxDecoration(
-            color: Color(0xFFD97706),
+            color: Color(0xFF16A34A),
             shape: BoxShape.circle,
           ),
           child: const Icon(
@@ -489,11 +486,11 @@ class RequestTimelineWidget extends StatelessWidget {
           width: 28,
           height: 28,
           decoration: BoxDecoration(
-            color: const Color(0xFF1864E8),
+            color: const Color(0xFF2563EB),
             shape: BoxShape.circle,
             boxShadow: [
               BoxShadow(
-                color: const Color(0xFF1864E8).withValues(alpha: 0.35),
+                color: const Color(0xFF2563EB).withValues(alpha: 0.28),
                 blurRadius: 8,
                 spreadRadius: 1,
               ),
@@ -510,13 +507,13 @@ class RequestTimelineWidget extends StatelessWidget {
           width: 28,
           height: 28,
           decoration: BoxDecoration(
-            color: const Color(0xFFF1F5F9),
+            color: const Color(0xFFF8FAFC),
             shape: BoxShape.circle,
-            border: Border.all(color: const Color(0xFFE2E8F0)),
+            border: Border.all(color: const Color(0xFFCBD5E1)),
           ),
           child: Icon(
             icon,
-            color: const Color(0xFF94A3B8),
+            color: const Color(0xFF64748B),
             size: 13,
           ),
         );
@@ -527,40 +524,42 @@ class RequestTimelineWidget extends StatelessWidget {
     switch (state) {
       case _StepState.completed:
         return Container(
-          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
           decoration: BoxDecoration(
-            color: const Color(0xFFFEF3C7),
-            borderRadius: BorderRadius.circular(6),
+            color: const Color(0xFFECFDF5),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: const Color(0xFFA7F3D0)),
           ),
           child: const Text(
             'DONE',
             style: TextStyle(
-              color: Color(0xFF92400E),
+              color: Color(0xFF15803D),
               fontSize: 9.5,
               fontWeight: FontWeight.w700,
-              letterSpacing: 0.4,
+              letterSpacing: 0.3,
             ),
           ),
         );
       case _StepState.current:
         return Container(
-          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
           decoration: BoxDecoration(
             color: const Color(0xFFEFF6FF),
-            borderRadius: BorderRadius.circular(6),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: const Color(0xFFBFDBFE)),
           ),
           child: const Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.circle, color: Color(0xFF1864E8), size: 6),
+              Icon(Icons.circle, color: Color(0xFF2563EB), size: 6),
               SizedBox(width: 4),
               Text(
                 'IN PROGRESS',
                 style: TextStyle(
-                  color: Color(0xFF1864E8),
+                  color: Color(0xFF2563EB),
                   fontSize: 9.5,
                   fontWeight: FontWeight.w800,
-                  letterSpacing: 0.4,
+                  letterSpacing: 0.3,
                 ),
               ),
             ],
@@ -568,18 +567,19 @@ class RequestTimelineWidget extends StatelessWidget {
         );
       case _StepState.upcoming:
         return Container(
-          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
           decoration: BoxDecoration(
             color: const Color(0xFFF8FAFC),
-            borderRadius: BorderRadius.circular(6),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: const Color(0xFFE2E8F0)),
           ),
           child: const Text(
             'UPCOMING',
             style: TextStyle(
-              color: Color(0xFF94A3B8),
+              color: Color(0xFF64748B),
               fontSize: 9.5,
               fontWeight: FontWeight.w600,
-              letterSpacing: 0.3,
+              letterSpacing: 0.2,
             ),
           ),
         );

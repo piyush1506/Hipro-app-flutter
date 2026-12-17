@@ -47,8 +47,14 @@ class PaymentSuccessScreen extends StatelessWidget {
         (route) => route.isFirst,
       );
     } else {
+      // Navigate to Bookings tab (index 2) -> Quotations section (2)
       Navigator.of(context).pushAndRemoveUntil(
-        MaterialPageRoute(builder: (context) => const MainNavScreen(initialTab: 2)),
+        MaterialPageRoute(
+          builder: (context) => const MainNavScreen(
+            initialTab: 2,
+            initialSection: 2,
+          ),
+        ),
         (route) => false,
       );
     }

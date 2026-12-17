@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../../config/theme/app_colors.dart';
@@ -36,9 +37,16 @@ class QuotationDisplayItem {
 }
 
 class QuotationScreen extends StatefulWidget {
-  final int initialSection; // 0 = Requests, 1 = Quotations, 2 = Visits
+  final int initialSection; // 0 = Instant Bookings, 1 = Inspections, 2 = Quotations
+  final ValueListenable<int>? sectionNotifier;
+  final VoidCallback? onOpenDrawer;
 
-  const QuotationScreen({super.key, this.initialSection = 0});
+  const QuotationScreen({
+    super.key,
+    this.initialSection = 0,
+    this.sectionNotifier,
+    this.onOpenDrawer,
+  });
 
   @override
   State<QuotationScreen> createState() => _QuotationScreenState();
@@ -49,9 +57,26 @@ class _QuotationScreenState extends State<QuotationScreen> {
   String _selectedQuoteFilter = 'All';
   late final PageController _pageController;
 
+  void _onExternalSectionChanged() {
+    final target = (widget.sectionNotifier?.value ?? 0).clamp(0, 2);
+    if (target == _selectedMainSection) return;
+    setState(() => _selectedMainSection = target);
+    if (_pageController.hasClients) {
+      _pageController.animateToPage(
+        target,
+        duration: const Duration(milliseconds: 280),
+        curve: Curves.easeInOutCubic,
+      );
+    }
+  }
+
   @override
   void didUpdateWidget(QuotationScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.sectionNotifier != oldWidget.sectionNotifier) {
+      oldWidget.sectionNotifier?.removeListener(_onExternalSectionChanged);
+      widget.sectionNotifier?.addListener(_onExternalSectionChanged);
+    }
     if (widget.initialSection != oldWidget.initialSection) {
       final target = widget.initialSection.clamp(0, 2);
       setState(() {
@@ -70,8 +95,9 @@ class _QuotationScreenState extends State<QuotationScreen> {
   @override
   void initState() {
     super.initState();
-    _selectedMainSection = widget.initialSection.clamp(0, 2);
+    _selectedMainSection = (widget.sectionNotifier?.value ?? widget.initialSection).clamp(0, 2);
     _pageController = PageController(initialPage: _selectedMainSection);
+    widget.sectionNotifier?.addListener(_onExternalSectionChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       appState.fetchQuotations();
       appState.fetchRequests();
@@ -81,6 +107,7 @@ class _QuotationScreenState extends State<QuotationScreen> {
 
   @override
   void dispose() {
+    widget.sectionNotifier?.removeListener(_onExternalSectionChanged);
     _pageController.dispose();
     super.dispose();
   }
@@ -234,7 +261,7 @@ class _QuotationScreenState extends State<QuotationScreen> {
               Icon(
                 icon,
                 size: 15,
-                color: isSelected ? activeColor : const Color(0xFF64748B),
+                color: isSelected ? activeColor : Colors.white,
               ),
               const SizedBox(width: 4),
               Flexible(
@@ -243,9 +270,7 @@ class _QuotationScreenState extends State<QuotationScreen> {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    color: isSelected
-                        ? const Color(0xFF0F172A)
-                        : const Color(0xFF64748B),
+                    color: isSelected ? const Color(0xFF0F172A) : Colors.white,
                     fontSize: 12,
                     fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
                   ),
@@ -261,7 +286,7 @@ class _QuotationScreenState extends State<QuotationScreen> {
                   decoration: BoxDecoration(
                     color: isSelected
                         ? activeColor
-                        : const Color(0xFFCBD5E1),
+                        : Colors.white.withValues(alpha: 0.25),
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Text(
@@ -322,24 +347,44 @@ class _QuotationScreenState extends State<QuotationScreen> {
         return Scaffold(
           backgroundColor: const Color(0xFFF8FAFC),
           appBar: AppBar(
-            backgroundColor: Colors.white,
+            backgroundColor: const Color(0xFF3B82F6),
             elevation: 0,
             scrolledUnderElevation: 0,
-            title: const Text(
-              'My Bookings & Activity',
-              style: TextStyle(
-                color: Color(0xFF0F172A),
-                fontSize: 19,
-                fontWeight: FontWeight.w800,
-                letterSpacing: -0.3,
-              ),
+            leading: widget.onOpenDrawer != null
+                ? IconButton(
+                    icon: const Icon(Icons.menu_rounded, size: 24),
+                    color: Colors.white,
+                    onPressed: widget.onOpenDrawer,
+                  )
+                : null,
+            title: const Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'My Bookings',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.2,
+                  ),
+                ),
+                Text(
+                  'Visits, inspections & quotes',
+                  style: TextStyle(
+                    color: Color(0xFFDBEAFE),
+                    fontSize: 11,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ],
             ),
             actions: [
               // Chat with Support Desk in Header
               IconButton(
                 icon: const Icon(
                   Icons.chat_outlined,
-                  color: Color(0xFF1864E8),
+                  color: Colors.white,
                   size: 21,
                 ),
                 tooltip: 'Chat with Support Desk',
@@ -349,17 +394,17 @@ class _QuotationScreenState extends State<QuotationScreen> {
                     title: 'Hipro Support Desk',
                     subtitle: 'Er. Vikram Sharma • Senior Technical Lead',
                     contextType: _selectedMainSection == 0
-                        ? 'REQUEST'
+                        ? 'BOOKING'
                         : _selectedMainSection == 1
-                            ? 'QUOTATION'
-                            : 'BOOKING',
+                            ? 'REQUEST'
+                            : 'QUOTATION',
                   );
                 },
               ),
               IconButton(
                 icon: const Icon(
                   Icons.refresh_rounded,
-                  color: Color(0xFF64748B),
+                  color: Colors.white,
                   size: 21,
                 ),
                 tooltip: 'Refresh',
@@ -372,112 +417,51 @@ class _QuotationScreenState extends State<QuotationScreen> {
             ],
             centerTitle: false,
           ),
-          floatingActionButton: _selectedMainSection == 0
-              ? Material(
-                  color: const Color(0xFF0F172A),
-                  borderRadius: BorderRadius.circular(20),
-                  elevation: 3,
-                  shadowColor: const Color(0xFF0F172A).withValues(alpha: 0.25),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(20),
-                    onTap: () {
-                      Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (context) => const CreateInspectionScreen(),
-                        ),
-                      );
-                    },
-                    child: const Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 12, vertical: 7.5),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.add_rounded, size: 16, color: Colors.white),
-                          SizedBox(width: 4),
-                          Text(
-                            'Book Inspection',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                )
-              : Material(
-                  color: const Color(0xFF1864E8),
-                  borderRadius: BorderRadius.circular(20),
-                  elevation: 3,
-                  shadowColor: const Color(0xFF1864E8).withValues(alpha: 0.35),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(20),
-                    onTap: () {
-                      ChatSheet.show(
-                        context,
-                        title: 'Hipro Support Desk',
-                        subtitle: 'Er. Vikram Sharma • Senior Technical Lead',
-                        contextType: _selectedMainSection == 2
-                            ? 'QUOTATION'
-                            : (_selectedMainSection == 1 ? 'REQUEST' : 'BOOKING'),
-                      );
-                    },
-                    child: const Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 12, vertical: 7.5),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.chat_bubble_rounded, size: 14, color: Colors.white),
-                          SizedBox(width: 5),
-                          Text(
-                            'Chat Support',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: 0.1,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
           body: Column(
             children: [
-              // TOP 3 SECTION SWITCHER: [ Instant Bookings ] [ Inspections ] [ Quotations ]
+              // Branded Top 3 Section Switcher: [ Services ] [ Inspections ] [ Quotes ]
               Container(
-                color: Colors.white,
-                padding: const EdgeInsets.fromLTRB(14, 6, 14, 12),
+                decoration: const BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [Color(0xFF3B82F6), Color(0xFF2563EB)],
+                  ),
+                  borderRadius: BorderRadius.vertical(
+                    bottom: Radius.circular(20),
+                  ),
+                ),
+                padding: const EdgeInsets.fromLTRB(14, 4, 14, 14),
                 child: Container(
                   padding: const EdgeInsets.all(4),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFF1F5F9),
-                    borderRadius: BorderRadius.circular(16),
+                    color: Colors.white.withValues(alpha: 0.16),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.25),
+                    ),
                   ),
                   child: Row(
                     children: [
                       _buildSegmentTab(
                         index: 0,
-                        label: 'Instant',
+                        label: 'Services',
                         icon: Icons.bolt_rounded,
-                        activeColor: const Color(0xFF1864E8),
+                        activeColor: const Color(0xFF2563EB),
                         count: appState.directBookings.length,
                       ),
                       _buildSegmentTab(
                         index: 1,
                         label: 'Inspections',
                         icon: Icons.assignment_outlined,
-                        activeColor: const Color(0xFF0F172A),
+                        activeColor: const Color(0xFF2563EB),
                         count: requests.length,
                       ),
                       _buildSegmentTab(
                         index: 2,
-                        label: 'Quotations',
+                        label: 'Quotes',
                         icon: Icons.receipt_long_outlined,
-                        activeColor: const Color(0xFF1864E8),
+                        activeColor: const Color(0xFF2563EB),
                         count: quotations.length,
                       ),
                     ],
@@ -568,7 +552,7 @@ class _QuotationScreenState extends State<QuotationScreen> {
                     icon: const Icon(Icons.add_rounded, size: 18),
                     label: const Text('Book New Inspection'),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF0F172A),
+                      backgroundColor: const Color(0xFF2563EB),
                       foregroundColor: Colors.white,
                       padding: const EdgeInsets.symmetric(
                         horizontal: 22,
@@ -814,7 +798,7 @@ class _QuotationScreenState extends State<QuotationScreen> {
                                       ),
                                     ),
                                     style: ElevatedButton.styleFrom(
-                                      backgroundColor: const Color(0xFF0F172A),
+                                      backgroundColor: const Color(0xFF2563EB),
                                       foregroundColor: Colors.white,
                                       elevation: 0,
                                       padding: const EdgeInsets.symmetric(
@@ -878,7 +862,14 @@ class _QuotationScreenState extends State<QuotationScreen> {
                                   const SizedBox(width: 4),
                                   ElevatedButton(
                                     onPressed: () {
-                                      setState(() => _selectedMainSection = 1);
+                                      setState(() => _selectedMainSection = 2);
+                                      if (_pageController.hasClients) {
+                                        _pageController.animateToPage(
+                                          2,
+                                          duration: const Duration(milliseconds: 280),
+                                          curve: Curves.easeInOutCubic,
+                                        );
+                                      }
                                     },
                                     style: ElevatedButton.styleFrom(
                                       backgroundColor: const Color(0xFF1864E8),

@@ -4,6 +4,7 @@ import 'package:shimmer/shimmer.dart';
 
 import '../../../core/network/api_client.dart';
 import '../../../core/services/activity_tracker.dart';
+import '../../../core/session/user_session.dart';
 import '../../../core/widgets/app_ui.dart';
 import '../../../core/widgets/chat_sheet.dart';
 import '../../home/data/service_api_service.dart';
@@ -44,8 +45,10 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen> {
   Future<void> _loadFullServiceWithSubs() async {
     setState(() => _isLoadingSubs = true);
     try {
-      final full = await ServiceApiService(ApiClient())
-          .fetchServiceById(_currentService.id);
+      final full = await ServiceApiService(ApiClient()).fetchServiceById(
+        _currentService.id,
+        city: UserSession().selectedCity,
+      );
       if (full != null && mounted) {
         setState(() {
           _currentService = full;
@@ -598,7 +601,7 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen> {
                               onPressed: () => CartSheet.show(context),
                               icon: const Icon(Icons.shopping_bag_outlined, size: 18),
                               label: Text(
-                                'View Cart (${cart.count}) • ₹${cart.totalVisitingCharge.toInt()} →',
+                                'View Cart (${cart.count}) • ₹${cart.totalAmount.toInt()} →',
                                 style: const TextStyle(
                                   fontSize: 13.5,
                                   fontWeight: FontWeight.w700,
@@ -805,6 +808,7 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen> {
                           final added = CartService.instance.toggleItem(
                             sub,
                             service,
+                            city: UserSession().selectedCity,
                           );
                           AppToast.show(
                             context,

@@ -7,6 +7,7 @@ class AvailableCouponsSheet extends StatefulWidget {
   final double orderAmount;
   final String? currentCouponCode;
   final String section;
+  final String? city;
   final ValueChanged<OfferItem> onCouponSelected;
 
   const AvailableCouponsSheet({
@@ -14,6 +15,7 @@ class AvailableCouponsSheet extends StatefulWidget {
     required this.orderAmount,
     this.currentCouponCode,
     this.section = 'services',
+    this.city,
     required this.onCouponSelected,
   });
 
@@ -22,9 +24,13 @@ class AvailableCouponsSheet extends StatefulWidget {
     required double orderAmount,
     String? currentCouponCode,
     String section = 'services',
+    String? city,
   }) async {
     try {
-      final offers = await ServiceApiService(ApiClient()).fetchOffers(section: section);
+      final offers = await ServiceApiService(ApiClient()).fetchOffers(
+        section: section,
+        city: city,
+      );
       final valid = offers.where((o) => o.isActive && o.code.trim().isNotEmpty).toList();
       if (valid.isEmpty) {
         if (context.mounted) {
@@ -52,6 +58,7 @@ class AvailableCouponsSheet extends StatefulWidget {
         orderAmount: orderAmount,
         currentCouponCode: currentCouponCode,
         section: section,
+        city: city,
         onCouponSelected: (offer) => Navigator.of(ctx).pop(offer),
       ),
     );
@@ -68,7 +75,10 @@ class _AvailableCouponsSheetState extends State<AvailableCouponsSheet> {
   @override
   void initState() {
     super.initState();
-    _offersFuture = _apiService.fetchOffers(section: widget.section);
+    _offersFuture = _apiService.fetchOffers(
+      section: widget.section,
+      city: widget.city,
+    );
   }
 
   @override

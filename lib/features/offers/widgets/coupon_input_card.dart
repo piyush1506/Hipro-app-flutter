@@ -11,6 +11,7 @@ class CouponInputCard extends StatefulWidget {
   final ValueChanged<AppliedCoupon> onCouponApplied;
   final VoidCallback onCouponRemoved;
   final String section;
+  final String? city;
 
   const CouponInputCard({
     super.key,
@@ -19,6 +20,7 @@ class CouponInputCard extends StatefulWidget {
     required this.onCouponApplied,
     required this.onCouponRemoved,
     this.section = 'services',
+    this.city,
   });
 
   @override
@@ -42,7 +44,10 @@ class _CouponInputCardState extends State<CouponInputCard> {
 
   void _checkAvailableCoupons() async {
     try {
-      final offers = await _apiService.fetchOffers(section: widget.section);
+      final offers = await _apiService.fetchOffers(
+        section: widget.section,
+        city: widget.city,
+      );
       final valid = offers.where((o) => o.isActive && o.code.trim().isNotEmpty).toList();
       if (mounted) {
         setState(() {
@@ -83,6 +88,7 @@ class _CouponInputCardState extends State<CouponInputCard> {
         code: cleanCode,
         amount: widget.orderAmount,
         section: widget.section,
+        city: widget.city,
       );
 
       if (!mounted) return;
@@ -123,6 +129,7 @@ class _CouponInputCardState extends State<CouponInputCard> {
       orderAmount: widget.orderAmount,
       currentCouponCode: widget.appliedCoupon?.code,
       section: widget.section,
+      city: widget.city,
     );
 
     if (selectedOffer != null && mounted) {

@@ -38,19 +38,9 @@ class AdventureClubScreen extends StatelessWidget {
             Container(
               padding: const EdgeInsets.all(20),
               decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [Color(0xFF0F172A), Color(0xFF1E293B)],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
-                borderRadius: BorderRadius.circular(24),
-                boxShadow: [
-                  BoxShadow(
-                    color: const Color(0xFF0F172A).withValues(alpha: 0.2),
-                    blurRadius: 18,
-                    offset: const Offset(0, 6),
-                  ),
-                ],
+                color: const Color(0xFF0F172A),
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: const Color(0xFF1E293B)),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -61,9 +51,7 @@ class AdventureClubScreen extends StatelessWidget {
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                         decoration: BoxDecoration(
-                          gradient: const LinearGradient(
-                            colors: [Color(0xFFE11D48), Color(0xFFF97316)],
-                          ),
+                          color: const Color(0xFFE11D48),
                           borderRadius: BorderRadius.circular(20),
                         ),
                         child: const Row(
@@ -123,7 +111,7 @@ class AdventureClubScreen extends StatelessWidget {
                         Text(
                           '₹1,250 Off',
                           style: TextStyle(
-                            color: Color(0xFFFBBF24),
+                            color: Colors.white,
                             fontWeight: FontWeight.w800,
                             fontSize: 14,
                           ),
@@ -148,19 +136,19 @@ class AdventureClubScreen extends StatelessWidget {
 
             _buildSafetyItem(
               icon: Icons.health_and_safety_rounded,
-              color: const Color(0xFF10B981),
+              color: const Color(0xFF0F172A),
               title: 'DGCA & IMF Certified Operators',
               subtitle: 'All pilots and river guides hold valid government certifications with 500+ hours logged.',
             ),
             _buildSafetyItem(
               icon: Icons.medical_services_rounded,
-              color: const Color(0xFFEF4444),
+              color: const Color(0xFFE11D48),
               title: 'Comprehensive Adventure Insurance',
               subtitle: 'Every booking pass includes emergency medical and accidental coverage at zero extra cost.',
             ),
             _buildSafetyItem(
               icon: Icons.shield_rounded,
-              color: const Color(0xFF3B82F6),
+              color: const Color(0xFF0F172A),
               title: 'Weather Guarantee & Free Rescheduling',
               subtitle: 'If air or water conditions are unsafe, reschedule your slot freely or claim 100% refund.',
             ),

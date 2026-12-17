@@ -1,22 +1,28 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import '../../../core/session/user_session.dart';
 import '../data/ent_api_service.dart';
 import '../models/adventure_category_model.dart';
 import '../models/experience_model.dart';
+import '../widgets/adventure_card_image_carousel.dart';
 import '../widgets/experience_booking_sheet.dart';
 import 'experience_details_screen.dart';
 
 class AdventureCategoriesScreen extends StatefulWidget {
   final VoidCallback? onOpenDrawer;
+  final String initialCategory;
 
-  const AdventureCategoriesScreen({super.key, this.onOpenDrawer});
+  const AdventureCategoriesScreen({
+    super.key,
+    this.onOpenDrawer,
+    this.initialCategory = 'All',
+  });
 
   @override
   State<AdventureCategoriesScreen> createState() => _AdventureCategoriesScreenState();
 }
 
 class _AdventureCategoriesScreenState extends State<AdventureCategoriesScreen> {
-  String _selectedCategory = 'All';
+  late String _selectedCategory;
   String _selectedCity = 'All';
   List<ExperienceItem> _backendExperiences = [];
   List<AdventureCategory> _dynamicCategories = [];
@@ -26,15 +32,41 @@ class _AdventureCategoriesScreenState extends State<AdventureCategoriesScreen> {
   @override
   void initState() {
     super.initState();
+    _selectedCategory = widget.initialCategory;
+    final initialCity = UserSession().selectedCity.trim();
+    _selectedCity = initialCity.isEmpty ? 'All' : initialCity;
+    _cities = ['All', if (_selectedCity != 'All') _selectedCity];
+    _fetchData();
+    UserSession().selectedCityNotifier.addListener(_onAppCityChanged);
+  }
+
+  @override
+  void dispose() {
+    UserSession().selectedCityNotifier.removeListener(_onAppCityChanged);
+    super.dispose();
+  }
+
+  void _onAppCityChanged() {
+    final rawCity = UserSession().selectedCity.trim();
+    final nextCity = rawCity.isEmpty ? 'All' : rawCity;
+    if (!mounted || nextCity == _selectedCity) return;
+    setState(() => _selectedCity = nextCity);
+    _fetchData();
+  }
+
+  void _onSelectCity(String city) {
+    if (city == _selectedCity) return;
+    setState(() => _selectedCity = city);
     _fetchData();
   }
 
   Future<void> _fetchData() async {
     setState(() => _isLoading = true);
     try {
+      final city = _selectedCity == 'All' ? null : _selectedCity;
       final results = await Future.wait([
-        EntApiService().fetchExperiences(),
-        EntApiService().fetchDynamicCategories(),
+        EntApiService().fetchExperiences(city: city),
+        EntApiService().fetchDynamicCategories(city: city),
         EntApiService().fetchCities(),
       ]);
       if (mounted) {
@@ -43,7 +75,11 @@ class _AdventureCategoriesScreenState extends State<AdventureCategoriesScreen> {
         final cities = results[2] as List<String>;
         setState(() {
           _backendExperiences = experiences;
-          _cities = ['All', ...cities.where((c) => c.toLowerCase() != 'all')];
+          final normalized = <String>['All', ...cities.where((c) => c.toLowerCase() != 'all')];
+          final selected = _selectedCity;
+          _cities = (selected != 'All' && !normalized.contains(selected))
+              ? <String>['All', selected, ...normalized.where((c) => c != 'All')]
+              : normalized;
           if (categories.isNotEmpty) {
             _dynamicCategories = categories;
             if (_selectedCategory != 'All' &&
@@ -142,15 +178,9 @@ class _AdventureCategoriesScreenState extends State<AdventureCategoriesScreen> {
                         decoration: BoxDecoration(
                           color: isSelected ? const Color(0xFFE11D48) : const Color(0xFFF1F5F9),
                           borderRadius: BorderRadius.circular(24),
-                          boxShadow: isSelected
-                              ? [
-                                  BoxShadow(
-                                    color: const Color(0xFFE11D48).withValues(alpha: 0.35),
-                                    blurRadius: 8,
-                                    offset: const Offset(0, 3),
-                                  )
-                                ]
-                              : null,
+                          border: Border.all(
+                            color: isSelected ? const Color(0xFFE11D48) : const Color(0xFFE2E8F0),
+                          ),
                         ),
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
@@ -176,7 +206,7 @@ class _AdventureCategoriesScreenState extends State<AdventureCategoriesScreen> {
                   }
                   final cat = _dynamicCategories[i - 1];
                   final isSelected = cat.name.toLowerCase() == _selectedCategory.toLowerCase();
-                  final Color catColor = cat.color;
+                  const Color catColor = Color(0xFFE11D48);
 
                   return InkWell(
                     onTap: () {
@@ -186,22 +216,16 @@ class _AdventureCategoriesScreenState extends State<AdventureCategoriesScreen> {
                     },
                     borderRadius: BorderRadius.circular(24),
                     child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 200),
+                      duration: const Duration(milliseconds: 180),
                       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                       decoration: BoxDecoration(
                         color: isSelected
                             ? catColor
                             : const Color(0xFFF1F5F9),
                         borderRadius: BorderRadius.circular(24),
-                        boxShadow: isSelected
-                            ? [
-                                BoxShadow(
-                                  color: catColor.withValues(alpha: 0.35),
-                                  blurRadius: 8,
-                                  offset: const Offset(0, 3),
-                                )
-                              ]
-                            : null,
+                        border: Border.all(
+                          color: isSelected ? catColor : const Color(0xFFE2E8F0),
+                        ),
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
@@ -254,8 +278,9 @@ class _AdventureCategoriesScreenState extends State<AdventureCategoriesScreen> {
                           child: ChoiceChip(
                             label: Text(city),
                             selected: isSel,
+                            showCheckmark: false,
                             onSelected: (val) {
-                              if (val) setState(() => _selectedCity = city);
+                              if (val) _onSelectCity(city);
                             },
                             labelStyle: TextStyle(
                               fontSize: 11.5,
@@ -343,15 +368,8 @@ class _AdventureCategoriesScreenState extends State<AdventureCategoriesScreen> {
       margin: const EdgeInsets.only(bottom: 16),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(color: const Color(0xFFE2E8F0)),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFF0F172A).withValues(alpha: 0.05),
-            blurRadius: 14,
-            offset: const Offset(0, 4),
-          ),
-        ],
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -368,39 +386,15 @@ class _AdventureCategoriesScreenState extends State<AdventureCategoriesScreen> {
             // Image Stack
             Stack(
               children: [
-                CachedNetworkImage(
-                  imageUrl: exp.imageUrl,
+                AdventureCardImageCarousel(
+                  images: exp.photos,
                   height: 175,
-                  width: double.infinity,
-                  fit: BoxFit.cover,
-                  placeholder: (context, url) => Container(
-                    height: 175,
-                    color: const Color(0xFFE2E8F0),
-                    child: const Center(
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Color(0xFFE11D48),
-                      ),
-                    ),
-                  ),
-                  errorWidget: (context, url, error) => Container(
-                    height: 175,
-                    color: const Color(0xFFE2E8F0),
-                    child: const Icon(Icons.broken_image, color: Color(0xFF94A3B8)),
-                  ),
-                ),
-                Container(
-                  height: 175,
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        Colors.black.withValues(alpha: 0.15),
-                        Colors.black.withValues(alpha: 0.65),
-                      ],
-                    ),
-                  ),
+                  showDarkOverlay: true,
+                  fallbackColor: const Color(0xFFE2E8F0),
+                  fallbackIcon: Icons.broken_image_rounded,
+                  dotsBottom: 58,
+                  counterTop: 42,
+                  counterRight: 12,
                 ),
                 Positioned(
                   top: 12,
@@ -414,12 +408,6 @@ class _AdventureCategoriesScreenState extends State<AdventureCategoriesScreen> {
                               colors: [Color(0xFFE11D48), Color(0xFFF97316)],
                             ),
                             borderRadius: BorderRadius.circular(8),
-                            boxShadow: [
-                              BoxShadow(
-                                color: const Color(0xFFE11D48).withValues(alpha: 0.4),
-                                blurRadius: 6,
-                              ),
-                            ],
                           ),
                           child: Text(
                             exp.badge.toUpperCase(),
@@ -473,15 +461,12 @@ class _AdventureCategoriesScreenState extends State<AdventureCategoriesScreen> {
                           color: Colors.white,
                           fontSize: 17,
                           fontWeight: FontWeight.w800,
-                          shadows: [
-                            Shadow(blurRadius: 4, color: Colors.black54),
-                          ],
                         ),
                       ),
                       const SizedBox(height: 2),
                       Row(
                         children: [
-                          const Icon(Icons.star_rounded, size: 15, color: Color(0xFFFBBF24)),
+                          const Icon(Icons.star_rounded, size: 15, color: Color(0xFFE11D48)),
                           const SizedBox(width: 3),
                           Text(
                             '${exp.rating}',
@@ -582,9 +567,11 @@ class _AdventureCategoriesScreenState extends State<AdventureCategoriesScreen> {
                       backgroundColor: const Color(0xFFE11D48),
                       foregroundColor: Colors.white,
                       elevation: 0,
-                      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
+                      minimumSize: const Size(0, 34),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
                       shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius: BorderRadius.circular(10),
                       ),
                     ),
                     child: const Text(

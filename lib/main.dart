@@ -3,14 +3,15 @@ import 'package:flutter/material.dart';
 import 'config/constants/app_constants.dart';
 import 'config/theme/app_theme.dart';
 import 'core/network/api_client.dart';
+import 'core/services/pending_payment_recovery.dart';
+import 'core/services/pending_payment_store.dart';
 import 'core/services/push_notification_service.dart';
 import 'core/session/user_session.dart';
 import 'core/state/app_state.dart';
-import 'package:firebase_core/firebase_core.dart';
 import 'features/auth/screens/login_screen.dart';
-import 'features/home/data/service_api_service.dart';
 import 'features/home/screens/select_location_screen.dart';
 import 'features/navigation/main_nav_screen.dart';
+import 'features/platform/data/fib_auth_service.dart';
 
 final AppState appState = AppState();
 final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
@@ -19,41 +20,143 @@ void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   appState.setNavigatorKey(navigatorKey);
 
-  // High-priority image cache for instant rendering of services & subservices
-  PaintingBinding.instance.imageCache.maximumSize = 1000;
-  PaintingBinding.instance.imageCache.maximumSizeBytes = 100 * 1024 * 1024;
+  // Balanced image cache to prevent memory bloat and garbage collection stalls
+  PaintingBinding.instance.imageCache.maximumSize = 250;
+  PaintingBinding.instance.imageCache.maximumSizeBytes = 40 * 1024 * 1024;
 
-  try {
-    await Firebase.initializeApp();
-  } catch (e) {
-    debugPrint('Firebase init error: $e');
-  }
-
+  // Only the local session is needed to choose the first screen. This is a
+  // small disk read and avoids keeping the native splash up for Firebase.
   try {
     await UserSession.init();
-    // If user has not selected a city yet, check backend:
-    // If there is ONLY ONE operational city, auto-select it immediately without asking the user.
-    if (!UserSession().hasSelectedCity) {
-      final cities = await ServiceApiService(ApiClient()).fetchSupportedCities();
-      final active = cities.where((c) => c.isActive).toList();
-      if (active.length == 1) {
-        await UserSession().setSelectedCity(active.first.name);
-      }
-    }
+    await FibAuthService.instance.ensureLoaded();
   } catch (e) {
-    debugPrint('UserSession init error: $e');
+    debugPrint('Session init error: $e');
   }
 
-  // Launch the app immediately so the splash screen renders with zero delay
+  // A rejected token must end the session instead of leaving the app in a
+  // state where every request fails silently.
+  ApiClient.onSessionExpired = _handleSessionExpired;
+
   runApp(const Hipro());
 
-  // Initialize notifications asynchronously in background without blocking startup
-  PushNotificationService().initialize(
-    navigatorKey: navigatorKey,
-    appState: appState,
-  ).catchError((e) {
-    debugPrint('PushNotificationService init error: $e');
+  // Firebase and push notifications are not needed to render the first frame.
+  // Start them only after Flutter has painted so they can never delay startup.
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    PushNotificationService().initialize(
+      navigatorKey: navigatorKey,
+      appState: appState,
+    ).catchError((e) {
+      debugPrint('PushNotificationService init error: $e');
+    });
+    _offerPendingPaymentRecovery();
   });
+}
+
+/// Drops the dead session and sends the customer back to the login screen.
+Future<void> _handleSessionExpired() async {
+  await UserSession().clear();
+  final navigator = navigatorKey.currentState;
+  if (navigator == null) return;
+  navigator.pushAndRemoveUntil(
+    MaterialPageRoute(builder: (_) => const LoginScreen()),
+    (route) => false,
+  );
+}
+
+/// After a restart the app may still hold a payment that was captured but
+/// whose booking record was never written. Offer to finish that write with
+/// the original payment id instead of charging the customer again.
+Future<void> _offerPendingPaymentRecovery() async {
+  final pending = PendingPaymentStore.load();
+  if (pending == null) return;
+
+  final navigator = navigatorKey.currentState;
+  if (navigator == null) return;
+
+  final kindLabel = pending.kind == PendingPayment.kindInspection
+      ? 'inspection request'
+      : 'booking';
+
+  final action = await showDialog<String>(
+    context: navigator.context,
+    barrierDismissible: false,
+    builder: (ctx) => AlertDialog(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      title: const Row(
+        children: [
+          Icon(Icons.receipt_long_rounded, color: Color(0xFF1864E8), size: 28),
+          SizedBox(width: 8),
+          Expanded(
+            child: Text('Payment Pending',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
+          ),
+        ],
+      ),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Your payment of ₹${pending.amount.toInt()} was received but your $kindLabel could not be confirmed automatically. You have NOT been charged again.',
+            style: const TextStyle(fontSize: 14, height: 1.4),
+          ),
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF3F4F6),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Text('Payment ID: ${pending.paymentId}',
+                style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12)),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(ctx).pop('dismiss'),
+          child: const Text('Contact Support',
+              style: TextStyle(fontWeight: FontWeight.bold)),
+        ),
+        ElevatedButton(
+          onPressed: () => Navigator.of(ctx).pop('retry'),
+          style: ElevatedButton.styleFrom(
+            backgroundColor: const Color(0xFF1864E8),
+            foregroundColor: Colors.white,
+          ),
+          child: const Text('Retry Now'),
+        ),
+      ],
+    ),
+  );
+
+  if (action == 'dismiss') {
+    await PendingPaymentStore.clear();
+    return;
+  }
+  if (action != 'retry') return;
+
+  final result = await PendingPaymentRecovery.resubmit(pending);
+  if (!navigator.mounted) return;
+
+  await showDialog(
+    context: navigator.context,
+    builder: (ctx) => AlertDialog(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      title: Text(result.success ? 'Confirmed' : 'Still Pending'),
+      content: Text(
+        result.success
+            ? '${result.message}${result.reference != null && result.reference!.isNotEmpty ? '\nReference: ${result.reference}' : ''}'
+            : 'We could not confirm your $kindLabel yet: ${result.message}\nPlease contact Hipro support with Payment ID ${pending.paymentId}.',
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(ctx).pop(),
+          child: const Text('Close', style: TextStyle(fontWeight: FontWeight.bold)),
+        ),
+      ],
+    ),
+  );
 }
 
 class Hipro extends StatelessWidget {

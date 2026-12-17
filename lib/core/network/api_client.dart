@@ -2,11 +2,19 @@ import 'package:dio/dio.dart';
 import '../../config/constants/app_constants.dart';
 import '../session/user_session.dart';
 
+/// Invoked when the backend rejects the stored session with a 401.
+typedef SessionExpiredHandler = Future<void> Function();
+
 class ApiClient {
   static final ApiClient _instance = ApiClient._internal();
   factory ApiClient() => _instance;
 
   static const String baseUrl = AppConstants.baseUrl;
+
+  /// Set by the app shell to send the customer back to the login screen.
+  static SessionExpiredHandler? onSessionExpired;
+
+  static Future<void>? _sessionExpiryTask;
 
   late final Dio dio;
 
@@ -34,6 +42,14 @@ class ApiClient {
           }
           return handler.next(options);
         },
+        onError: (error, handler) {
+          // An expired token must end the session instead of leaving the app
+          // in a state where every request fails silently.
+          if (error.response?.statusCode == 401) {
+            _handleSessionExpired(error.requestOptions.path);
+          }
+          return handler.next(error);
+        },
       ),
     );
 
@@ -52,5 +68,44 @@ class ApiClient {
 
   void clearAuthToken() {
     dio.options.headers.remove('Authorization');
+  }
+
+  /// Clears the dead session once, so a burst of parallel 401s does not
+  /// trigger repeated logouts.
+  static void _handleSessionExpired(String path) {
+    if (_isAuthEndpoint(path)) return;
+    if (UserSession().token == null || UserSession().token!.trim().isEmpty) {
+      return;
+    }
+    final handler = onSessionExpired;
+    if (handler == null) return;
+    if (_sessionExpiryTask != null) return;
+
+    _sessionExpiryTask = _runSessionExpiryHandler(handler);
+  }
+
+  static Future<void> _runSessionExpiryHandler(SessionExpiredHandler handler) async {
+    try {
+      await handler();
+    } catch (e) {
+      debugPrint('Session expiry handling failed: $e');
+    } finally {
+      _sessionExpiryTask = null;
+    }
+  }
+
+  /// Login and registration endpoints legitimately answer 401 for bad
+  /// credentials and must not log the customer out.
+  static bool _isAuthEndpoint(String path) {
+    const authPaths = [
+      '/auth/login',
+      '/auth/register',
+      '/auth/google',
+      '/auth/otp',
+      '/auth/verify-otp',
+      '/auth/refresh',
+      '/auth/send-otp',
+    ];
+    return authPaths.any((p) => path.contains(p));
   }
 }

@@ -1,6 +1,7 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+
 import '../../../core/network/api_client.dart';
+import '../../../core/session/user_session.dart';
 import '../../../core/widgets/offers_section.dart';
 import '../../../core/widgets/promo_slider.dart';
 import '../../home/data/service_api_service.dart';
@@ -9,6 +10,7 @@ import '../../offers/models/offer_model.dart';
 import '../data/ent_api_service.dart';
 import '../models/adventure_category_model.dart';
 import '../models/experience_model.dart';
+import '../widgets/adventure_card_image_carousel.dart';
 import 'ent_my_bookings_screen.dart';
 import 'experience_details_screen.dart';
 
@@ -51,20 +53,29 @@ class _DistrictHubScreenState extends State<DistrictHubScreen> {
 
   Future<void> _refreshAllData() async {
     setState(() => _isLoading = true);
-    await Future.wait([
-      _fetchExperiences(),
-      _fetchMetadata(),
-      _fetchPromos(),
-    ]);
+    await Future.wait([_fetchExperiences(), _fetchMetadata(), _fetchPromos()]);
     if (mounted) setState(() => _isLoading = false);
   }
 
   Future<void> _fetchPromos() async {
     try {
       final api = ServiceApiService(ApiClient());
+      // Always resolve promos for the active city; when viewing "All"
+      // destinations use the app's selected city so slides stay city-specific.
+      final promoCity = _selectedCity == 'All'
+          ? UserSession().selectedCity
+          : _selectedCity;
       final results = await Future.wait([
-        api.fetchSlides(section: 'adventure'),
-        api.fetchOffers(section: 'adventure'),
+        api.fetchSlides(
+          section: 'adventure',
+          city: promoCity,
+          forceRefresh: true,
+        ),
+        api.fetchOffers(
+          section: 'adventure',
+          city: promoCity,
+          forceRefresh: true,
+        ),
       ]);
       if (mounted) {
         setState(() {
@@ -81,12 +92,14 @@ class _DistrictHubScreenState extends State<DistrictHubScreen> {
         city: _selectedCity,
         category: _selectedCategory,
       );
-      if (mounted && list.isNotEmpty) {
+      if (mounted) {
         setState(() {
           _backendExperiences = list;
         });
       }
-    } catch (_) {}
+    } catch (_) {
+      if (mounted) setState(() => _backendExperiences = []);
+    }
   }
 
   Future<void> _fetchMetadata() async {
@@ -115,14 +128,20 @@ class _DistrictHubScreenState extends State<DistrictHubScreen> {
   List<ExperienceItem> get _filteredExperiences {
     final all = _backendExperiences;
     return all.where((e) {
-      final matchesCity = _selectedCity == 'All' || e.city.toLowerCase() == _selectedCity.toLowerCase();
-      final matchesCategory = _selectedCategory == 'All' ||
+      final matchesCity =
+          _selectedCity == 'All' ||
+          e.city.toLowerCase() == _selectedCity.toLowerCase();
+      final matchesCategory =
+          _selectedCategory == 'All' ||
           e.category.toLowerCase() == _selectedCategory.toLowerCase() ||
           e.categoryId.toLowerCase() == _selectedCategory.toLowerCase() ||
-          _dynamicCategories.any((dc) =>
-              dc.name.toLowerCase() == _selectedCategory.toLowerCase() &&
-              dc.id.toLowerCase() == e.categoryId.toLowerCase());
-      final matchesQuery = _searchQuery.isEmpty ||
+          _dynamicCategories.any(
+            (dc) =>
+                dc.name.toLowerCase() == _selectedCategory.toLowerCase() &&
+                dc.id.toLowerCase() == e.categoryId.toLowerCase(),
+          );
+      final matchesQuery =
+          _searchQuery.isEmpty ||
           e.title.toLowerCase().contains(_searchQuery.toLowerCase()) ||
           e.city.toLowerCase().contains(_searchQuery.toLowerCase()) ||
           e.category.toLowerCase().contains(_searchQuery.toLowerCase()) ||
@@ -150,50 +169,78 @@ class _DistrictHubScreenState extends State<DistrictHubScreen> {
                 onPressed: widget.onOpenDrawer,
               )
             : (Navigator.of(context).canPop()
-                ? IconButton(
-                    visualDensity: VisualDensity.compact,
-                    icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 18),
-                    color: const Color(0xFF0F172A),
-                    onPressed: () => Navigator.of(context).pop(),
-                  )
-                : null),
+                  ? IconButton(
+                      visualDensity: VisualDensity.compact,
+                      icon: const Icon(
+                        Icons.arrow_back_ios_new_rounded,
+                        size: 18,
+                      ),
+                      color: const Color(0xFF0F172A),
+                      onPressed: () => Navigator.of(context).pop(),
+                    )
+                  : null),
         titleSpacing: 0,
-        title: FittedBox(
-          fit: BoxFit.scaleDown,
-          alignment: Alignment.centerLeft,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2.5),
+        title: Row(
+          children: [
+            const Text(
+              'Adventures',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: Color(0xFF0F172A),
+                fontSize: 18,
+                fontWeight: FontWeight.w600,
+                letterSpacing: -0.2,
+              ),
+            ),
+            const SizedBox(width: 10),
+            InkWell(
+              onTap: () {
+                if (Navigator.of(context).canPop()) {
+                  Navigator.of(context).pop();
+                }
+              },
+              borderRadius: BorderRadius.circular(20),
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
                 decoration: BoxDecoration(
-                  gradient: const LinearGradient(colors: [Color(0xFFE11D48), Color(0xFFF97316)]),
-                  borderRadius: BorderRadius.circular(6),
+                  color: const Color(0xFFF1F5F9),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: const Color(0xFFE2E8F0)),
                 ),
-                child: const Text(
-                  'ADVENTURE',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 9,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: 0.5,
-                  ),
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.swap_horiz_rounded,
+                      size: 13,
+                      color: Color(0xFF0F172A),
+                    ),
+                    SizedBox(width: 4),
+                    Text(
+                      'Hipro',
+                      style: TextStyle(
+                        color: Color(0xFF0F172A),
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(width: 6),
-              const Text(
-                'Adventures & Enjoyment',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(color: Color(0xFF0F172A), fontSize: 14.5, fontWeight: FontWeight.w800),
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
         actions: [
           IconButton(
             visualDensity: VisualDensity.compact,
-            icon: const Icon(Icons.confirmation_number_outlined, color: Color(0xFFE11D48)),
+            icon: const Icon(
+              Icons.confirmation_number_outlined,
+              color: Color(0xFF0F172A),
+            ),
             tooltip: 'My Adventure Bookings',
             onPressed: () {
               Navigator.of(context).push(
@@ -206,278 +253,325 @@ class _DistrictHubScreenState extends State<DistrictHubScreen> {
       ),
       body: RefreshIndicator(
         onRefresh: _refreshAllData,
-        color: const Color(0xFFE11D48),
+        color: const Color(0xFF0F172A),
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.fromLTRB(16, 14, 16, 40),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (_isLoading)
-              const Padding(
-                padding: EdgeInsets.only(bottom: 10),
-                child: LinearProgressIndicator(
-                  color: Color(0xFFE11D48),
-                  backgroundColor: Color(0xFFFFE4E6),
-                  minHeight: 2.5,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (_isLoading)
+                const Padding(
+                  padding: EdgeInsets.only(bottom: 10),
+                  child: LinearProgressIndicator(
+                    color: Color(0xFFE11D48),
+                    backgroundColor: Color(0xFFFFE4E6),
+                    minHeight: 2.5,
+                  ),
+                ),
+              // Search Input
+              Container(
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                ),
+                child: TextField(
+                  controller: _searchController,
+                  onChanged: (v) => setState(() => _searchQuery = v.trim()),
+                  decoration: InputDecoration(
+                    hintText: 'Search paragliding, desert safari, rafting...',
+                    hintStyle: const TextStyle(
+                      color: Color(0xFF94A3B8),
+                      fontSize: 13.5,
+                    ),
+                    prefixIcon: const Icon(
+                      Icons.search_rounded,
+                      color: Color(0xFFE11D48),
+                      size: 22,
+                    ),
+                    suffixIcon: _searchQuery.isNotEmpty
+                        ? IconButton(
+                            icon: const Icon(Icons.clear_rounded, size: 18),
+                            onPressed: () {
+                              _searchController.clear();
+                              setState(() => _searchQuery = '');
+                            },
+                          )
+                        : null,
+                    border: InputBorder.none,
+                    contentPadding: const EdgeInsets.symmetric(vertical: 14),
+                  ),
                 ),
               ),
-            // Search Input
-            Container(
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
-                boxShadow: [
-                  BoxShadow(
-                    color: const Color(0xFF0F172A).withValues(alpha: 0.03),
-                    blurRadius: 10,
-                    offset: const Offset(0, 3),
+
+              const SizedBox(height: 14),
+
+              // City Filter Pills
+              Row(
+                children: [
+                  const Icon(
+                    Icons.location_city_rounded,
+                    size: 16,
+                    color: Color(0xFF64748B),
+                  ),
+                  const SizedBox(width: 6),
+                  const Text(
+                    'Destinations:',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 12.5,
+                      color: Color(0xFF475569),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: SizedBox(
+                      height: 32,
+                      child: ListView.separated(
+                        scrollDirection: Axis.horizontal,
+                        itemCount: _cities.length,
+                        separatorBuilder: (_, _) => const SizedBox(width: 6),
+                        itemBuilder: (context, idx) {
+                          final city = _cities[idx];
+                          final isSel = city == _selectedCity;
+                          return InkWell(
+                            onTap: () {
+                              setState(() => _selectedCity = city);
+                              _fetchPromos();
+                            },
+                            borderRadius: BorderRadius.circular(8),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: isSel
+                                    ? const Color(0xFFE11D48)
+                                    : Colors.white,
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(
+                                  color: isSel
+                                      ? const Color(0xFFE11D48)
+                                      : const Color(0xFFE2E8F0),
+                                ),
+                              ),
+                              child: Text(
+                                city,
+                                style: TextStyle(
+                                  color: isSel
+                                      ? Colors.white
+                                      : const Color(0xFF334155),
+                                  fontSize: 11.5,
+                                  fontWeight: isSel
+                                      ? FontWeight.w700
+                                      : FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
                   ),
                 ],
               ),
-              child: TextField(
-                controller: _searchController,
-                onChanged: (v) => setState(() => _searchQuery = v.trim()),
-                decoration: InputDecoration(
-                  hintText: 'Search paragliding, desert safari, rafting...',
-                  hintStyle: const TextStyle(color: Color(0xFF94A3B8), fontSize: 13.5),
-                  prefixIcon: const Icon(Icons.search_rounded, color: Color(0xFFE11D48), size: 22),
-                  suffixIcon: _searchQuery.isNotEmpty
-                      ? IconButton(
-                          icon: const Icon(Icons.clear_rounded, size: 18),
-                          onPressed: () {
-                            _searchController.clear();
-                            setState(() => _searchQuery = '');
-                          },
-                        )
-                      : null,
-                  border: InputBorder.none,
-                  contentPadding: const EdgeInsets.symmetric(vertical: 14),
-                ),
-              ),
-            ),
 
-            const SizedBox(height: 14),
+              const SizedBox(height: 12),
 
-            // City Filter Pills
-            Row(
-              children: [
-                const Icon(Icons.location_city_rounded, size: 16, color: Color(0xFF64748B)),
-                const SizedBox(width: 6),
-                const Text('Destinations:', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5, color: Color(0xFF475569))),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: SizedBox(
-                    height: 32,
-                    child: ListView.separated(
-                      scrollDirection: Axis.horizontal,
-                      itemCount: _cities.length,
-                      separatorBuilder: (_, _) => const SizedBox(width: 6),
-                      itemBuilder: (context, idx) {
-                        final city = _cities[idx];
-                        final isSel = city == _selectedCity;
-                        return InkWell(
-                          onTap: () => setState(() => _selectedCity = city),
-                          borderRadius: BorderRadius.circular(8),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                            decoration: BoxDecoration(
-                              color: isSel ? const Color(0xFFE11D48) : Colors.white,
-                              borderRadius: BorderRadius.circular(8),
-                              border: Border.all(color: isSel ? const Color(0xFFE11D48) : const Color(0xFFE2E8F0)),
-                            ),
-                            child: Text(
-                              city,
+              // Dynamic Category Filter Pills
+              SizedBox(
+                height: 34,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: _categories.length,
+                  separatorBuilder: (_, _) => const SizedBox(width: 6),
+                  itemBuilder: (context, idx) {
+                    final cat = _categories[idx];
+                    final isSel =
+                        cat.toLowerCase() == _selectedCategory.toLowerCase();
+                    final dynCat = _dynamicCategories
+                        .cast<AdventureCategory?>()
+                        .firstWhere(
+                          (c) => c?.name.toLowerCase() == cat.toLowerCase(),
+                          orElse: () => null,
+                        );
+                    const Color activeColor = Color(0xFFE11D48);
+
+                    return InkWell(
+                      onTap: () => setState(() => _selectedCategory = cat),
+                      borderRadius: BorderRadius.circular(9),
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 180),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 11,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: isSel ? activeColor : const Color(0xFFF1F5F9),
+                          borderRadius: BorderRadius.circular(9),
+                          border: Border.all(
+                            color: isSel ? activeColor : const Color(0xFFE2E8F0),
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (dynCat != null) ...[
+                              Icon(
+                                dynCat.iconData,
+                                size: 14,
+                                color: isSel ? Colors.white : activeColor,
+                              ),
+                              const SizedBox(width: 5),
+                            ] else if (cat == 'All') ...[
+                              Icon(
+                                Icons.grid_view_rounded,
+                                size: 13,
+                                color: isSel
+                                    ? Colors.white
+                                    : const Color(0xFF64748B),
+                              ),
+                              const SizedBox(width: 5),
+                            ],
+                            Text(
+                              cat,
                               style: TextStyle(
-                                color: isSel ? Colors.white : const Color(0xFF334155),
+                                color: isSel
+                                    ? Colors.white
+                                    : const Color(0xFF334155),
                                 fontSize: 11.5,
-                                fontWeight: isSel ? FontWeight.w700 : FontWeight.w600,
+                                fontWeight: isSel
+                                    ? FontWeight.w700
+                                    : FontWeight.w600,
                               ),
                             ),
-                          ),
-                        );
-                      },
-                    ),
-                  ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+
+              // Promotional Banner Slider (when not searching)
+              if (_searchQuery.isEmpty &&
+                  _slides
+                      .where(
+                        (s) =>
+                            s.isActive &&
+                            (s.resolvedImageUrl.isNotEmpty ||
+                                s.title.isNotEmpty),
+                      )
+                      .isNotEmpty) ...[
+                const SizedBox(height: 18),
+                PromoSlider(
+                  slides: _slides
+                      .where(
+                        (s) =>
+                            s.isActive &&
+                            (s.resolvedImageUrl.isNotEmpty ||
+                                s.title.isNotEmpty),
+                      )
+                      .toList(),
+                  activeDotColor: const Color(0xFFE11D48),
                 ),
               ],
-            ),
 
-            const SizedBox(height: 12),
+              // Offers & Deals Section (when not searching)
+              if (_searchQuery.isEmpty &&
+                  _offers
+                      .where((o) => o.isActive && o.title.trim().isNotEmpty)
+                      .isNotEmpty) ...[
+                const SizedBox(height: 10),
+                OffersSection(
+                  title: 'Adventure Deals & Offers',
+                  offers: _offers
+                      .where((o) => o.isActive && o.title.trim().isNotEmpty)
+                      .toList(),
+                  section: 'adventure',
+                ),
+              ],
 
-            // Dynamic Category Filter Pills
-            SizedBox(
-              height: 34,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                itemCount: _categories.length,
-                separatorBuilder: (_, _) => const SizedBox(width: 6),
-                itemBuilder: (context, idx) {
-                  final cat = _categories[idx];
-                  final isSel = cat.toLowerCase() == _selectedCategory.toLowerCase();
-                  final dynCat = _dynamicCategories.cast<AdventureCategory?>().firstWhere(
-                        (c) => c?.name.toLowerCase() == cat.toLowerCase(),
-                        orElse: () => null,
-                      );
-                  final Color activeColor = dynCat?.color ?? const Color(0xFFE11D48);
-
-                  return InkWell(
-                    onTap: () => setState(() => _selectedCategory = cat),
-                    borderRadius: BorderRadius.circular(9),
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 200),
-                      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
-                      decoration: BoxDecoration(
-                        color: isSel ? activeColor : const Color(0xFFF1F5F9),
-                        borderRadius: BorderRadius.circular(9),
-                        boxShadow: isSel
-                            ? [
-                                BoxShadow(
-                                  color: activeColor.withValues(alpha: 0.3),
-                                  blurRadius: 6,
-                                  offset: const Offset(0, 2),
-                                )
-                              ]
-                            : null,
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (dynCat != null) ...[
-                            Icon(
-                              dynCat.iconData,
-                              size: 14,
-                              color: isSel ? Colors.white : activeColor,
-                            ),
-                            const SizedBox(width: 5),
-                          ] else if (cat == 'All') ...[
-                            Icon(
-                              Icons.grid_view_rounded,
-                              size: 13,
-                              color: isSel ? Colors.white : const Color(0xFF64748B),
-                            ),
-                            const SizedBox(width: 5),
-                          ],
-                          Text(
-                            cat,
-                            style: TextStyle(
-                              color: isSel ? Colors.white : const Color(0xFF334155),
-                              fontSize: 11.5,
-                              fontWeight: isSel ? FontWeight.w700 : FontWeight.w600,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  );
-                },
-              ),
-            ),
-
-            // Promotional Banner Slider (when not searching)
-            if (_searchQuery.isEmpty &&
-                _slides
-                    .where((s) =>
-                        s.isActive &&
-                        (s.resolvedImageUrl.isNotEmpty || s.title.isNotEmpty))
-                    .isNotEmpty) ...[
               const SizedBox(height: 18),
-              PromoSlider(
-                slides: _slides
-                    .where((s) =>
-                        s.isActive &&
-                        (s.resolvedImageUrl.isNotEmpty || s.title.isNotEmpty))
-                    .toList(),
-                activeDotColor: const Color(0xFFE11D48),
-              ),
-            ],
 
-            // Offers & Deals Section (when not searching)
-            if (_searchQuery.isEmpty &&
-                _offers
-                    .where((o) => o.isActive && o.title.trim().isNotEmpty)
-                    .isNotEmpty) ...[
-              const SizedBox(height: 10),
-              OffersSection(
-                title: 'Adventure Deals & Offers',
-                offers: _offers
-                    .where((o) => o.isActive && o.title.trim().isNotEmpty)
-                    .toList(),
-                section: 'adventure',
-              ),
-            ],
-
-            const SizedBox(height: 18),
-
-            // Results count
-            Text(
-              'Showing ${list.length} Experiences',
-              style: const TextStyle(color: Color(0xFF64748B), fontSize: 12.5, fontWeight: FontWeight.w600),
-            ),
-            const SizedBox(height: 12),
-
-            // Activities Cards
-            if (list.isEmpty)
-              Container(
-                padding: const EdgeInsets.all(32),
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: const Color(0xFFE2E8F0)),
+              // Results count
+              Text(
+                'Showing ${list.length} Experiences',
+                style: const TextStyle(
+                  color: Color(0xFF64748B),
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
                 ),
-                child: Column(
-                  children: const [
-                    Icon(Icons.paragliding_rounded, size: 48, color: Color(0xFF94A3B8)),
-                    SizedBox(height: 12),
-                    Text(
-                      'No adventures found for this filter',
-                      style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: Color(0xFF334155)),
-                    ),
-                    SizedBox(height: 4),
-                    Text(
-                      'Try adjusting your search or filters.',
-                      style: TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
-                    ),
-                  ],
-                ),
-              )
-            else
-              ListView.separated(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                itemCount: list.length,
-                separatorBuilder: (_, _) => const SizedBox(height: 16),
-                itemBuilder: (context, idx) {
-                  final exp = list[idx];
-                  return _buildExperienceCard(context, exp);
-                },
               ),
-          ],
+              const SizedBox(height: 12),
+
+              // Activities Cards
+              if (list.isEmpty)
+                Container(
+                  padding: const EdgeInsets.all(32),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                  ),
+                  child: Column(
+                    children: const [
+                      Icon(
+                        Icons.paragliding_rounded,
+                        size: 48,
+                        color: Color(0xFF94A3B8),
+                      ),
+                      SizedBox(height: 12),
+                      Text(
+                        'No adventures found for this filter',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 14,
+                          color: Color(0xFF334155),
+                        ),
+                      ),
+                      SizedBox(height: 4),
+                      Text(
+                        'Try adjusting your search or filters.',
+                        style: TextStyle(
+                          color: Color(0xFF94A3B8),
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
+                  ),
+                )
+              else
+                ListView.separated(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  itemCount: list.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: 16),
+                  itemBuilder: (context, idx) {
+                    final exp = list[idx];
+                    return _buildExperienceCard(context, exp);
+                  },
+                ),
+            ],
+          ),
         ),
       ),
-    ),
-  );
-}
+    );
+  }
 
   Widget _buildExperienceCard(BuildContext context, ExperienceItem exp) {
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(color: const Color(0xFFE2E8F0)),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFF0F172A).withValues(alpha: 0.04),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
-          ),
-        ],
       ),
       child: Material(
         color: Colors.transparent,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(12),
         child: InkWell(
           onTap: () {
             Navigator.of(context).push(
@@ -486,7 +580,7 @@ class _DistrictHubScreenState extends State<DistrictHubScreen> {
               ),
             );
           },
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(12),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -494,18 +588,17 @@ class _DistrictHubScreenState extends State<DistrictHubScreen> {
               Stack(
                 children: [
                   ClipRRect(
-                    borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
-                    child: SizedBox(
+                    borderRadius: const BorderRadius.vertical(
+                      top: Radius.circular(12),
+                    ),
+                    child: AdventureCardImageCarousel(
+                      images: exp.photos,
                       height: 165,
-                      width: double.infinity,
-                      child: CachedNetworkImage(
-                        imageUrl: exp.imageUrl,
-                        fit: BoxFit.cover,
-                        errorWidget: (_, _, _) => Container(
-                          color: const Color(0xFF0F172A),
-                          child: const Icon(Icons.landscape_rounded, color: Colors.white54, size: 40),
-                        ),
-                      ),
+                      fallbackColor: const Color(0xFF0F172A),
+                      fallbackIcon: Icons.landscape_rounded,
+                      dotsBottom: 14,
+                      counterBottom: 10,
+                      counterLeft: 12,
                     ),
                   ),
                   // City Chip
@@ -513,18 +606,29 @@ class _DistrictHubScreenState extends State<DistrictHubScreen> {
                     top: 12,
                     left: 12,
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
                       decoration: BoxDecoration(
                         color: Colors.black.withValues(alpha: 0.65),
                         borderRadius: BorderRadius.circular(8),
                       ),
                       child: Row(
                         children: [
-                          const Icon(Icons.location_on_rounded, color: Colors.white, size: 12),
+                          const Icon(
+                            Icons.location_on_rounded,
+                            color: Colors.white,
+                            size: 12,
+                          ),
                           const SizedBox(width: 3),
                           Text(
                             exp.city,
-                            style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
                         ],
                       ),
@@ -536,14 +640,21 @@ class _DistrictHubScreenState extends State<DistrictHubScreen> {
                       top: 12,
                       right: 12,
                       child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
                         decoration: BoxDecoration(
                           color: const Color(0xFFE11D48),
                           borderRadius: BorderRadius.circular(8),
                         ),
                         child: Text(
                           exp.badge,
-                          style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w800),
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 10,
+                            fontWeight: FontWeight.w800,
+                          ),
                         ),
                       ),
                     ),
@@ -552,14 +663,21 @@ class _DistrictHubScreenState extends State<DistrictHubScreen> {
                     bottom: 10,
                     right: 12,
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 3,
+                      ),
                       decoration: BoxDecoration(
                         color: Colors.black.withValues(alpha: 0.7),
                         borderRadius: BorderRadius.circular(6),
                       ),
                       child: Text(
                         exp.duration,
-                        style: const TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.w600),
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
                   ),
@@ -575,7 +693,10 @@ class _DistrictHubScreenState extends State<DistrictHubScreen> {
                     Row(
                       children: [
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 2.5,
+                          ),
                           decoration: BoxDecoration(
                             color: const Color(0xFFFFF1F2),
                             borderRadius: BorderRadius.circular(5),
@@ -608,11 +729,18 @@ class _DistrictHubScreenState extends State<DistrictHubScreen> {
                         ),
                         Row(
                           children: [
-                            const Icon(Icons.star_rounded, color: Color(0xFFF59E0B), size: 16),
+                            const Icon(
+                              Icons.star_rounded,
+                              color: Color(0xFFE11D48),
+                              size: 16,
+                            ),
                             const SizedBox(width: 2),
                             Text(
                               '${exp.rating}',
-                              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5),
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w800,
+                                fontSize: 12.5,
+                              ),
                             ),
                           ],
                         ),
@@ -623,7 +751,11 @@ class _DistrictHubScreenState extends State<DistrictHubScreen> {
                       exp.tagline,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: Color(0xFF64748B), fontSize: 12, height: 1.3),
+                      style: const TextStyle(
+                        color: Color(0xFF64748B),
+                        fontSize: 12,
+                        height: 1.3,
+                      ),
                     ),
                     const SizedBox(height: 12),
                     const Divider(height: 1, color: Color(0xFFF1F5F9)),
@@ -634,7 +766,13 @@ class _DistrictHubScreenState extends State<DistrictHubScreen> {
                         Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Text('Starts from', style: TextStyle(color: Color(0xFF94A3B8), fontSize: 10.5)),
+                            const Text(
+                              'Starts from',
+                              style: TextStyle(
+                                color: Color(0xFF94A3B8),
+                                fontSize: 10.5,
+                              ),
+                            ),
                             Row(
                               children: [
                                 Text(
@@ -664,18 +802,32 @@ class _DistrictHubScreenState extends State<DistrictHubScreen> {
                           onPressed: () {
                             Navigator.of(context).push(
                               MaterialPageRoute(
-                                builder: (_) => ExperienceDetailsScreen(experience: exp),
+                                builder: (_) =>
+                                    ExperienceDetailsScreen(experience: exp),
                               ),
                             );
                           },
                           style: ElevatedButton.styleFrom(
                             backgroundColor: const Color(0xFFE11D48),
                             foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                            minimumSize: const Size(0, 32),
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 6,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
                             elevation: 0,
                           ),
-                          child: const Text('Book Now', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
+                          child: const Text(
+                            'Book Now',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 12,
+                            ),
+                          ),
                         ),
                       ],
                     ),

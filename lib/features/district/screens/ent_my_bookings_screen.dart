@@ -1,6 +1,7 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import '../data/ent_api_service.dart';
+import 'district_hub_screen.dart';
 
 class EntMyBookingsScreen extends StatefulWidget {
   final bool isRootTab;
@@ -45,7 +46,7 @@ class _EntMyBookingsScreenState extends State<EntMyBookingsScreen> {
       if (mounted) {
         setState(() {
           _isLoading = false;
-          _errorMessage = 'Could not load your ENT bookings. Pull to refresh.';
+          _errorMessage = 'Could not load your adventure bookings. Pull to refresh.';
         });
       }
     }
@@ -61,7 +62,7 @@ class _EntMyBookingsScreenState extends State<EntMyBookingsScreen> {
           children: [
             Icon(Icons.warning_amber_rounded, color: Color(0xFFEF4444)),
             SizedBox(width: 8),
-            Text('Cancel ENT Booking', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+            Text('Cancel Adventure Booking', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
           ],
         ),
         content: Column(
@@ -154,7 +155,7 @@ class _EntMyBookingsScreenState extends State<EntMyBookingsScreen> {
                 onPressed: () => Navigator.pop(context),
               ),
         title: const Text(
-          'My ENT Bookings',
+          'My Adventure Bookings',
           style: TextStyle(
             color: Color(0xFF0F172A),
             fontSize: 17,
@@ -237,7 +238,7 @@ class _EntMyBookingsScreenState extends State<EntMyBookingsScreen> {
           ),
           const SizedBox(height: 20),
           const Text(
-            'No ENT Bookings Yet',
+            'No Adventure Bookings Yet',
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 19,
@@ -254,14 +255,22 @@ class _EntMyBookingsScreenState extends State<EntMyBookingsScreen> {
           const SizedBox(height: 24),
           Center(
             child: ElevatedButton(
-              onPressed: () => Navigator.pop(context),
+              onPressed: () {
+                Navigator.of(context).pushReplacement(
+                  MaterialPageRoute(
+                    settings: const RouteSettings(name: 'adventure_hub'),
+                    builder: (context) => const DistrictHubScreen(),
+                  ),
+                );
+              },
               style: ElevatedButton.styleFrom(
                 backgroundColor: const Color(0xFFE11D48),
                 foregroundColor: Colors.white,
+                elevation: 0,
                 padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
               ),
-              child: const Text('Browse ENT Adventures', style: TextStyle(fontWeight: FontWeight.w700)),
+              child: const Text('Browse Adventures', style: TextStyle(fontWeight: FontWeight.w700)),
             ),
           ),
         ],
@@ -297,15 +306,8 @@ class _EntMyBookingsScreenState extends State<EntMyBookingsScreen> {
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(color: const Color(0xFFE2E8F0)),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFF0F172A).withValues(alpha: 0.04),
-            blurRadius: 10,
-            offset: const Offset(0, 3),
-          ),
-        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -313,10 +315,10 @@ class _EntMyBookingsScreenState extends State<EntMyBookingsScreen> {
           // Top Bar with Booking Reference and Status Badge
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            decoration: BoxDecoration(
-              color: const Color(0xFFF8FAFC),
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
-              border: const Border(bottom: BorderSide(color: Color(0xFFE2E8F0))),
+            decoration: const BoxDecoration(
+              color: Color(0xFFF8FAFC),
+              borderRadius: BorderRadius.vertical(top: Radius.circular(12)),
+              border: Border(bottom: BorderSide(color: Color(0xFFE2E8F0))),
             ),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -342,15 +344,20 @@ class _EntMyBookingsScreenState extends State<EntMyBookingsScreen> {
                     decoration: BoxDecoration(
                       color: isCancelled
                           ? const Color(0xFFFEE2E2)
-                          : (isConfirmed ? const Color(0xFFECFDF5) : const Color(0xFFFFF1F2)),
+                          : (isConfirmed ? const Color(0xFFF1F5F9) : const Color(0xFFFFF1F2)),
                       borderRadius: BorderRadius.circular(6),
+                      border: Border.all(
+                        color: isCancelled
+                            ? const Color(0xFFFECACA)
+                            : (isConfirmed ? const Color(0xFFE2E8F0) : const Color(0xFFFECDD3)),
+                      ),
                     ),
                     child: Text(
                       status,
                       style: TextStyle(
                         color: isCancelled
                             ? const Color(0xFFDC2626)
-                            : (isConfirmed ? const Color(0xFF059669) : const Color(0xFFE11D48)),
+                            : (isConfirmed ? const Color(0xFF0F172A) : const Color(0xFFE11D48)),
                         fontSize: 10.5,
                         fontWeight: FontWeight.w800,
                       ),

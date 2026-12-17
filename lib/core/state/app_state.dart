@@ -5,6 +5,7 @@ import 'package:flutter/scheduler.dart';
 import '../../features/home/data/service_api_service.dart';
 import '../network/api_client.dart';
 import '../services/push_notification_service.dart';
+import '../session/user_session.dart';
 import '../widgets/app_ui.dart';
 import '../widgets/chat_sheet.dart';
 import '../../features/home/data/slider_api_service.dart';
@@ -52,6 +53,7 @@ class AppState extends ChangeNotifier {
   String? _servicesError;
   String? _quotationsError;
   String? _directBookingsError;
+  String? _requestsError;
 
   List<ServiceCategory> get categories => List.unmodifiable(_categories);
   List<BannerSlide> get slides => List.unmodifiable(_sliders);
@@ -99,6 +101,7 @@ class AppState extends ChangeNotifier {
   String? get servicesError => _servicesError;
   String? get quotationsError => _quotationsError;
   String? get directBookingsError => _directBookingsError;
+  String? get requestsError => _requestsError;
 
   AppState() {
     _serviceApi = ServiceApiService(apiClient);
@@ -108,14 +111,15 @@ class AppState extends ChangeNotifier {
     _notificationApi = NotificationApiService(apiClient);
     _directBookingApi = DirectBookingApiService(apiClient);
 
-    refreshAll();
     _startNotificationPolling();
   }
 
   void _startNotificationPolling() {
     _notificationPollTimer?.cancel();
-    _notificationPollTimer = Timer.periodic(const Duration(seconds: 4), (_) {
-      pollNotificationsSilently();
+    _notificationPollTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (UserSession().isLoggedIn) {
+        pollNotificationsSilently();
+      }
     });
   }
 
@@ -210,14 +214,21 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  Future<void> fetchRequests() async {
+  Future<void> fetchRequests({String? city}) async {
     try {
-      final list = await _inspectionApi.fetchRequests();
+      final list = await _inspectionApi.fetchRequests(
+        city: city ?? UserSession().selectedCity,
+      );
       _requests.clear();
       _requests.addAll(list);
+      _requestsError = null;
       notifyListeners();
     } catch (e) {
+      // The list is kept as it is, so a network failure never looks like an
+      // account without any requests.
+      _requestsError = 'Unable to load your requests. Please try again.';
       debugPrint('Error fetching requests: $e');
+      notifyListeners();
     }
   }
 
@@ -239,6 +250,7 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> pollNotificationsSilently() async {
+    if (!UserSession().isLoggedIn) return;
     try {
       final list = await _notificationApi.fetchNotifications();
       if (list.isEmpty) return;
@@ -340,14 +352,16 @@ class AppState extends ChangeNotifier {
   }
 
   // Fetch Direct Bookings from Backend
-  Future<void> fetchDirectBookings() async {
+  Future<void> fetchDirectBookings({String? city}) async {
     if (_isLoadingDirectBookings) return;
     _isLoadingDirectBookings = true;
     _directBookingsError = null;
     notifyListeners();
 
     try {
-      final list = await _directBookingApi.fetchDirectBookings();
+      final list = await _directBookingApi.fetchDirectBookings(
+        city: city ?? UserSession().selectedCity,
+      );
       _directBookings = list;
     } catch (e) {
       _directBookingsError = 'Unable to load direct bookings';
@@ -440,6 +454,11 @@ class AppState extends ChangeNotifier {
     String? preferredTime,
     String? customerName,
     String? customerPhone,
+    String? city,
+    double? inspectionFee,
+    String? razorpayPaymentId,
+    String? razorpayOrderId,
+    String? razorpaySignature,
   }) async {
     try {
       final newRequest = await _inspectionApi.submitInspectionRequest(
@@ -460,6 +479,11 @@ class AppState extends ChangeNotifier {
         preferredTime: preferredTime,
         customerName: customerName,
         customerPhone: customerPhone,
+        city: city ?? UserSession().selectedCity,
+        inspectionFee: inspectionFee,
+        razorpayPaymentId: razorpayPaymentId,
+        razorpayOrderId: razorpayOrderId,
+        razorpaySignature: razorpaySignature,
       );
       _requests.insert(0, newRequest);
       notifyListeners();

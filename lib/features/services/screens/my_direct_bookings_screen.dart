@@ -1,10 +1,17 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../../../core/network/api_client.dart';
+import '../../../core/session/user_session.dart';
 import '../../../core/widgets/chat_sheet.dart';
 import '../../../core/widgets/review_modal_sheet.dart';
 import '../../../main.dart';
+import '../../home/data/service_api_service.dart';
 import '../models/direct_booking_model.dart';
+import '../models/service_model.dart';
+import '../widgets/service_subservices_sheet.dart';
+import 'direct_booking_details_screen.dart';
 
 class MyDirectBookingsScreen extends StatefulWidget {
   final bool isEmbedded;
@@ -19,6 +26,7 @@ class _MyDirectBookingsScreenState extends State<MyDirectBookingsScreen> {
 
   final List<String> _filters = [
     'ALL',
+    'EMERGENCY',
     'CONFIRMED',
     'ASSIGNED',
     'IN_PROGRESS',
@@ -719,323 +727,341 @@ class _MyDirectBookingsScreenState extends State<MyDirectBookingsScreen> {
   }
 
   void _showBookingDetailsSheet(DirectBookingModel booking) {
-    final isCancelled = booking.status.toUpperCase() == 'CANCELLED';
-    final isCompleted = booking.status.toUpperCase() == 'COMPLETED';
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => DirectBookingDetailsScreen(
+          booking: booking,
+          onReschedule: () => _promptReschedule(booking),
+          onCancel: () => _promptCancel(booking),
+          onRate: () => _openRatingSheet(booking),
+        ),
+      ),
+    );
+  }
 
-    showModalBottomSheet(
+  void _unusedLegacyBookingSheet(DirectBookingModel booking) {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => DirectBookingDetailsScreen(
+          booking: booking,
+          onReschedule: () => _promptReschedule(booking),
+          onCancel: () => _promptCancel(booking),
+          onRate: () => _openRatingSheet(booking),
+        ),
+      ),
+    );
+  }
+
+
+  Future<void> _showEmergencyServicePicker() async {
+    final city = UserSession().selectedCity;
+    final api = ServiceApiService(ApiClient());
+    final cached = ServiceApiService.getCachedServices(city)
+        .where((s) {
+          final lower = s.name.toLowerCase();
+          return !lower.contains('adventure') &&
+              !lower.contains('entertainment') &&
+              !lower.contains('district');
+        })
+        .toList();
+
+    List<ServiceItem> services = cached;
+    if (services.isEmpty) {
+      final fetched = await api.fetchServices(city: city);
+      services = fetched.where((s) {
+        final lower = s.name.toLowerCase();
+        return !lower.contains('adventure') &&
+            !lower.contains('entertainment') &&
+            !lower.contains('district');
+      }).toList();
+    }
+
+    if (!mounted) return;
+
+    await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      useRootNavigator: true,
-      useSafeArea: true,
       backgroundColor: Colors.transparent,
-      builder: (ctx) {
-        final bottomInset = MediaQuery.of(ctx).padding.bottom;
-        return Container(
-          padding: EdgeInsets.fromLTRB(20, 20, 20, 20 + bottomInset),
-          decoration: const BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-          ),
-          child: SafeArea(
-            top: false,
-            bottom: true,
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-              Center(
-                child: Container(
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFCBD5E1),
-                    borderRadius: BorderRadius.circular(2),
-                  ),
+      builder: (ctx) => Container(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.of(ctx).size.height * 0.72,
+        ),
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Center(
+              child: Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFE2E8F0),
+                  borderRadius: BorderRadius.circular(2),
                 ),
               ),
-              const SizedBox(height: 16),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Column(
+            ),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFFF1F2),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: const Icon(
+                    Icons.bolt_rounded,
+                    color: Color(0xFFE11D48),
+                    size: 20,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                const Expanded(
+                  child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Booking #${booking.bookingNumber}',
-                        style: const TextStyle(
-                          fontSize: 18,
+                        'Emergency Instant Booking',
+                        style: TextStyle(
+                          fontSize: 16.5,
                           fontWeight: FontWeight.w800,
                           color: Color(0xFF0F172A),
                         ),
                       ),
                       Text(
-                        booking.subServiceName,
-                        style: const TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: Color(0xFF1864E8),
+                        'Select a service for priority on-demand visit',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: Color(0xFF64748B),
                         ),
                       ),
                     ],
                   ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: _getStatusBg(booking.status),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Text(
-                      _getStatusLabel(booking.status),
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        color: _getStatusFg(booking.status),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.close_rounded, color: Color(0xFF64748B)),
+                  onPressed: () => Navigator.pop(ctx),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            if (services.isEmpty)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 32),
+                child: Center(
+                  child: Text(
+                    'No services available right now.',
+                    style: TextStyle(color: Color(0xFF64748B)),
+                  ),
+                ),
+              )
+            else
+              Flexible(
+                child: ListView.separated(
+                  shrinkWrap: true,
+                  itemCount: services.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: 10),
+                  itemBuilder: (_, idx) {
+                    final service = services[idx];
+                    return InkWell(
+                      onTap: () {
+                        Navigator.pop(ctx);
+                        ServiceSubservicesSheet.show(
+                          context,
+                          service: service,
+                          initialMode: BookingMode.instant,
+                        );
+                      },
+                      borderRadius: BorderRadius.circular(14),
+                      child: Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF8FAFC),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: const Color(0xFFE2E8F0)),
+                        ),
+                        child: Row(
+                          children: [
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(10),
+                              child: Container(
+                                width: 44,
+                                height: 44,
+                                decoration: BoxDecoration(
+                                  color: Colors.white,
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(
+                                    color: const Color(0xFFE2E8F0),
+                                  ),
+                                ),
+                                child: service.effectiveImageUrl.isNotEmpty
+                                    ? CachedNetworkImage(
+                                        imageUrl: service.effectiveImageUrl,
+                                        width: 44,
+                                        height: 44,
+                                        fit: BoxFit.cover,
+                                        errorWidget: (_, _, _) => const Icon(
+                                          Icons.home_repair_service_rounded,
+                                          color: Color(0xFFE11D48),
+                                          size: 20,
+                                        ),
+                                      )
+                                    : const Icon(
+                                        Icons.home_repair_service_rounded,
+                                        color: Color(0xFFE11D48),
+                                        size: 20,
+                                      ),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    service.name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: Color(0xFF0F172A),
+                                    ),
+                                  ),
+                                  if (service.shortDescription.isNotEmpty) ...[
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      service.shortDescription,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 11.5,
+                                        color: Color(0xFF64748B),
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFE11D48),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: const Text(
+                                'Book',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
-                  ),
-                ],
+                    );
+                  },
+                ),
               ),
-              const SizedBox(height: 16),
+          ],
+        ),
+      ),
+    );
+  }
 
-              // Assigned Specialist Section
-              if (booking.isAssigned)
-                _buildAssignedPersonCard(booking)
-              else if (!isCancelled && !isCompleted)
-                _buildUnassignedPersonBanner(booking),
-
-              // Completed Service Rating Banner
-              if (isCompleted && booking.customerRating != null) ...[
-                const SizedBox(height: 16),
+  Widget _buildEmergencyBookingBanner() {
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 10, 16, 2),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFFFFF1F2), Color(0xFFFFE4E6)],
+        ),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFFFECDD3)),
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: _showEmergencyServicePicker,
+          borderRadius: BorderRadius.circular(14),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+            child: Row(
+              children: [
                 Container(
-                  padding: const EdgeInsets.all(14),
+                  padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFFEF3C7).withValues(alpha: 0.6),
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: const Color(0xFFFDE68A)),
+                    color: const Color(0xFFE11D48),
+                    borderRadius: BorderRadius.circular(10),
                   ),
+                  child: const Icon(
+                    Icons.bolt_rounded,
+                    color: Colors.white,
+                    size: 18,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                const Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Row(
-                            children: [
-                              const Icon(Icons.star_rounded,
-                                  size: 20, color: Color(0xFFD97706)),
-                              const SizedBox(width: 6),
-                              Text(
-                                'Your Rating: ${booking.customerRating!.toStringAsFixed(1)} / 5.0',
-                                style: const TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w800,
-                                  color: Color(0xFF92400E),
-                                ),
-                              ),
-                            ],
-                          ),
-                          TextButton(
-                            onPressed: () {
-                              Navigator.pop(ctx);
-                              _openRatingSheet(booking);
-                            },
-                            style: TextButton.styleFrom(
-                              padding: EdgeInsets.zero,
-                              minimumSize: Size.zero,
-                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                            ),
-                            child: const Text('Edit Rating',
-                                style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w700,
-                                    color: Color(0xFFD97706))),
-                          ),
-                        ],
-                      ),
-                      if (booking.customerReview != null &&
-                          booking.customerReview!.trim().isNotEmpty) ...[
-                        const SizedBox(height: 6),
-                        Text(
-                          '"${booking.customerReview!}"',
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontStyle: FontStyle.italic,
-                            color: Color(0xFF78350F),
-                          ),
+                      Text(
+                        'Need Urgent Help?',
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF881337),
                         ),
-                      ],
+                      ),
+                      SizedBox(height: 1),
+                      Text(
+                        'Book an emergency instant service visit now',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: Color(0xFF9F1239),
+                        ),
+                      ),
                     ],
                   ),
                 ),
-              ],
-
-              const SizedBox(height: 16),
-
-              // Booking Details Container
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF8FAFC),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: const Color(0xFFE2E8F0)),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'VISIT & ADDRESS DETAILS',
-                      style: TextStyle(
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w800,
-                        color: Color(0xFF64748B),
-                        letterSpacing: 0.5,
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Icon(Icons.calendar_today_rounded, size: 15, color: Color(0xFF1864E8)),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            '${_formatDate(booking.scheduledDate)} (${booking.scheduledSlot})',
-                            style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Color(0xFF1E293B)),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Icon(Icons.location_on_rounded, size: 15, color: Color(0xFF1864E8)),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            '${booking.customerAddress}, ${booking.city}',
-                            style: const TextStyle(fontSize: 12.5, color: Color(0xFF334155)),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        const Icon(Icons.person_outline_rounded, size: 15, color: Color(0xFF64748B)),
-                        const SizedBox(width: 8),
-                        Text(
-                          '${booking.customerName} (${booking.customerPhone})',
-                          style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-
-              const SizedBox(height: 14),
-
-              // Payment Info
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF8FAFC),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: const Color(0xFFE2E8F0)),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('Visiting & Inspection Charge', style: TextStyle(fontSize: 12, color: Color(0xFF64748B))),
-                        SizedBox(height: 2),
-                        Text('Pre-paid via Razorpay', style: TextStyle(fontSize: 10.5, color: Color(0xFF16A34A), fontWeight: FontWeight.w600)),
-                      ],
-                    ),
-                    Text(
-                      '₹${booking.onlinePaidAmount.toStringAsFixed(0)}',
-                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: Color(0xFF0F172A)),
-                    ),
-                  ],
-                ),
-              ),
-
-              const SizedBox(height: 18),
-
-              // Actions Row
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: () {
-                        Navigator.pop(ctx);
-                        ChatSheet.show(
-                          context,
-                          title: 'Booking #${booking.bookingNumber}',
-                          subtitle: booking.subServiceName,
-                          contextType: 'BOOKING',
-                        );
-                      },
-                      icon: const Icon(Icons.chat_bubble_outline_rounded, size: 16),
-                      label: const Text('Chat Support'),
-                      style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                      ),
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 11,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFE11D48),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: const Text(
+                    'Book Now',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
-                  if (!isCancelled && !isCompleted) ...[
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: ElevatedButton.icon(
-                        onPressed: () {
-                          Navigator.pop(ctx);
-                          _promptReschedule(booking);
-                        },
-                        icon: const Icon(Icons.edit_calendar_rounded, size: 16),
-                        label: const Text('Reschedule'),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF1864E8),
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(vertical: 12),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                        ),
-                      ),
-                    ),
-                  ] else if (isCompleted) ...[
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: ElevatedButton.icon(
-                        onPressed: () {
-                          Navigator.pop(ctx);
-                          _openRatingSheet(booking);
-                        },
-                        icon: const Icon(Icons.star_rounded, size: 18),
-                        label: Text(booking.customerRating != null
-                            ? 'Edit Rating (${booking.customerRating!.toStringAsFixed(1)} ★)'
-                            : 'Rate Service'),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFFF59E0B),
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(vertical: 12),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ],
+                ),
+              ],
+            ),
           ),
         ),
       ),
     );
-  },
-);
   }
 
   @override
@@ -1046,10 +1072,15 @@ class _MyDirectBookingsScreenState extends State<MyDirectBookingsScreen> {
         final allBookings = appState.directBookings;
         final filtered = _selectedFilter == 'ALL'
             ? allBookings
-            : allBookings.where((b) => b.status.toUpperCase() == _selectedFilter).toList();
+            : _selectedFilter == 'EMERGENCY'
+                ? allBookings.where((b) => b.isEmergency).toList()
+                : allBookings.where((b) => b.status.toUpperCase() == _selectedFilter).toList();
 
         final content = Column(
           children: [
+              // Emergency Instant Booking Banner
+              _buildEmergencyBookingBanner(),
+
               // Filters row
               Container(
                 color: Colors.white,
@@ -1122,12 +1153,31 @@ class _MyDirectBookingsScreenState extends State<MyDirectBookingsScreen> {
                                 ),
                                 const SizedBox(height: 8),
                                 const Text(
-                                  'Instant home maintenance visits (₹199 visiting charge) booked via services will appear here.',
+                                  'Instant & emergency home maintenance visits booked via services will appear here.',
                                   textAlign: TextAlign.center,
                                   style: TextStyle(
                                     fontSize: 13,
                                     color: Color(0xFF64748B),
                                     height: 1.45,
+                                  ),
+                                ),
+                                const SizedBox(height: 20),
+                                Center(
+                                  child: ElevatedButton.icon(
+                                    onPressed: _showEmergencyServicePicker,
+                                    icon: const Icon(Icons.bolt_rounded, size: 18),
+                                    label: const Text('Book Emergency Service'),
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: const Color(0xFFE11D48),
+                                      foregroundColor: Colors.white,
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 20,
+                                        vertical: 12,
+                                      ),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
+                                    ),
                                   ),
                                 ),
                               ],
@@ -1185,6 +1235,55 @@ class _MyDirectBookingsScreenState extends State<MyDirectBookingsScreen> {
                                                   color: Color(0xFF0F172A),
                                                 ),
                                               ),
+                                              if (booking.isEmergency) ...[
+                                                const SizedBox(width: 6),
+                                                Container(
+                                                  padding: const EdgeInsets.symmetric(
+                                                    horizontal: 6,
+                                                    vertical: 2,
+                                                  ),
+                                                  decoration: BoxDecoration(
+                                                    color: const Color(0xFFFFF1F2),
+                                                    borderRadius: BorderRadius.circular(6),
+                                                    border: Border.all(
+                                                      color: const Color(0xFFFECDD3),
+                                                    ),
+                                                  ),
+                                                  child: const Text(
+                                                    'EMERGENCY',
+                                                    style: TextStyle(
+                                                      fontSize: 9,
+                                                      fontWeight: FontWeight.w800,
+                                                      color: Color(0xFFE11D48),
+                                                    ),
+                                                  ),
+                                                ),
+                                              ],
+                                              if (booking.isInstantBooking &&
+                                                  !booking.isEmergency) ...[
+                                                const SizedBox(width: 6),
+                                                Container(
+                                                  padding: const EdgeInsets.symmetric(
+                                                    horizontal: 6,
+                                                    vertical: 2,
+                                                  ),
+                                                  decoration: BoxDecoration(
+                                                    color: const Color(0xFFF1F5F9),
+                                                    borderRadius: BorderRadius.circular(6),
+                                                    border: Border.all(
+                                                      color: const Color(0xFFE2E8F0),
+                                                    ),
+                                                  ),
+                                                  child: const Text(
+                                                    'INSTANT',
+                                                    style: TextStyle(
+                                                      fontSize: 9,
+                                                      fontWeight: FontWeight.w800,
+                                                      color: Color(0xFF1864E8),
+                                                    ),
+                                                  ),
+                                                ),
+                                              ],
                                             ],
                                           ),
                                           Container(
