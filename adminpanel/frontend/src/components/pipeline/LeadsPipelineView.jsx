@@ -42,6 +42,7 @@ const STATUS_CONFIG = {
 export default function LeadsPipelineView({
   currentUserRole = 'SUPER_ADMIN',
   userPermissions = [],
+  cities = [],
   onOpenRequirementBuilder,
   onOpenProcurement
 }) {
@@ -49,6 +50,7 @@ export default function LeadsPipelineView({
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [sourceFilter, setSourceFilter] = useState('ALL');
+  const [cityFilter, setCityFilter] = useState('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [countsByStatus, setCountsByStatus] = useState({});
   const [engineers, setEngineers] = useState([]);
@@ -74,7 +76,7 @@ export default function LeadsPipelineView({
     customerName: '',
     customerPhone: '',
     customerAddress: '',
-    city: 'Bhilwara',
+    city: '',
     serviceName: 'Civil Construction',
     issueDescription: '',
     preferredDate: '',
@@ -95,7 +97,7 @@ export default function LeadsPipelineView({
   useEffect(() => {
     fetchLeads();
     fetchEngineers();
-  }, [statusFilter, sourceFilter]);
+  }, [statusFilter, sourceFilter, cityFilter]);
 
   const fetchLeads = async () => {
     setLoading(true);
@@ -103,6 +105,7 @@ export default function LeadsPipelineView({
       let url = `/api/v1/leads?`;
       if (statusFilter !== 'ALL') url += `status=${statusFilter}&`;
       if (sourceFilter !== 'ALL') url += `source=${sourceFilter}&`;
+      if (cityFilter !== 'ALL') url += `city=${encodeURIComponent(cityFilter)}&`;
 
       const res = await fetch(url);
       const data = await res.json();
@@ -229,7 +232,7 @@ export default function LeadsPipelineView({
           customerName: '',
           customerPhone: '',
           customerAddress: '',
-          city: 'Bhilwara',
+          city: '',
           serviceName: 'Civil Construction',
           issueDescription: '',
           preferredDate: '',
@@ -246,7 +249,13 @@ export default function LeadsPipelineView({
     }
   };
 
+  const leadCityOptions = Array.from(new Set([
+    ...cities.filter(Boolean),
+    ...leads.map((l) => l.city).filter(Boolean)
+  ]));
+
   const filteredLeads = leads.filter(l => {
+    if (cityFilter !== 'ALL' && (l.city || '').toLowerCase() !== cityFilter.toLowerCase()) return false;
     if (!searchQuery.trim()) return true;
     const q = searchQuery.toLowerCase();
     return (
@@ -342,7 +351,18 @@ export default function LeadsPipelineView({
           />
         </div>
 
-        <div className="flex items-center gap-2 w-full md:w-auto">
+        <div className="flex items-center gap-2 w-full md:w-auto flex-wrap">
+          <span className="text-[11px] font-semibold text-slate-400">City:</span>
+          <select
+            value={cityFilter}
+            onChange={(e) => setCityFilter(e.target.value)}
+            className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-[11px] font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-primary-500/20"
+          >
+            <option value="ALL">All Cities</option>
+            {leadCityOptions.map((city) => (
+              <option key={city} value={city}>{city}</option>
+            ))}
+          </select>
           <span className="text-[11px] font-semibold text-slate-400">Source:</span>
           {['ALL', 'INSPECTION', 'PAYMENT', 'CART', 'MANUAL'].map(s => (
             <button
@@ -851,12 +871,16 @@ export default function LeadsPipelineView({
                 </div>
                 <div>
                   <label className="block font-bold text-slate-700 mb-1">City</label>
-                  <input
-                    type="text"
+                  <select
                     value={createForm.city}
                     onChange={(e) => setCreateForm({ ...createForm, city: e.target.value })}
                     className="w-full p-2 bg-slate-50 border border-slate-200 rounded-xl"
-                  />
+                  >
+                    <option value="">Select operational city</option>
+                    {Array.from(new Set([...cities.filter(Boolean), ...(createForm.city ? [createForm.city] : [])])).map((city) => (
+                      <option key={city} value={city}>{city}</option>
+                    ))}
+                  </select>
                 </div>
               </div>
 

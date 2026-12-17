@@ -375,6 +375,7 @@ export default function AdminApp({ currentUserRole: propUserRole, initialPermiss
   const [entCategories, setEntCategories] = useState([]);
   const [entExperiences, setEntExperiences] = useState([]);
   const [entCategoryFilter, setEntCategoryFilter] = useState('ALL');
+  const [entCityFilter, setEntCityFilter] = useState('ALL');
   const [entSearch, setEntSearch] = useState('');
   const [categoryModalOpen, setCategoryModalOpen] = useState(false);
   const [editingCategory, setEditingCategory] = useState(null);
@@ -434,6 +435,7 @@ export default function AdminApp({ currentUserRole: propUserRole, initialPermiss
   const [overviewActiveSection, setOverviewActiveSection] = useState('requests'); // 'requests' | 'bookings' | 'quotations' | 'vendors'
   const [overviewSearch, setOverviewSearch] = useState('');
   const [quotationFilterStatus, setQuotationFilterStatus] = useState('ALL'); // 'ALL' | 'PENDING' | 'ACCEPTED' | 'REJECTED'
+  const [quotationCityFilter, setQuotationCityFilter] = useState('ALL');
   const [quotationSearch, setQuotationSearch] = useState('');
   const [quotationDeskTab, setQuotationDeskTab] = useState('customer'); // 'customer' | 'vendor'
   const [userSearch, setUserSearch] = useState('');
@@ -4260,6 +4262,7 @@ export default function AdminApp({ currentUserRole: propUserRole, initialPermiss
             <LeadsPipelineView
               currentUserRole={currentUserRole}
               userPermissions={userPermissions}
+              cities={operationalCities.map((c) => c.name)}
               onOpenRequirementBuilder={(lead) => {
                 setSelectedLeadForReq(lead);
                 setActiveTab('builder');
@@ -4287,6 +4290,7 @@ export default function AdminApp({ currentUserRole: propUserRole, initialPermiss
           {activeTab === 'projects' && (
             <ProjectsExecutionView
               currentUserRole={currentUserRole}
+              cities={operationalCities.map((c) => c.name)}
             />
           )}
 
@@ -7100,6 +7104,9 @@ export default function AdminApp({ currentUserRole: propUserRole, initialPermiss
               if (quotationFilterStatus === 'ACCEPTED' && q.status !== 'ACCEPTED') return false;
               if (quotationFilterStatus === 'REJECTED' && q.status !== 'REJECTED') return false;
 
+              const quoteCity = q.city || q.request?.city || '';
+              if (quotationCityFilter !== 'ALL' && quoteCity.toLowerCase() !== quotationCityFilter.toLowerCase()) return false;
+
               const searchQ = (quotationSearch || globalSearch || '').toLowerCase().trim();
               if (!searchQ) return true;
               const quoteNum = (q.quoteNumber || '').toLowerCase();
@@ -7294,23 +7301,35 @@ export default function AdminApp({ currentUserRole: propUserRole, initialPermiss
                     ))}
                   </div>
 
-                  <div className="relative w-full sm:w-64">
-                    <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                    <input
-                      type="text"
-                      placeholder="Search quote #, client, phone..."
-                      value={quotationSearch}
-                      onChange={(e) => setQuotationSearch(e.target.value)}
-                      className="w-full pl-8 pr-8 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-brand-500"
-                    />
-                    {quotationSearch && (
-                      <button
-                        onClick={() => setQuotationSearch('')}
-                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                      </button>
-                    )}
+                  <div className="flex items-center gap-2 w-full sm:w-auto">
+                    <select
+                      value={quotationCityFilter}
+                      onChange={(e) => setQuotationCityFilter(e.target.value)}
+                      className="py-1.5 px-2.5 text-xs font-semibold bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-brand-500"
+                    >
+                      <option value="ALL">All Cities</option>
+                      {operationalCities.map((c) => (
+                        <option key={c.id || c.name} value={c.name}>{c.name}</option>
+                      ))}
+                    </select>
+                    <div className="relative flex-1 sm:w-64">
+                      <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                      <input
+                        type="text"
+                        placeholder="Search quote #, client, phone..."
+                        value={quotationSearch}
+                        onChange={(e) => setQuotationSearch(e.target.value)}
+                        className="w-full pl-8 pr-8 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-brand-500"
+                      />
+                      {quotationSearch && (
+                        <button
+                          onClick={() => setQuotationSearch('')}
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </div>
 
@@ -7345,6 +7364,7 @@ export default function AdminApp({ currentUserRole: propUserRole, initialPermiss
                               <div><strong className="text-slate-900">Client:</strong> {q.request?.user?.name || 'Customer'}</div>
                               <div className="font-mono">{q.request?.user?.phoneNumber || 'N/A'}</div>
                               <div><strong className="text-slate-900">Timeline:</strong> {q.estimatedTimeline || '1-2 Days'}</div>
+                              <div><strong className="text-slate-900">City:</strong> {q.city || q.request?.city || 'N/A'}</div>
                               <div><strong className="text-slate-900">Scope:</strong> {q.service_scope || q.termsAndConditions || 'Standard Specifications'}</div>
                             </div>
 
@@ -12050,6 +12070,16 @@ export default function AdminApp({ currentUserRole: propUserRole, initialPermiss
                   </div>
 
                   <div className="flex items-center gap-2.5 flex-wrap">
+                    <select
+                      value={entCityFilter}
+                      onChange={(e) => setEntCityFilter(e.target.value)}
+                      className="py-1.5 px-2.5 bg-slate-50 focus:bg-white text-xs font-semibold border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-danger-500/20 focus:border-danger-500"
+                    >
+                      <option value="ALL">All Cities</option>
+                      {operationalCities.map((c) => (
+                        <option key={c.id || c.name} value={c.name}>{c.name}</option>
+                      ))}
+                    </select>
                     <div className="relative w-64">
                       <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                       <input
@@ -12099,11 +12129,12 @@ export default function AdminApp({ currentUserRole: propUserRole, initialPermiss
                 {(() => {
                   const filtered = entExperiences.filter((item) => {
                     const matchesCategory = entCategoryFilter === 'ALL' || item.categoryId === entCategoryFilter || item.category === entCategories.find(c => c.id === entCategoryFilter)?.name;
+                    const matchesCity = entCityFilter === 'ALL' || (item.city || '').toLowerCase() === entCityFilter.toLowerCase();
                     const matchesSearch = !entSearch ||
                       item.title?.toLowerCase().includes(entSearch.toLowerCase()) ||
                       item.city?.toLowerCase().includes(entSearch.toLowerCase()) ||
                       item.category?.toLowerCase().includes(entSearch.toLowerCase());
-                    return matchesCategory && matchesSearch;
+                    return matchesCategory && matchesCity && matchesSearch;
                   });
 
                   if (filtered.length === 0) {

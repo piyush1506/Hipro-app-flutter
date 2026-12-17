@@ -24,20 +24,23 @@ const PROJECT_STAGES = [
 ];
 
 export default function ProjectsExecutionView({
-  currentUserRole = 'CIVIL_ENGINEER'
+  currentUserRole = 'CIVIL_ENGINEER',
+  cities = []
 }) {
   const [projects, setProjects] = useState([]);
   const [loading, setLoading] = useState(true);
   const [updatingId, setUpdatingId] = useState(null);
+  const [cityFilter, setCityFilter] = useState('ALL');
 
   useEffect(() => {
     fetchProjects();
-  }, []);
+  }, [cityFilter]);
 
   const fetchProjects = async () => {
     setLoading(true);
     try {
-      const res = await fetch('/api/v1/projects');
+      const cityQuery = cityFilter !== 'ALL' ? `?city=${encodeURIComponent(cityFilter)}` : '';
+      const res = await fetch(`/api/v1/projects${cityQuery}`);
       const data = await res.json();
       if (data.success) {
         setProjects(data.projects || []);
@@ -70,6 +73,11 @@ export default function ProjectsExecutionView({
     }
   };
 
+  const projectCityOptions = Array.from(new Set([
+    ...cities.filter(Boolean),
+    ...projects.map((p) => p.city || p.lead?.city).filter(Boolean)
+  ]));
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -86,13 +94,25 @@ export default function ProjectsExecutionView({
           </p>
         </div>
 
-        <button
-          onClick={fetchProjects}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-200 rounded-xl hover:bg-slate-50"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-          <span>Refresh</span>
-        </button>
+        <div className="flex items-center gap-2">
+          <select
+            value={cityFilter}
+            onChange={(e) => setCityFilter(e.target.value)}
+            className="px-2.5 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary-500/20"
+          >
+            <option value="ALL">All Cities</option>
+            {projectCityOptions.map((city) => (
+              <option key={city} value={city}>{city}</option>
+            ))}
+          </select>
+          <button
+            onClick={fetchProjects}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-200 rounded-xl hover:bg-slate-50"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            <span>Refresh</span>
+          </button>
+        </div>
       </div>
 
       {loading ? (
@@ -126,7 +146,7 @@ export default function ProjectsExecutionView({
                       </h3>
                     </div>
                     <p className="text-xs text-slate-500 mt-1">
-                      Customer: <strong>{proj.lead?.customerName}</strong> ({proj.lead?.customerPhone}) • {proj.lead?.location}, {proj.lead?.city}
+                      Customer: <strong>{proj.lead?.customerName}</strong> ({proj.lead?.customerPhone}) • {proj.lead?.location}, {proj.city || proj.lead?.city || 'N/A'}
                     </p>
                   </div>
 
