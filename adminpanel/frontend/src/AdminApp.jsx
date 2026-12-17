@@ -1258,7 +1258,8 @@ export default function AdminApp({ currentUserRole: propUserRole, initialPermiss
     name: '',
     description: '',
     imageUrl: '',
-    rating: 4.8
+    rating: 4.8,
+    cities: []
   });
   const [uploadingServiceImg, setUploadingServiceImg] = useState(false);
   const [uploadingSubServiceImg, setUploadingSubServiceImg] = useState(false);
@@ -1293,7 +1294,8 @@ export default function AdminApp({ currentUserRole: propUserRole, initialPermiss
     getQuoteEnabled: true,
     checklist: '',
       image: '',
-    requiredFields: []
+    requiredFields: [],
+    cities: []
   });
   const [newFieldLabel, setNewFieldLabel] = useState('');
   const [newFieldType, setNewFieldType] = useState('text');
@@ -2603,7 +2605,8 @@ export default function AdminApp({ currentUserRole: propUserRole, initialPermiss
       name: '',
       description: '',
       imageUrl: '',
-      rating: 4.8
+      rating: 4.8,
+      cities: []
     });
     setAddServiceModalOpen(true);
   };
@@ -2615,7 +2618,8 @@ export default function AdminApp({ currentUserRole: propUserRole, initialPermiss
       name: svc.name || '',
       description: svc.description || '',
       imageUrl: svc.imageUrl || svc.iconImage || (svc.icon && svc.icon.startsWith('http') ? svc.icon : '') || '',
-      rating: svc.rating || 4.8
+      rating: svc.rating || 4.8,
+      cities: Array.isArray(svc.cities) ? svc.cities : []
     });
     setAddServiceModalOpen(true);
   };
@@ -2635,7 +2639,8 @@ export default function AdminApp({ currentUserRole: propUserRole, initialPermiss
         imageUrl: serviceCategoryForm.imageUrl ? serviceCategoryForm.imageUrl.trim() : '',
         iconImage: serviceCategoryForm.imageUrl ? serviceCategoryForm.imageUrl.trim() : '',
         icon: serviceCategoryForm.imageUrl ? serviceCategoryForm.imageUrl.trim() : 'https://images.unsplash.com/photo-1581092160607-ee22621dd758?auto=format&fit=crop&w=800&q=80',
-        rating: parseFloat(serviceCategoryForm.rating) || 4.8
+        rating: parseFloat(serviceCategoryForm.rating) || 4.8,
+        cities: Array.isArray(serviceCategoryForm.cities) ? serviceCategoryForm.cities : []
       };
 
       const res = await fetch(url, {
@@ -2771,7 +2776,8 @@ export default function AdminApp({ currentUserRole: propUserRole, initialPermiss
       bookNowEnabled: true,
       getQuoteEnabled: true,
       checklist: '',
-      requiredFields: []
+      requiredFields: [],
+      cities: []
     });
     setSubServiceModalOpen(true);
   };
@@ -2792,7 +2798,8 @@ export default function AdminApp({ currentUserRole: propUserRole, initialPermiss
       getQuoteEnabled: sub.getQuoteEnabled !== undefined ? sub.getQuoteEnabled : true,
       checklist: Array.isArray(sub.checklist) ? sub.checklist.join('\n') : '',
       image: sub.image || '',
-      requiredFields: Array.isArray(sub.requiredFields) ? sub.requiredFields : (typeof sub.requiredFields === 'string' && sub.requiredFields.trim() ? JSON.parse(sub.requiredFields) : [])
+      requiredFields: Array.isArray(sub.requiredFields) ? sub.requiredFields : (typeof sub.requiredFields === 'string' && sub.requiredFields.trim() ? JSON.parse(sub.requiredFields) : []),
+      cities: Array.isArray(sub.cities) ? sub.cities : []
     });
     setSubServiceModalOpen(true);
   };
@@ -2810,6 +2817,7 @@ export default function AdminApp({ currentUserRole: propUserRole, initialPermiss
         bookNowEnabled: Boolean(subServiceForm.bookNowEnabled),
         getQuoteEnabled: Boolean(subServiceForm.getQuoteEnabled),
         checklist: subServiceForm.checklist ? subServiceForm.checklist.split('\n').filter(Boolean) : [],
+        cities: Array.isArray(subServiceForm.cities) ? subServiceForm.cities : [],
         requiredFields: (() => {
         let fList = Array.isArray(subServiceForm.requiredFields) ? [...subServiceForm.requiredFields] : [];
         if (newFieldLabel && newFieldLabel.trim()) {
@@ -10371,6 +10379,23 @@ export default function AdminApp({ currentUserRole: propUserRole, initialPermiss
                             </span>
                           </div>
                           <p className="text-[11px] text-slate-400">{svc.description || 'Core Service Category'} • Rating: ⭐ {svc.rating || 4.8}</p>
+                          <div className="flex flex-wrap items-center gap-1 mt-1">
+                            <span className="text-[10px] text-slate-400 uppercase font-medium">Cities:</span>
+                            {(!svc.cities || svc.cities.length === 0) ? (
+                              <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-medium">
+                                All cities
+                              </span>
+                            ) : (
+                              svc.cities.map((city) => (
+                                <span
+                                  key={city}
+                                  className="px-1.5 py-0.5 rounded bg-brand-50 text-brand-700 border border-brand-100 text-[10px] font-medium"
+                                >
+                                  {city}
+                                </span>
+                              ))
+                            )}
+                          </div>
                         </div>
                       </div>
 
@@ -10431,6 +10456,24 @@ export default function AdminApp({ currentUserRole: propUserRole, initialPermiss
 
                           <div className="text-[11px] text-slate-500 font-normal line-clamp-2">
                             {sub.desc || 'No description provided.'}
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-1">
+                            <span className="text-[10px] text-slate-400 uppercase font-medium">Cities:</span>
+                            {(!sub.cities || sub.cities.length === 0) ? (
+                              <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-medium">
+                                Follows service
+                              </span>
+                            ) : (
+                              sub.cities.map((city) => (
+                                <span
+                                  key={city}
+                                  className="px-1.5 py-0.5 rounded bg-brand-50 text-brand-700 border border-brand-100 text-[10px] font-medium"
+                                >
+                                  {city}
+                                </span>
+                              ))
+                            )}
                           </div>
 
                           {/* Toggles & Required Fields badges */}
@@ -12778,6 +12821,48 @@ export default function AdminApp({ currentUserRole: propUserRole, initialPermiss
                   className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-800"
                 />
               </div>
+              <div className="space-y-1.5 p-3 rounded-lg bg-slate-50 border border-slate-200">
+                <div className="flex items-center justify-between">
+                  <label className="block text-[11px] font-semibold text-slate-500 uppercase">
+                    City Availability
+                  </label>
+                  <span className="text-[10px] font-medium text-slate-500 bg-white px-1.5 py-0.5 rounded border border-slate-200">
+                    {serviceCategoryForm.cities.length === 0
+                      ? 'All cities'
+                      : `${serviceCategoryForm.cities.length} selected`}
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {operationalCities.map((city) => {
+                    const name = city.name;
+                    const selected = serviceCategoryForm.cities.includes(name);
+                    return (
+                      <button
+                        key={city.id || name}
+                        type="button"
+                        onClick={() =>
+                          setServiceCategoryForm((prev) => ({
+                            ...prev,
+                            cities: selected
+                              ? prev.cities.filter((c) => c !== name)
+                              : [...prev.cities, name],
+                          }))
+                        }
+                        className={`px-2 py-1 rounded-md text-[11px] font-medium border transition-all ${
+                          selected
+                            ? 'bg-brand-600 text-white border-brand-600'
+                            : 'bg-white text-slate-600 border-slate-200 hover:border-brand-400'
+                        }`}
+                      >
+                        {name}
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="text-[10px] text-slate-400">
+                  Leave empty to show this service in all cities. Select cities to limit it to those hubs.
+                </p>
+              </div>
               <div className="pt-2 flex justify-end gap-2">
                 <button type="button" onClick={() => { setAddServiceModalOpen(false); setEditingService(null); }} className="px-3 py-1.5 text-xs font-medium text-slate-600 bg-slate-100 rounded-lg">Cancel</button>
                 <button type="submit" className="px-3.5 py-1.5 text-xs font-medium text-white bg-brand-600 rounded-lg hover:bg-brand-700">
@@ -13506,6 +13591,50 @@ export default function AdminApp({ currentUserRole: propUserRole, initialPermiss
                     <div className="text-sm text-slate-400">Inspection request flow</div>
                   </div>
                 </label>
+              </div>
+
+              {/* City Availability */}
+              <div className="p-3.5 bg-brand-50/40 rounded-xl border border-brand-100 space-y-2">
+                <div className="flex items-center justify-between">
+                  <label className="block text-[11px] font-semibold text-slate-600 uppercase">
+                    City Availability
+                  </label>
+                  <span className="text-[10px] font-medium text-slate-500 bg-white px-2 py-0.5 rounded border border-brand-200">
+                    {subServiceForm.cities.length === 0
+                      ? 'Follows parent service'
+                      : `${subServiceForm.cities.length} selected`}
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {operationalCities.map((city) => {
+                    const name = city.name;
+                    const selected = subServiceForm.cities.includes(name);
+                    return (
+                      <button
+                        key={city.id || name}
+                        type="button"
+                        onClick={() =>
+                          setSubServiceForm((prev) => ({
+                            ...prev,
+                            cities: selected
+                              ? prev.cities.filter((c) => c !== name)
+                              : [...prev.cities, name],
+                          }))
+                        }
+                        className={`px-2 py-1 rounded-md text-[11px] font-medium border transition-all ${
+                          selected
+                            ? 'bg-brand-600 text-white border-brand-600'
+                            : 'bg-white text-slate-600 border-slate-200 hover:border-brand-400'
+                        }`}
+                      >
+                        {name}
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="text-sm text-slate-500">
+                  Leave empty to make this sub-service available wherever its parent service is available.
+                </p>
               </div>
 
               {/* Checklist */}
