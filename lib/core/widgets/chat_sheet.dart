@@ -5,7 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../network/api_client.dart';
 import '../session/user_session.dart';
 
-enum ChatSenderType { customer, ai, agent, system }
+enum ChatSenderType { customer, agent, system }
 
 class ChatMessage {
   final String? id;
@@ -17,7 +17,6 @@ class ChatMessage {
   bool get isUser => senderType == ChatSenderType.customer;
   bool get isSystem => senderType == ChatSenderType.system;
   bool get isAgent => senderType == ChatSenderType.agent;
-  bool get isAI => senderType == ChatSenderType.ai;
 
   const ChatMessage({
     this.id,
@@ -28,12 +27,12 @@ class ChatMessage {
   });
 
   factory ChatMessage.fromJson(Map<String, dynamic> json) {
-    final rawSender = (json['senderType'] ?? json['sender'] ?? 'AI').toString().toUpperCase();
-    ChatSenderType type = ChatSenderType.ai;
+    final rawSender =
+        (json['senderType'] ?? json['sender'] ?? 'AGENT').toString().toUpperCase();
+    final isLegacyAiMessage = rawSender == 'AI' || rawSender == 'BOT';
+    ChatSenderType type = ChatSenderType.agent;
     if (rawSender == 'CUSTOMER' || rawSender == 'USER') {
       type = ChatSenderType.customer;
-    } else if (rawSender == 'AGENT') {
-      type = ChatSenderType.agent;
     } else if (rawSender == 'SYSTEM') {
       type = ChatSenderType.system;
     }
@@ -46,11 +45,15 @@ class ChatMessage {
       } catch (_) {}
     }
 
+    final senderName = isLegacyAiMessage
+        ? 'Hipro Support Team'
+        : json['senderName']?.toString();
+
     return ChatMessage(
       id: json['id']?.toString(),
       text: json['content']?.toString() ?? json['text']?.toString() ?? '',
       senderType: type,
-      senderName: json['senderName']?.toString(),
+      senderName: senderName,
       time: dt,
     );
   }
@@ -123,10 +126,9 @@ class _ChatSheetState extends State<ChatSheet> with SingleTickerProviderStateMix
   final List<ChatMessage> _messages = [];
 
   String? _conversationId;
-  String _conversationStatus = 'AI_ACTIVE'; // 'AI_ACTIVE', 'WAITING_FOR_AGENT', 'HUMAN_ACTIVE', 'RESOLVED'
+  String _conversationStatus = 'WAITING_FOR_AGENT'; // 'WAITING_FOR_AGENT', 'HUMAN_ACTIVE', 'RESOLVED'
   bool _isLoading = true;
   bool _isSending = false;
-  bool _isRequestingHandoff = false;
   Timer? _pollTimer;
 
   List<String> _quickSuggestions = [];
@@ -144,6 +146,14 @@ class _ChatSheetState extends State<ChatSheet> with SingleTickerProviderStateMix
     _textController.dispose();
     _scrollController.dispose();
     super.dispose();
+  }
+
+  String _normalizeStatus(String? status) {
+    final value = status?.trim().toUpperCase() ?? '';
+    if (value.isEmpty || value == 'AI_ACTIVE') {
+      return 'WAITING_FOR_AGENT';
+    }
+    return value;
   }
 
   void _initializeSuggestions() {
@@ -207,7 +217,7 @@ class _ChatSheetState extends State<ChatSheet> with SingleTickerProviderStateMix
         final conv = res.data['conversation'] as Map<String, dynamic>?;
         if (conv != null && mounted) {
           _conversationId = conv['id']?.toString();
-          _conversationStatus = conv['status']?.toString() ?? 'AI_ACTIVE';
+          _conversationStatus = _normalizeStatus(conv['status']?.toString());
           await _fetchMessages(silent: true);
         }
       } else {
@@ -225,64 +235,25 @@ class _ChatSheetState extends State<ChatSheet> with SingleTickerProviderStateMix
     }
   }
 
-  /// Start a fresh chat handled by AI
+  /// Start a fresh conversation with the support team.
   Future<void> _startNewChat() async {
     _pollTimer?.cancel();
     setState(() {
       _isLoading = true;
-      _isRequestingHandoff = false;
       _messages.clear();
-      _conversationStatus = 'AI_ACTIVE';
+      _conversationStatus = 'WAITING_FOR_AGENT';
     });
     await _initConversation(forceNew: true);
-  }
-
-  /// Switch the active conversation back to AI Assistant
-  Future<void> _switchToAi() async {
-    if (_conversationId == null) {
-      await _startNewChat();
-      return;
-    }
-
-    final session = UserSession();
-    final guestId = session.userId ?? 'app_guest';
-
-    setState(() => _isLoading = true);
-    try {
-      final res = await ApiClient().dio.post(
-        '/chat/conversations/$_conversationId/reset-ai',
-        options: Options(
-          headers: {'x-guest-id': guestId},
-          validateStatus: (status) => status != null && status < 500,
-        ),
-      );
-
-      if (res.statusCode == 200 && mounted) {
-        setState(() {
-          _conversationStatus = 'AI_ACTIVE';
-          _isRequestingHandoff = false;
-        });
-        await _fetchMessages(silent: true);
-      } else {
-        await _startNewChat();
-      }
-    } catch (e) {
-      debugPrint('[ChatSheet] Switch to AI fallback: $e');
-      await _startNewChat();
-    } finally {
-      if (mounted) {
-        setState(() => _isLoading = false);
-      }
-    }
   }
 
   void _loadFallbackWelcome() {
     if (_messages.isEmpty) {
       _messages.add(
         ChatMessage(
-          text: 'Namaste! Welcome to Hipro Support. I am your AI Support Assistant. How can I assist you with services, rates, or bookings today?',
-          senderType: ChatSenderType.ai,
-          senderName: 'Hipro AI Assistant',
+          text:
+              'Namaste! Welcome to Hipro Support. Our support team will assist you shortly. Please describe your query about services, rates, or bookings.',
+          senderType: ChatSenderType.agent,
+          senderName: 'Hipro Support Team',
           time: DateTime.now(),
         ),
       );
@@ -324,7 +295,8 @@ class _ChatSheetState extends State<ChatSheet> with SingleTickerProviderStateMix
 
         if (mounted) {
           if (conv != null) {
-            _conversationStatus = conv['status']?.toString() ?? _conversationStatus;
+            _conversationStatus =
+                _normalizeStatus(conv['status']?.toString());
           }
 
           if (list.isNotEmpty) {
@@ -349,7 +321,7 @@ class _ChatSheetState extends State<ChatSheet> with SingleTickerProviderStateMix
     }
   }
 
-  /// Send message to backend (Auto-triggers Gemini / Groq / Human Agent)
+  /// Send a message to the support desk.
   Future<void> _sendMessage([String? customText]) async {
     final text = (customText ?? _textController.text).trim();
     if (text.isEmpty || _isSending) return;
@@ -397,65 +369,20 @@ class _ChatSheetState extends State<ChatSheet> with SingleTickerProviderStateMix
       );
 
       if (res.statusCode == 200 && res.data != null && res.data['success'] == true) {
-        final mode = res.data['mode']?.toString();
-        if (mode != null) {
-          _conversationStatus = mode;
-        }
-
-        // Check if an AI reply was returned directly
-        if (res.data['message'] != null) {
-          final replyMsg = ChatMessage.fromJson(res.data['message'] as Map<String, dynamic>);
-          if (mounted && !_messages.any((m) => m.id == replyMsg.id && replyMsg.id != null)) {
-            setState(() {
-              _messages.add(replyMsg);
-            });
-            _scrollToBottom();
-          }
-        } else if (res.data['escalated'] == true) {
-          // Escalated to human support
+        if (mounted) {
           setState(() {
-            _conversationStatus = 'WAITING_FOR_AGENT';
+            _conversationStatus =
+                _normalizeStatus(res.data['mode']?.toString());
           });
-          _fetchMessages(silent: true);
         }
+        // Sync with the support desk so agent replies and status changes appear.
+        await _fetchMessages(silent: true);
       }
     } catch (e) {
       debugPrint('[ChatSheet] Send message error: $e');
     } finally {
       if (mounted) {
         setState(() => _isSending = false);
-      }
-    }
-  }
-
-  /// Request transfer to a human support agent
-  Future<void> _requestHumanHandoff() async {
-    if (_conversationId == null || _isRequestingHandoff) return;
-
-    setState(() => _isRequestingHandoff = true);
-    final session = UserSession();
-    final guestId = session.userId ?? 'app_guest';
-
-    try {
-      final res = await ApiClient().dio.post(
-        '/chat/conversations/$_conversationId/handoff',
-        options: Options(
-          headers: {'x-guest-id': guestId},
-          validateStatus: (status) => status != null && status < 500,
-        ),
-      );
-
-      if (res.statusCode == 200 && res.data['success'] == true) {
-        setState(() {
-          _conversationStatus = 'WAITING_FOR_AGENT';
-        });
-        await _fetchMessages(silent: true);
-      }
-    } catch (e) {
-      debugPrint('[ChatSheet] Handoff error: $e');
-    } finally {
-      if (mounted) {
-        setState(() => _isRequestingHandoff = false);
       }
     }
   }
@@ -537,10 +464,8 @@ class _ChatSheetState extends State<ChatSheet> with SingleTickerProviderStateMix
                         borderRadius: BorderRadius.circular(14),
                       ),
                       child: Center(
-                        child: Icon(
-                          _conversationStatus == 'HUMAN_ACTIVE'
-                              ? Icons.support_agent_rounded
-                              : Icons.auto_awesome_rounded,
+                        child: const Icon(
+                          Icons.support_agent_rounded,
                           color: Colors.white,
                           size: 20,
                         ),
@@ -565,7 +490,7 @@ class _ChatSheetState extends State<ChatSheet> with SingleTickerProviderStateMix
                 ),
                 const SizedBox(width: 12),
 
-                // Title & Live Team / AI Status
+                // Title & Support Desk Status
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -612,8 +537,8 @@ class _ChatSheetState extends State<ChatSheet> with SingleTickerProviderStateMix
                               _conversationStatus == 'HUMAN_ACTIVE'
                                   ? 'Hipro Support Team Connected'
                                   : _conversationStatus == 'WAITING_FOR_AGENT'
-                                      ? 'Connecting with Team...'
-                                      : 'AI Assistant • Instant Answers',
+                                      ? 'Connecting with Support Team...'
+                                      : 'Support Team • We reply shortly',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
@@ -657,13 +582,13 @@ class _ChatSheetState extends State<ChatSheet> with SingleTickerProviderStateMix
 
                 const SizedBox(width: 2),
 
-                // New AI Chat Button
+                // New Chat Button
                 IconButton(
                   visualDensity: VisualDensity.compact,
                   padding: EdgeInsets.zero,
                   constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
                   icon: const Icon(Icons.add_comment_outlined, color: Color(0xFF1864E8), size: 19),
-                  tooltip: 'Start New AI Chat',
+                  tooltip: 'Start New Chat',
                   onPressed: _startNewChat,
                 ),
 
@@ -681,69 +606,18 @@ class _ChatSheetState extends State<ChatSheet> with SingleTickerProviderStateMix
             ),
           ),
 
-          // Talk to Human Team Banner (Sleek & prominent secondary strip when AI active)
-          if (_conversationStatus == 'AI_ACTIVE')
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
-              decoration: const BoxDecoration(
-                color: Color(0xFFF8FAFC),
-                border: Border(bottom: BorderSide(color: Color(0xFFF1F5F9))),
-              ),
-              child: Row(
-                children: [
-                  const Icon(Icons.people_outline_rounded, size: 15, color: Color(0xFF475569)),
-                  const SizedBox(width: 6),
-                  const Expanded(
-                    child: Text(
-                      'Need help from an engineer?',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        color: Color(0xFF475569),
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  InkWell(
-                    onTap: _isRequestingHandoff ? null : _requestHumanHandoff,
-                    borderRadius: BorderRadius.circular(6),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF0F172A),
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: _isRequestingHandoff
-                          ? const SizedBox(
-                              width: 12,
-                              height: 12,
-                              child: CircularProgressIndicator(strokeWidth: 1.5, color: Colors.white),
-                            )
-                          : const Text(
-                              'Support Team',
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w600,
-                                color: Colors.white,
-                              ),
-                            ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-
-          // Transferred / Waiting Banner with Instant "Switch to AI" Button
-          if (_conversationStatus != 'AI_ACTIVE')
+          // Support queue / live agent status banner
+          if (_conversationStatus == 'WAITING_FOR_AGENT' ||
+              _conversationStatus == 'HUMAN_ACTIVE')
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
               decoration: BoxDecoration(
                 color: _conversationStatus == 'WAITING_FOR_AGENT'
                     ? const Color(0xFFFFFBEB)
                     : const Color(0xFFF0FDF4),
-                border: const Border(bottom: BorderSide(color: Color(0xFFF1F5F9))),
+                border: const Border(
+                  bottom: BorderSide(color: Color(0xFFF1F5F9)),
+                ),
               ),
               child: Row(
                 children: [
@@ -760,8 +634,8 @@ class _ChatSheetState extends State<ChatSheet> with SingleTickerProviderStateMix
                   Expanded(
                     child: Text(
                       _conversationStatus == 'WAITING_FOR_AGENT'
-                          ? 'Transferred to team • Waiting for agent'
-                          : 'Human Agent Connected',
+                          ? 'Request sent to support team • Waiting for an agent'
+                          : 'Support agent connected',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -773,33 +647,17 @@ class _ChatSheetState extends State<ChatSheet> with SingleTickerProviderStateMix
                       ),
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  InkWell(
-                    onTap: _switchToAi,
-                    borderRadius: BorderRadius.circular(6),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3.5),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF0F172A),
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: const Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.auto_awesome, size: 11, color: Colors.white),
-                          SizedBox(width: 4),
-                          Text(
-                            'Switch to AI',
-                            style: TextStyle(
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w700,
-                              color: Colors.white,
-                            ),
-                          ),
-                        ],
+                  if (_conversationStatus == 'WAITING_FOR_AGENT') ...[
+                    const SizedBox(width: 8),
+                    const SizedBox(
+                      width: 13,
+                      height: 13,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 1.5,
+                        color: Color(0xFFD97706),
                       ),
                     ),
-                  ),
+                  ],
                 ],
               ),
             ),
@@ -947,7 +805,7 @@ class _ChatSheetState extends State<ChatSheet> with SingleTickerProviderStateMix
                         );
                       }
 
-                      // Assistant / Agent Message: White Box with crisp outline + Black Text
+                      // Support message: White Box with crisp outline + Black Text
                       return Align(
                         alignment: Alignment.centerLeft,
                         child: Container(
@@ -979,16 +837,16 @@ class _ChatSheetState extends State<ChatSheet> with SingleTickerProviderStateMix
                               Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  Icon(
-                                    msg.isAgent ? Icons.support_agent_rounded : Icons.auto_awesome_rounded,
+                                  const Icon(
+                                    Icons.support_agent_rounded,
                                     size: 13,
-                                    color: const Color(0xFF475569),
+                                    color: Color(0xFF475569),
                                   ),
                                   const SizedBox(width: 4),
                                   Text(
-                                    msg.isAgent
-                                        ? 'Hipro Support Team'
-                                        : 'Hipro AI Assistant',
+                                    msg.senderName?.trim().isNotEmpty == true
+                                        ? msg.senderName!.trim()
+                                        : 'Hipro Support Team',
                                     style: const TextStyle(
                                       color: Color(0xFF475569),
                                       fontSize: 10.5,
@@ -1089,7 +947,7 @@ class _ChatSheetState extends State<ChatSheet> with SingleTickerProviderStateMix
                           fontWeight: FontWeight.w500,
                         ),
                         decoration: const InputDecoration(
-                          hintText: 'Ask anything about services, rates, or bookings...',
+                          hintText: 'Type your message to support...',
                           hintStyle: TextStyle(
                             color: Color(0xFF94A3B8),
                             fontSize: 13,

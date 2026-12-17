@@ -365,9 +365,7 @@ class _OffersScreenState extends State<OffersScreen> {
                     errorWidget: (context, url, error) => Container(
                       height: 130,
                       decoration: const BoxDecoration(
-                        gradient: LinearGradient(
-                          colors: [Color(0xFF2563EB), Color(0xFF1D4ED8)],
-                        ),
+                        color: Color(0xFF2563EB),
                       ),
                       child: const Center(
                         child: Icon(Icons.local_offer_rounded, color: Colors.white30, size: 48),

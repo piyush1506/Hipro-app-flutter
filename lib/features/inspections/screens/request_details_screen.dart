@@ -387,11 +387,7 @@ class _RequestDetailsScreenState extends State<RequestDetailsScreen> {
                   vertical: 10,
                 ),
                 decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    colors: [Color(0xFF1864E8), Color(0xFF0F172A)],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
+                  color: const Color(0xFF1864E8),
                   borderRadius: BorderRadius.circular(12),
                   boxShadow: [
                     BoxShadow(

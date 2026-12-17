@@ -105,11 +105,7 @@ class _DistrictExperiencesSectionState extends State<DistrictExperiencesSection>
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
                   decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      colors: [Color(0xFF7C3AED), Color(0xFFE11D48)],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
+                    color: const Color(0xFF1864E8),
                     borderRadius: BorderRadius.circular(6),
                     boxShadow: [
                       BoxShadow(

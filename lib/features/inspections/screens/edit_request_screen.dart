@@ -374,11 +374,7 @@ class _EditRequestScreenState extends State<EditRequestScreen> {
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [Color(0xFF0F172A), Color(0xFF1E293B)],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
+                color: const Color(0xFF0F172A),
                 borderRadius: BorderRadius.circular(16),
               ),
               child: Column(

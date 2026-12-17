@@ -6,9 +6,13 @@ class InspectionSuccessScreen extends StatelessWidget {
   const InspectionSuccessScreen({
     super.key,
     this.requestId,
+    this.amountPaid,
+    this.paymentId,
   });
 
   final String? requestId;
+  final double? amountPaid;
+  final String? paymentId;
 
   @override
   Widget build(BuildContext context) {
@@ -90,10 +94,58 @@ class InspectionSuccessScreen extends StatelessWidget {
                   ),
                 ],
 
+                if (amountPaid != null) ...[
+                  const SizedBox(height: 14),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF0FDF4),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: const Color(0xFFBBF7D0)),
+                    ),
+                    child: Column(
+                      children: [
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.check_circle_rounded,
+                              size: 16,
+                              color: Color(0xFF16A34A),
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              'Inspection fee paid: ₹${amountPaid!.toInt()}',
+                              style: const TextStyle(
+                                color: Color(0xFF166534),
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ),
+                        if (paymentId != null && paymentId!.isNotEmpty) ...[
+                          const SizedBox(height: 4),
+                          Text(
+                            'Payment ID: $paymentId',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Color(0xFF15803D),
+                              fontSize: 10.5,
+                              fontFamily: 'monospace',
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+
                 const SizedBox(height: 14),
 
                 const Text(
-                  'Your inspection request has been submitted to the Hind Building technical desk. Our estimator will review the damage photos and dispatch an itemized quotation.',
+                  'Our engineer will come to your site, analyze your working requirement, and give the quotation.',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     color: Color(0xFF64748B),

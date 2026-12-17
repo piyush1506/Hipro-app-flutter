@@ -54,3 +54,7 @@ adminpanel/**/.env
 !adminpanel/**/.env.example
 adminpanel/**/uploads/
 
+# Screenshots
+flutter_*.png
+
+

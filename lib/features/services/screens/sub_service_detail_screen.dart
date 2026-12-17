@@ -40,13 +40,12 @@ class _SubServiceDetailScreenState extends State<SubServiceDetailScreen> {
   }
 
   String get _heroImageUrl {
-    if (widget.subService.image != null && widget.subService.image!.isNotEmpty) {
+    if (widget.subService.image != null &&
+        widget.subService.image!.isNotEmpty &&
+        !widget.subService.image!.contains('cdn-icons-png')) {
       return widget.subService.image!;
     }
-    if (widget.service.imageUrl.isNotEmpty) {
-      return widget.service.imageUrl;
-    }
-    return '';
+    return widget.service.effectiveImageUrl;
   }
 
   @override

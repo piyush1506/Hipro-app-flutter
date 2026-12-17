@@ -10,6 +10,8 @@ class EntApiService {
   EntApiService._internal();
 
   final ApiClient _client = ApiClient();
+  static List<ExperienceItem> _cachedExperiences = [];
+  static List<ExperienceItem> get cachedExperiences => _cachedExperiences;
 
   /// Fetches experience items with optional filters
   Future<List<ExperienceItem>> fetchExperiences({
@@ -57,6 +59,7 @@ class EntApiService {
         final list = rawList
             .map((e) => ExperienceItem.fromJson(Map<String, dynamic>.from(e as Map)))
             .toList();
+        _cachedExperiences = list;
         return list;
       }
       return [];
