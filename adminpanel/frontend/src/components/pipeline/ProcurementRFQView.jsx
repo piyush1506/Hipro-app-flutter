@@ -71,17 +71,19 @@ export default function ProcurementRFQView({
     setRfqSuccessMsg('');
 
     try {
-      // Fetch vendors filtered by type and category
+      // Fetch vendors filtered by type, category, and the lead's city
       const categoryParam = type === 'MATERIAL'
         ? `vendorType=MATERIAL&materialCategory=${encodeURIComponent(reqItem.materialCategory)}`
         : `vendorType=LABOR&laborCategory=${encodeURIComponent(reqItem.laborType || reqItem.laborCategory)}`;
+      const cityFilter = selectedLead?.city || reqItem.city;
+      const cityParam = cityFilter ? `&city=${encodeURIComponent(cityFilter)}` : '';
 
-      const res = await fetch(`/api/v1/vendors?${categoryParam}&status=active`);
+      const res = await fetch(`/api/v1/vendors?${categoryParam}${cityParam}&status=active`);
       const data = await res.json();
       if (data.success) {
         // If no vendors matched specific category, fetch all vendors of that type
         if (data.vendors.length === 0) {
-          const fallbackRes = await fetch(`/api/v1/vendors?vendorType=${type}&status=active`);
+          const fallbackRes = await fetch(`/api/v1/vendors?vendorType=${type}${cityParam}&status=active`);
           const fallbackData = await fallbackRes.json();
           setMatchingVendors(fallbackData.vendors || []);
         } else {
