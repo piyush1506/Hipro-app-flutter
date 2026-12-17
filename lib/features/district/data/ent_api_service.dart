@@ -48,8 +48,15 @@ class EntApiService {
         queryParameters: queryParams.isNotEmpty ? queryParams : null,
       );
 
-      if (res.data != null && res.data['data'] is List) {
-        final list = (res.data['data'] as List)
+      dynamic rawList;
+      if (res.data is List) {
+        rawList = res.data;
+      } else if (res.data is Map) {
+        rawList = res.data['data'] ?? res.data['items'] ?? res.data['experiences'];
+      }
+
+      if (rawList is List && rawList.isNotEmpty) {
+        final list = rawList
             .map((e) => ExperienceItem.fromJson(Map<String, dynamic>.from(e as Map)))
             .toList();
         _cachedExperiences = list;
@@ -90,9 +97,14 @@ class EntApiService {
   }
 
   /// Fetches distinct categories list
-  Future<List<String>> fetchCategories() async {
+  Future<List<String>> fetchCategories({String? city}) async {
     try {
-      final res = await _client.dio.get('/ent/categories');
+      final res = await _client.dio.get(
+        '/ent/categories',
+        queryParameters: (city != null && city.isNotEmpty && city.toLowerCase() != 'all')
+            ? {'city': city}
+            : null,
+      );
       if (res.data != null && res.data['categories'] is List) {
         return (res.data['categories'] as List).map((e) => e.toString()).toList();
       }
@@ -103,9 +115,14 @@ class EntApiService {
   }
 
   /// Fetches rich dynamic categories with icons, colors, taglines and sports counts
-  Future<List<AdventureCategory>> fetchDynamicCategories() async {
+  Future<List<AdventureCategory>> fetchDynamicCategories({String? city}) async {
     try {
-      final res = await _client.dio.get('/ent/categories');
+      final res = await _client.dio.get(
+        '/ent/categories',
+        queryParameters: (city != null && city.isNotEmpty && city.toLowerCase() != 'all')
+            ? {'city': city}
+            : null,
+      );
       if (res.data != null) {
         final list = res.data['data'] ?? res.data['items'];
         if (list is List && list.isNotEmpty) {
@@ -130,6 +147,8 @@ class EntApiService {
     int guestsCount = 1,
     String? notes,
     String? paymentId,
+    String? orderId,
+    String? signature,
     String? couponCode,
     double? totalAmount,
   }) async {
@@ -150,6 +169,8 @@ class EntApiService {
         'guestsCount': guestsCount,
         if (notes != null && notes.isNotEmpty) 'notes': notes,
         if (paymentId != null && paymentId.isNotEmpty) 'razorpayPaymentId': paymentId,
+        if (orderId != null && orderId.isNotEmpty) 'razorpayOrderId': orderId,
+        if (signature != null && signature.isNotEmpty) 'razorpaySignature': signature,
         if (couponCode != null && couponCode.isNotEmpty) 'couponCode': couponCode,
         if (totalAmount != null && totalAmount > 0) 'totalAmount': totalAmount,
       };

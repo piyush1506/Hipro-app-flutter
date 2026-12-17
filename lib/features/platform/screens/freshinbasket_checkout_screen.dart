@@ -16,6 +16,7 @@ import '../models/ecommerce_product_model.dart';
 import '../models/freshinbasket_models.dart';
 import '../widgets/fib_login_sheet.dart';
 import 'freshinbasket_order_success_screen.dart';
+import 'freshinbasket_profile_screen.dart';
 
 class FreshInBasketCheckoutScreen extends StatefulWidget {
   final String categorySlug;
@@ -78,10 +79,6 @@ class _FreshInBasketCheckoutScreenState
   double? _userLat;
   double? _userLng;
 
-  List<FreshInBasketDeliverySlot> _availableSlots = [];
-  bool _loadingSlots = true;
-  String? _slotsError;
-
   FreshInBasketStoreInfo _storeInfo = const FreshInBasketStoreInfo();
   bool _isItemsExpanded = true;
 
@@ -105,7 +102,6 @@ class _FreshInBasketCheckoutScreenState
       _loadStoreData();
     } else {
       _authLoaded = true;
-      _loadingSlots = false;
     }
   }
 
@@ -130,11 +126,6 @@ class _FreshInBasketCheckoutScreenState
   }
 
   Future<void> _loadStoreData() async {
-    setState(() {
-      _loadingSlots = true;
-      _slotsError = null;
-    });
-
     final results = await Future.wait<Object?>([
       _safeLoad(() => _fibApiService.fetchDeliverySlots()),
       _safeLoad(() => _fibApiService.fetchStoreSettings()),
@@ -152,37 +143,27 @@ class _FreshInBasketCheckoutScreenState
           : null;
 
       if (slotsResult is List<FreshInBasketDeliverySlot>) {
-        _availableSlots = List<FreshInBasketDeliverySlot>.from(slotsResult);
+        final slots = List<FreshInBasketDeliverySlot>.from(slotsResult);
         if (currentSlot != null &&
-            !_availableSlots.any((slot) => slot.id == currentSlot.id)) {
-          _availableSlots.insert(0, currentSlot);
+            !slots.any((slot) => slot.id == currentSlot.id)) {
+          slots.insert(0, currentSlot);
         }
-        _slotsError = null;
 
         FreshInBasketDeliverySlot? chosen = currentSlot;
-        if (chosen == null && _availableSlots.isNotEmpty) {
-          chosen = _availableSlots.firstWhere(
+        if (chosen == null && slots.isNotEmpty) {
+          chosen = slots.firstWhere(
             (slot) => slot.isActive,
-            orElse: () => _availableSlots.first,
+            orElse: () => slots.first,
           );
         }
         _selectedSlot = chosen;
-      } else if (currentSlot != null) {
-        // The slot list endpoint can fail while the current-slot endpoint is
-        // healthy. Keep the live slot visible instead of blocking checkout.
-        _availableSlots = [currentSlot];
-        _selectedSlot = currentSlot;
-        _slotsError = null;
       } else {
-        _availableSlots = [];
-        _selectedSlot = null;
-        _slotsError = _errorText(slotsResult);
+        _selectedSlot = currentSlot;
       }
 
       if (storeResult is FreshInBasketStoreInfo) {
         _storeInfo = storeResult;
       }
-      _loadingSlots = false;
     });
   }
 
@@ -192,11 +173,6 @@ class _FreshInBasketCheckoutScreenState
     } catch (error) {
       return error;
     }
-  }
-
-  String _errorText(Object? error) {
-    if (error == null) return 'Unknown error';
-    return error.toString().replaceFirst('Exception: ', '');
   }
 
   // Haversine distance calculator (km)
@@ -680,20 +656,23 @@ class _FreshInBasketCheckoutScreenState
     }
   }
 
-  void _startPlatformOnlinePayment() {
-    _paymentService.openCheckout(
+  Future<void> _startPlatformOnlinePayment() async {
+    setState(() => _isSubmitting = true);
+    await _paymentService.createOrderAndOpenCheckout(
       context: context,
-      amountInPaise: (_grandTotal * 100).round(),
+      amount: _grandTotal,
+      paymentType: 'PLATFORM_ORDER',
       merchantName: widget.categoryTitle,
       description:
           '${widget.categoryTitle} order • ${_activeProducts.length} item${_activeProducts.length == 1 ? '' : 's'}',
       prefillName: _nameCtrl.text.trim(),
       prefillPhone: _phoneCtrl.text.trim(),
       prefillEmail: UserSession().email ?? '',
-      onSuccess: (PaymentSuccessResponse res) {
+      onSuccess: (PaymentSuccessResponse res) async {
         final paymentId = res.paymentId?.trim() ?? '';
         if (paymentId.isEmpty) {
           if (!mounted) return;
+          setState(() => _isSubmitting = false);
           AppToast.show(
             context,
             message: 'Payment succeeded but no payment id was returned. Please contact support.',
@@ -701,10 +680,26 @@ class _FreshInBasketCheckoutScreenState
           );
           return;
         }
-        _placePlatformOrder(paymentId: paymentId);
+        final verifyRes = await _paymentService.verifyPayment(
+          paymentId: paymentId,
+          orderId: res.orderId,
+          signature: res.signature,
+        );
+        if (!mounted) return;
+        if (!verifyRes.verified) {
+          setState(() => _isSubmitting = false);
+          AppToast.show(
+            context,
+            message: '${verifyRes.message} (Payment ID: $paymentId)',
+            isError: true,
+          );
+          return;
+        }
+        await _placePlatformOrder(paymentId: paymentId);
       },
       onError: (PaymentFailureResponse res) {
         if (!mounted) return;
+        setState(() => _isSubmitting = false);
         AppToast.show(
           context,
           message: 'Payment failed: ${res.message ?? "Cancelled"}',
@@ -1104,13 +1099,7 @@ class _FreshInBasketCheckoutScreenState
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
           children: [
-            // 1. Delivery Slot Card (FreshInBasket only)
-            if (_isFib) ...[
-              _buildDeliverySlotSection(),
-              const SizedBox(height: 14),
-            ],
-
-            // 2. Delivery Address & GPS Location Card
+            // 1. Delivery Address & GPS Location Card
             _buildAddressSection(),
 
             const SizedBox(height: 14),
@@ -1144,147 +1133,7 @@ class _FreshInBasketCheckoutScreenState
     );
   }
 
-  // 1. Delivery Slot Section
-  Widget _buildDeliverySlotSection() {
-    return _cardContainer(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _sectionHeader(
-            icon: Icons.bolt_rounded,
-            iconColor: const Color(0xFFEAB308),
-            title: 'Delivery Schedule',
-            badge: 'LIVE SLOTS',
-          ),
-          const SizedBox(height: 4),
-          const Text(
-            'FreshInBasket assigns the current live slot when the order is placed.',
-            style: TextStyle(
-              fontSize: 10.5,
-              color: Color(0xFF64748B),
-              height: 1.35,
-            ),
-          ),
-          const SizedBox(height: 10),
-          if (_loadingSlots) ...[
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 20),
-              child: Center(
-                child: SizedBox(
-                  width: 24,
-                  height: 24,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                ),
-              ),
-            ),
-          ] else if (_slotsError != null) ...[
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: const Color(0xFFFEF2F2),
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: const Color(0xFFFECACA)),
-              ),
-              child: Row(
-                children: [
-                  const Icon(
-                    Icons.error_outline_rounded,
-                    color: Color(0xFFDC2626),
-                    size: 18,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      'Could not load delivery slots: $_slotsError',
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: Color(0xFFB91C1C),
-                      ),
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: _loadStoreData,
-                    child: const Text('Retry'),
-                  ),
-                ],
-              ),
-            ),
-          ] else if (_availableSlots.isEmpty) ...[
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 12),
-              child: Text(
-                'No delivery slots currently active from FreshInBasket API.',
-                style: TextStyle(color: Color(0xFF64748B), fontSize: 12.5),
-              ),
-            ),
-          ] else ...[
-            ..._availableSlots.map((slot) {
-              final isSelected = _selectedSlot?.id == slot.id;
-              final timeWindow =
-                  (slot.startTime.isNotEmpty && slot.endTime.isNotEmpty)
-                  ? 'Delivery Window: ${slot.startTime.length >= 5 ? slot.startTime.substring(0, 5) : slot.startTime} - ${slot.endTime.length >= 5 ? slot.endTime.substring(0, 5) : slot.endTime}'
-                  : 'Assigned Fresh Produce Delivery Slot';
-
-              return _slotRadioTile(
-                title:
-                    '${slot.name} (${slot.displayLabel.isNotEmpty ? slot.displayLabel : slot.name})',
-                subtitle: timeWindow,
-                isSelected: isSelected,
-              );
-            }),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _slotRadioTile({
-    required String title,
-    required String subtitle,
-    required bool isSelected,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
-      child: Row(
-        children: [
-          Icon(
-            isSelected
-                ? Icons.radio_button_checked_rounded
-                : Icons.radio_button_off_rounded,
-            color: isSelected ? widget.themeColor : const Color(0xFF94A3B8),
-            size: 19,
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                    color: isSelected
-                        ? const Color(0xFF0F172A)
-                        : const Color(0xFF334155),
-                  ),
-                ),
-                Text(
-                  subtitle,
-                  style: const TextStyle(
-                    fontSize: 10.5,
-                    color: Color(0xFF64748B),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // 2. Delivery Address & GPS Location Card
+  // 1. Delivery Address & GPS Location Card
   Widget _buildAddressSection() {
     return _cardContainer(
       child: Column(
@@ -1296,7 +1145,7 @@ class _FreshInBasketCheckoutScreenState
               Flexible(
                 child: _sectionHeader(
                   icon: Icons.location_on_rounded,
-                  iconColor: const Color(0xFF0753ED),
+                  iconColor: widget.themeColor,
                   title: 'Delivery Address',
                 ),
               ),
@@ -1310,31 +1159,34 @@ class _FreshInBasketCheckoutScreenState
                     vertical: 5,
                   ),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFEFF6FF),
+                    color: const Color(0xFFF0FDF4),
                     borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: const Color(0xFFBFDBFE)),
+                    border: Border.all(color: const Color(0xFFBBF7D0)),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       _isLocating
-                          ? const SizedBox(
+                          ? SizedBox(
                               width: 12,
                               height: 12,
-                              child: CircularProgressIndicator(strokeWidth: 2),
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: widget.themeColor,
+                              ),
                             )
-                          : const Icon(
+                          : Icon(
                               Icons.my_location_rounded,
                               size: 13,
-                              color: Color(0xFF1D4ED8),
+                              color: widget.themeColor,
                             ),
                       const SizedBox(width: 5),
                       Text(
                         _isLocating ? 'Locating...' : 'Use GPS',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w700,
-                          color: Color(0xFF1D4ED8),
+                          color: widget.themeColor,
                         ),
                       ),
                     ],
@@ -1498,7 +1350,32 @@ class _FreshInBasketCheckoutScreenState
                   badge: connected ? 'CONNECTED' : 'REQUIRED',
                 ),
               ),
-              if (connected)
+              if (connected) ...[
+                TextButton(
+                  onPressed: () async {
+                    await Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => FreshInBasketProfileScreen(
+                          themeColor: widget.themeColor,
+                        ),
+                      ),
+                    );
+                    if (mounted) setState(() => _authLoaded = true);
+                  },
+                  style: TextButton.styleFrom(
+                    foregroundColor: widget.themeColor,
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    minimumSize: const Size(0, 30),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  child: const Text(
+                    'Profile',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
                 TextButton(
                   onPressed: _disconnectFibAccount,
                   style: TextButton.styleFrom(
@@ -1515,6 +1392,7 @@ class _FreshInBasketCheckoutScreenState
                     ),
                   ),
                 ),
+              ],
             ],
           ),
           const SizedBox(height: 8),
@@ -1586,7 +1464,7 @@ class _FreshInBasketCheckoutScreenState
                 onPressed: _connectFibAccount,
                 icon: const Icon(Icons.login_rounded, size: 17),
                 label: const Text(
-                  'Connect FreshInBasket',
+                  'Sign in to FreshInBasket',
                   style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800),
                 ),
                 style: ElevatedButton.styleFrom(
@@ -1784,7 +1662,7 @@ class _FreshInBasketCheckoutScreenState
         children: [
           _sectionHeader(
             icon: Icons.note_alt_outlined,
-            iconColor: const Color(0xFF6366F1),
+            iconColor: const Color(0xFF0F172A),
             title: 'Delivery Notes (Optional)',
           ),
           const SizedBox(height: 10),
@@ -1799,19 +1677,19 @@ class _FreshInBasketCheckoutScreenState
                 onSelected: (val) {
                   setState(() => _selectedInstruction = val ? text : null);
                 },
-                selectedColor: const Color(0xFFEEF2FF),
-                checkmarkColor: const Color(0xFF4F46E5),
+                selectedColor: const Color(0xFFF0FDF4),
+                checkmarkColor: widget.themeColor,
                 labelStyle: TextStyle(
                   fontSize: 11,
                   fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
                   color: isSelected
-                      ? const Color(0xFF4338CA)
+                      ? widget.themeColor
                       : const Color(0xFF475569),
                 ),
                 backgroundColor: const Color(0xFFF8FAFC),
                 side: BorderSide(
                   color: isSelected
-                      ? const Color(0xFF818CF8)
+                      ? widget.themeColor
                       : const Color(0xFFE2E8F0),
                 ),
               );
@@ -1839,7 +1717,7 @@ class _FreshInBasketCheckoutScreenState
         children: [
           _sectionHeader(
             icon: Icons.payment_rounded,
-            iconColor: const Color(0xFF0284C7),
+            iconColor: const Color(0xFF0F172A),
             title: 'Payment Method',
           ),
           const SizedBox(height: 12),
@@ -2042,9 +1920,9 @@ class _FreshInBasketCheckoutScreenState
             const SizedBox(height: 6),
             Row(
               children: [
-                const Icon(
+                Icon(
                   Icons.info_outline_rounded,
-                  color: Color(0xFFEAB308),
+                  color: widget.themeColor,
                   size: 13,
                 ),
                 const SizedBox(width: 5),
@@ -2053,7 +1931,7 @@ class _FreshInBasketCheckoutScreenState
                     'Add ₹${_formatMoney(neededForFree)} more produce for FREE delivery!',
                     style: const TextStyle(
                       fontSize: 10.5,
-                      color: Color(0xFF854D0E),
+                      color: Color(0xFF475569),
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -2097,15 +1975,11 @@ class _FreshInBasketCheckoutScreenState
   Widget _buildStickyBottomBar() {
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
-      decoration: BoxDecoration(
+      decoration: const BoxDecoration(
         color: Colors.white,
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.08),
-            blurRadius: 16,
-            offset: const Offset(0, -4),
-          ),
-        ],
+        border: Border(
+          top: BorderSide(color: Color(0xFFE2E8F0)),
+        ),
       ),
       child: SafeArea(
         top: false,
@@ -2190,13 +2064,6 @@ class _FreshInBasketCheckoutScreenState
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: const Color(0xFFE2E8F0)),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFF0F172A).withValues(alpha: 0.02),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
       ),
       child: child,
     );

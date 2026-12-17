@@ -53,6 +53,7 @@ class AppState extends ChangeNotifier {
   String? _servicesError;
   String? _quotationsError;
   String? _directBookingsError;
+  String? _requestsError;
 
   List<ServiceCategory> get categories => List.unmodifiable(_categories);
   List<BannerSlide> get slides => List.unmodifiable(_sliders);
@@ -100,6 +101,7 @@ class AppState extends ChangeNotifier {
   String? get servicesError => _servicesError;
   String? get quotationsError => _quotationsError;
   String? get directBookingsError => _directBookingsError;
+  String? get requestsError => _requestsError;
 
   AppState() {
     _serviceApi = ServiceApiService(apiClient);
@@ -212,14 +214,21 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  Future<void> fetchRequests() async {
+  Future<void> fetchRequests({String? city}) async {
     try {
-      final list = await _inspectionApi.fetchRequests();
+      final list = await _inspectionApi.fetchRequests(
+        city: city ?? UserSession().selectedCity,
+      );
       _requests.clear();
       _requests.addAll(list);
+      _requestsError = null;
       notifyListeners();
     } catch (e) {
+      // The list is kept as it is, so a network failure never looks like an
+      // account without any requests.
+      _requestsError = 'Unable to load your requests. Please try again.';
       debugPrint('Error fetching requests: $e');
+      notifyListeners();
     }
   }
 
@@ -343,14 +352,16 @@ class AppState extends ChangeNotifier {
   }
 
   // Fetch Direct Bookings from Backend
-  Future<void> fetchDirectBookings() async {
+  Future<void> fetchDirectBookings({String? city}) async {
     if (_isLoadingDirectBookings) return;
     _isLoadingDirectBookings = true;
     _directBookingsError = null;
     notifyListeners();
 
     try {
-      final list = await _directBookingApi.fetchDirectBookings();
+      final list = await _directBookingApi.fetchDirectBookings(
+        city: city ?? UserSession().selectedCity,
+      );
       _directBookings = list;
     } catch (e) {
       _directBookingsError = 'Unable to load direct bookings';
@@ -443,6 +454,7 @@ class AppState extends ChangeNotifier {
     String? preferredTime,
     String? customerName,
     String? customerPhone,
+    String? city,
     double? inspectionFee,
     String? razorpayPaymentId,
     String? razorpayOrderId,
@@ -467,6 +479,7 @@ class AppState extends ChangeNotifier {
         preferredTime: preferredTime,
         customerName: customerName,
         customerPhone: customerPhone,
+        city: city ?? UserSession().selectedCity,
         inspectionFee: inspectionFee,
         razorpayPaymentId: razorpayPaymentId,
         razorpayOrderId: razorpayOrderId,

@@ -257,7 +257,7 @@ class _FibLoginSheetState extends State<FibLoginSheet> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Connect FreshInBasket',
+                            'Sign in to FreshInBasket',
                             style: TextStyle(
                               fontSize: 18,
                               fontWeight: FontWeight.w800,
@@ -265,7 +265,7 @@ class _FibLoginSheetState extends State<FibLoginSheet> {
                             ),
                           ),
                           Text(
-                            'Required to place and track this order',
+                            'Sign in with your mobile OTP to place and track orders.',
                             style: TextStyle(
                               fontSize: 12,
                               color: Color(0xFF64748B),

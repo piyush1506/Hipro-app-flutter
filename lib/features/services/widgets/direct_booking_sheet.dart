@@ -5,8 +5,11 @@ import 'package:razorpay_flutter/razorpay_flutter.dart';
 
 import '../../../core/network/api_client.dart';
 import '../../../core/services/hipro_payment_service.dart';
+import '../../../core/services/pending_payment_store.dart';
 import '../../../core/session/user_session.dart';
+import '../../../core/utils/city_utils.dart';
 import '../../../core/widgets/app_ui.dart';
+import '../../home/data/service_api_service.dart';
 import '../../offers/models/offer_model.dart';
 import '../../offers/widgets/coupon_input_card.dart';
 import '../../payment/screens/payment_success_screen.dart';
@@ -80,7 +83,20 @@ class DirectBookingSheet extends StatefulWidget {
 
 class _DirectBookingSheetState extends State<DirectBookingSheet> {
   final HiproPaymentService _paymentService = HiproPaymentService();
+  final ServiceApiService _apiService = ServiceApiService(ApiClient());
   bool _isProcessing = false;
+
+  /// Set once the gateway has charged the customer. From that point on the
+  /// flow must never open a second payment sheet, it may only retry writing
+  /// the booking record with the payment id that was already captured.
+  bool _paymentCaptured = false;
+  PendingPayment? _pendingPayment;
+
+  /// Amount the backend actually charged, used for the receipt.
+  double? _serverPayableAmount;
+
+  /// Operational cities accepted for the service address.
+  List<String> _supportedCities = [];
 
   // Step index: 0 = Date & Time, 1 = Service Address, 2 = Review & Confirm
   int _currentStep = 0;
@@ -117,26 +133,48 @@ class _DirectBookingSheetState extends State<DirectBookingSheet> {
   List<CartItem> get _items {
     if (_isCart) return widget.cartItems!;
     if (widget.service != null && widget.subService != null) {
-      return [CartItem(service: widget.service!, subService: widget.subService!)];
+      return [
+        CartItem(
+          service: widget.service!,
+          subService: widget.subService!,
+          city: CityUtils.normalize(UserSession().selectedCity),
+        ),
+      ];
     }
     return [];
   }
   SubService? get _subService => _items.isNotEmpty ? _items.first.subService : widget.subService;
 
   double get _visitingCharge => _items.fold(0.0, (sum, i) => sum + i.visitingCharge);
-  List<ServiceChargeItem> get _additionalCharges => (!_isCart && widget.subService != null)
-      ? widget.subService!.additionalCharges
-      : [];
-  double get _basePayableAmount {
-    if (_isCart) return _visitingCharge;
-    return widget.subService?.totalAmount ?? _visitingCharge;
-  }
-  double get _totalPayableAmount {
+
+  /// Charge lines above the visiting fee across every booked item.
+  List<ServiceChargeItem> get _additionalCharges => _items
+      .expand((i) => i.subService.additionalCharges)
+      .toList(growable: false);
+
+  /// Amount the backend charges for these items. It must be the sum of each
+  /// item's total (visiting charge plus charges) so the figure on screen is
+  /// the figure that gets debited.
+  double get _basePayableAmount =>
+      _items.fold(0.0, (sum, i) => sum + i.totalAmount);
+
+  double get _localTotalPayableAmount {
     if (_appliedCoupon != null) {
       return (_basePayableAmount - _appliedCoupon!.discountAmount)
           .clamp(0.0, double.infinity);
     }
     return _basePayableAmount;
+  }
+
+  double get _totalPayableAmount =>
+      _serverPayableAmount ?? _localTotalPayableAmount;
+
+  /// Cities the customer may book in. Only real operational cities are
+  /// offered, so a booking can never be submitted for a city the backend
+  /// does not serve.
+  List<String> get _cityOptions {
+    final options = <String>{..._supportedCities};
+    return options.toList()..sort();
   }
 
   @override
@@ -149,10 +187,23 @@ class _DirectBookingSheetState extends State<DirectBookingSheet> {
     _nameController = TextEditingController(text: user.name ?? '');
     _phoneController = TextEditingController(text: user.phone ?? '');
     _addressController = TextEditingController();
-    _cityController = TextEditingController(text: UserSession().selectedCity);
+
+    // A cart is always booked for the city its items came from. A free
+    // booking follows the session city, but the "all cities" sentinel is not
+    // a real city and must not be submitted as one.
+    final cartCity =
+        _isCart && _items.isNotEmpty ? _items.first.city.trim() : '';
+    final sessionCity = user.selectedCity;
+    _cityController = TextEditingController(
+      text: cartCity.isNotEmpty
+          ? cartCity
+          : (CityUtils.isAll(sessionCity) ? '' : sessionCity),
+    );
     _landmarkController = TextEditingController();
     _latController = TextEditingController();
     _lngController = TextEditingController();
+
+    _loadSupportedCities();
 
     // Initialize controllers/defaults for dynamic requiredFields (single service mode)
     final requiredFields = (!_isCart && widget.subService != null) ? widget.subService!.requiredFields : [];
@@ -189,6 +240,37 @@ class _DirectBookingSheetState extends State<DirectBookingSheet> {
       c.dispose();
     }
     super.dispose();
+  }
+
+  /// Loads the operational cities so the service address city can only be a
+  /// real city the backend knows about.
+  Future<void> _loadSupportedCities() async {
+    try {
+      final cities = await _apiService.fetchSupportedCities();
+      final names = cities
+          .where((c) => c.isActive)
+          .map((c) => c.name.trim())
+          .where((n) => n.isNotEmpty)
+          .toSet()
+          .toList()
+        ..sort();
+      if (!mounted || names.isEmpty) return;
+      final current = _cityController.text.trim();
+      // Use the City master spelling so the backend, which matches cities
+      // case-sensitively, resolves the same row.
+      final canonical = names.firstWhere(
+        (n) => n.toLowerCase() == current.toLowerCase(),
+        orElse: () => '',
+      );
+      setState(() {
+        _supportedCities = names;
+        if (canonical.isNotEmpty) {
+          _cityController.text = canonical;
+        }
+      });
+    } catch (e) {
+      debugPrint('Could not load operational cities: $e');
+    }
   }
 
   Future<void> _fetchCurrentLocation() async {
@@ -296,6 +378,33 @@ class _DirectBookingSheetState extends State<DirectBookingSheet> {
       return;
     }
 
+    // The city must be a city the backend actually serves, otherwise the
+    // booking is rejected after the customer has already paid.
+    final city = _cityController.text.trim();
+    if (_supportedCities.isNotEmpty &&
+        !_supportedCities.any((c) => c.toLowerCase() == city.toLowerCase())) {
+      _showToast('Please choose an operational city for the service address');
+      return;
+    }
+
+    // A cart is booked for one city only.
+    if (_isCart) {
+      final cartCities = _items
+          .map((i) => i.city.trim().toLowerCase())
+          .where((c) => c.isNotEmpty)
+          .toSet();
+      if (cartCities.length > 1) {
+        _showToast(
+            'Your cart mixes services from different cities. Please remove the extra items and try again.');
+        return;
+      }
+      if (cartCities.isNotEmpty && cartCities.first != city.toLowerCase()) {
+        _showToast(
+            'Your cart contains services from another city. Please change the city to match your cart.');
+        return;
+      }
+    }
+
     if (_latController.text.trim().isNotEmpty) {
       final parsedLat = double.tryParse(_latController.text.trim());
       if (parsedLat == null || parsedLat < -90.0 || parsedLat > 90.0) {
@@ -314,6 +423,55 @@ class _DirectBookingSheetState extends State<DirectBookingSheet> {
     }
 
     setState(() => _currentStep = 2);
+  }
+
+  /// Confirms every booked service is offered in the city the booking will
+  /// be sent for. The backend rejects a booking whose service is missing
+  /// from that city's catalogue, and that rejection would arrive after the
+  /// customer has already paid.
+  Future<String?> _checkServicesAvailableInCity(String city) async {
+    final wanted = _items
+        .map((i) => i.subService.id.trim())
+        .where((id) => id.isNotEmpty)
+        .toSet();
+    if (wanted.isEmpty) return null;
+
+    try {
+      final response = await ApiClient().dio.get(
+        '/services',
+        queryParameters: {'city': city},
+      );
+      final dynamic list =
+          response.data['services'] ?? response.data['data'] ?? response.data;
+      if (list is! List) return null;
+
+      final available = <String>{};
+      for (final item in list) {
+        final subs = item is Map ? item['subServices'] : null;
+        if (subs is! List) continue;
+        for (final s in subs) {
+          if (s is Map) {
+            final id = (s['id'] ?? '').toString().trim();
+            if (id.isNotEmpty) available.add(id);
+          }
+        }
+      }
+
+      final missing = wanted.where((id) => !available.contains(id)).toList();
+      if (missing.isEmpty) return null;
+
+      final names = _items
+          .where((i) => missing.contains(i.subService.id.trim()))
+          .map((i) => i.subService.name.trim())
+          .where((n) => n.isNotEmpty)
+          .toSet()
+          .join(', ');
+      return '${names.isEmpty ? 'This service' : names} is not available in '
+          '$city. Please choose a service offered in your city.';
+    } catch (e) {
+      debugPrint('City availability check failed: $e');
+      return null;
+    }
   }
 
   void _startOnlinePayment() async {
@@ -360,18 +518,38 @@ class _DirectBookingSheetState extends State<DirectBookingSheet> {
     }
     final email = (session.email != null && session.email!.contains('@')) ? session.email! : '';
 
-    setState(() => _isProcessing = true);
+    final bookingCity = _cityController.text.trim().isNotEmpty
+        ? _cityController.text.trim()
+        : session.selectedCity;
+
+    // The service must exist in this city's catalogue, otherwise the
+    // booking is rejected only after the money has left the customer's
+    // account.
+    final availabilityError = await _checkServicesAvailableInCity(bookingCity);
+    if (availabilityError != null) {
+      _showToast(availabilityError, isError: true);
+      return;
+    }
+
+    setState(() {
+      _isProcessing = true;
+      _serverPayableAmount = null;
+    });
 
     final subId = _subService?.id ?? '';
     final subIds = _items.map((e) => e.subService.id).toList();
 
-    _paymentService.createOrderAndOpenCheckout(
+    if (!mounted) return;
+
+    await _paymentService.createOrderAndOpenCheckout(
       context: context,
       amount: _totalPayableAmount,
+      baseAmount: _basePayableAmount,
       subServiceId: subId,
       subServiceIds: subIds,
       paymentType: 'DIRECT_BOOKING',
       couponCode: _appliedCoupon?.code,
+      city: bookingCity,
       merchantName: 'Hipro',
       description: _isCart
           ? '${_items.length} Services Instant Booking'
@@ -379,6 +557,17 @@ class _DirectBookingSheetState extends State<DirectBookingSheet> {
       prefillName: name,
       prefillPhone: phone,
       prefillEmail: email,
+      onOrderCreated: (order) {
+        // The backend is authoritative. Keep the receipt in step with the
+        // amount that is actually going to be debited.
+        if ((order.amount - _localTotalPayableAmount).abs() > 0.5) {
+          debugPrint(
+              'Server amount ${order.amount} differs from app amount $_localTotalPayableAmount');
+        }
+        if (mounted) {
+          setState(() => _serverPayableAmount = order.amount);
+        }
+      },
       onSuccess: _handlePaymentSuccess,
       onError: _handlePaymentError,
       onWallet: _handleExternalWallet,
@@ -390,49 +579,107 @@ class _DirectBookingSheetState extends State<DirectBookingSheet> {
     final orderId = response.orderId;
     final signature = response.signature;
 
-    try {
-      final dateStr = DateFormat('yyyy-MM-dd').format(_selectedDate);
-      final subId = _subService?.id ?? '';
-      final subIds = _items.map((e) => e.subService.id).toList();
-      final itemsPayload = _items.map((e) => {
-        'subServiceId': e.subService.id,
-        'serviceId': e.service.id,
-        'serviceName': e.service.name,
-        'subServiceName': e.subService.name,
-        'visitingCharge': e.visitingCharge,
-      }).toList();
+    if (paymentId.isEmpty) {
+      if (!mounted) return;
+      setState(() => _isProcessing = false);
+      _showToast(
+        'Payment succeeded but no payment ID was returned. Please contact support with your bank reference.',
+        isError: true,
+      );
+      return;
+    }
 
+    // The money is gone. From here on the flow may only retry writing the
+    // booking record with this payment id, it must never open a second
+    // checkout and debit the customer twice.
+    final pending = PendingPayment(
+      kind: PendingPayment.kindDirectBooking,
+      paymentId: paymentId,
+      orderId: orderId,
+      signature: signature,
+      amount: _totalPayableAmount,
+      payload: _buildBookingPayload(
+        paymentId: paymentId,
+        orderId: orderId,
+        signature: signature,
+      ),
+      createdAt: DateTime.now(),
+    );
+
+    if (mounted) {
+      setState(() {
+        _paymentCaptured = true;
+        _pendingPayment = pending;
+      });
+    }
+
+    await PendingPaymentStore.save(pending);
+    await _submitBooking(pending);
+  }
+
+  Map<String, dynamic> _buildBookingPayload({
+    required String paymentId,
+    String? orderId,
+    String? signature,
+  }) {
+    final dateStr = DateFormat('yyyy-MM-dd').format(_selectedDate);
+    final subId = _subService?.id ?? '';
+    final subIds = _items.map((e) => e.subService.id).toList();
+    final itemsPayload = _items
+        .map((e) => {
+              'subServiceId': e.subService.id,
+              'serviceId': e.service.id,
+              'serviceName': e.service.name,
+              'subServiceName': e.subService.name,
+              'visitingCharge': e.visitingCharge,
+            })
+        .toList();
+
+    return {
+      'subServiceId': subId,
+      'subServiceIds': subIds,
+      'items': itemsPayload,
+      'couponCode': _appliedCoupon?.code,
+      'customerName': _nameController.text.trim(),
+      'customerPhone': _phoneController.text.trim(),
+      'customerAddress': _addressController.text.trim(),
+      'city': _cityController.text.trim(),
+      'pincode': '',
+      'landmark': _landmarkController.text.trim(),
+      'latitude': _latitude,
+      'longitude': _longitude,
+      'scheduledDate': dateStr,
+      'scheduledSlot': _selectedSlot,
+      'customFieldAnswers': _customAnswers,
+      'notes': _isCart
+          ? 'Multi-service instant booking via Cart'
+          : 'Instant Booking via Hipro Mobile App',
+      'razorpayPaymentId': paymentId,
+      'razorpayOrderId': orderId,
+      'razorpaySignature': signature,
+    };
+  }
+
+  /// Writes the booking record for a payment that has already been captured.
+  Future<void> _submitBooking(PendingPayment pending) async {
+    try {
       final res = await ApiClient().dio.post(
         '/direct-bookings',
-        data: {
-          'subServiceId': subId,
-          'subServiceIds': subIds,
-          'items': itemsPayload,
-          'couponCode': _appliedCoupon?.code,
-          'customerName': _nameController.text.trim(),
-          'customerPhone': _phoneController.text.trim(),
-          'customerAddress': _addressController.text.trim(),
-          'city': _cityController.text.trim(),
-          'pincode': '',
-          'landmark': _landmarkController.text.trim(),
-          'latitude': _latitude,
-          'longitude': _longitude,
-          'scheduledDate': dateStr,
-          'scheduledSlot': _selectedSlot,
-          'customFieldAnswers': _customAnswers,
-          'notes': _isCart ? 'Multi-service instant booking via Cart' : 'Booked via Hipro Mobile App',
-          'razorpayPaymentId': paymentId,
-          'razorpayOrderId': orderId,
-          'razorpaySignature': signature,
-        },
+        data: pending.payload,
       );
+
+      await PendingPaymentStore.clear();
 
       if (_isCart) {
         CartService.instance.clear();
       }
 
       if (!mounted) return;
-      setState(() => _isProcessing = false);
+      setState(() {
+        _isProcessing = false;
+        _paymentCaptured = false;
+        _pendingPayment = null;
+      });
 
       String bookingNum = '';
       if (res.data != null) {
@@ -454,7 +701,7 @@ class _DirectBookingSheetState extends State<DirectBookingSheet> {
           builder: (context) => PaymentSuccessScreen(
             title: successTitle,
             amount: _totalPayableAmount,
-            transactionId: paymentId,
+            transactionId: pending.paymentId,
             paymentMethod: 'Razorpay Pre-paid (UPI/Card)',
             isDirectBooking: true,
             bookingNumber: bookingNum,
@@ -469,76 +716,94 @@ class _DirectBookingSheetState extends State<DirectBookingSheet> {
       setState(() => _isProcessing = false);
       debugPrint('Direct booking creation failed: $e');
       final errMsg = AppToast.cleanErrorMessage(e);
-      if (paymentId.isNotEmpty) {
-        showDialog(
-          context: context,
-          barrierDismissible: false,
-          builder: (ctx) => AlertDialog(
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-            title: const Row(
-              children: [
-                Icon(Icons.warning_amber_rounded, color: Color(0xFFEF4444), size: 28),
-                SizedBox(width: 8),
-                Expanded(
-                  child: Text('Booking Notice', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
-                ),
-              ],
-            ),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Your payment was processed, but the booking record could not be confirmed automatically by the server.',
-                  style: TextStyle(fontSize: 14, height: 1.4),
-                ),
-                const SizedBox(height: 12),
-                Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF3F4F6),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Payment ID: $paymentId',
-                          style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12)),
-                      if (orderId != null && orderId.isNotEmpty)
-                        Text('Order ID: $orderId',
-                            style: const TextStyle(fontSize: 12, color: Color(0xFF4B5563))),
-                      const SizedBox(height: 4),
-                      Text('Error: $errMsg',
-                          style: const TextStyle(fontSize: 12, color: Color(0xFFDC2626))),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 12),
-                const Text(
-                  'Please contact Hipro support with this Payment ID to confirm your slot immediately.',
-                  style: TextStyle(fontSize: 12, color: Color(0xFF6B7280)),
-                ),
-              ],
-            ),
-            actions: [
-              TextButton(
-                onPressed: () {
-                  Navigator.of(ctx).pop();
-                },
-                child: const Text('OK', style: TextStyle(fontWeight: FontWeight.bold)),
-              ),
-            ],
-          ),
-        );
-      } else {
-        _showToast(errMsg, isError: true);
-      }
+      _showBookingCreationFailure(pending, errMsg);
     }
+  }
+
+  /// The payment succeeded but the booking record could not be written. The
+  /// customer must be able to retry with the payment id that was already
+  /// captured, never with a new charge.
+  void _showBookingCreationFailure(PendingPayment pending, String errMsg) {
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Row(
+          children: [
+            Icon(Icons.warning_amber_rounded, color: Color(0xFFEF4444), size: 28),
+            SizedBox(width: 8),
+            Expanded(
+              child: Text('Booking Notice', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
+            ),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Your payment was processed, but the booking record could not be confirmed automatically by the server.',
+              style: TextStyle(fontSize: 14, height: 1.4),
+            ),
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF3F4F6),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Payment ID: ${pending.paymentId}',
+                      style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12)),
+                  if (pending.orderId != null && pending.orderId!.isNotEmpty)
+                    Text('Order ID: ${pending.orderId}',
+                        style: const TextStyle(fontSize: 12, color: Color(0xFF4B5563))),
+                  const SizedBox(height: 4),
+                  Text('Error: $errMsg',
+                      style: const TextStyle(fontSize: 12, color: Color(0xFFDC2626))),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            const Text(
+              'Retry now to confirm your booking using the payment you already made. If it still fails, please contact Hipro support with this Payment ID.',
+              style: TextStyle(fontSize: 12, color: Color(0xFF6B7280)),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () {
+              Navigator.of(ctx).pop();
+            },
+            child: const Text('Close', style: TextStyle(fontWeight: FontWeight.bold)),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              Navigator.of(ctx).pop();
+              setState(() => _isProcessing = true);
+              _submitBooking(pending);
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF1864E8),
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Retry Now'),
+          ),
+        ],
+      ),
+    );
   }
 
   void _handlePaymentError(PaymentFailureResponse response) {
     if (!mounted) return;
-    setState(() => _isProcessing = false);
+    setState(() {
+      _isProcessing = false;
+      _serverPayableAmount = null;
+    });
     String err = response.message ?? 'Payment failed or cancelled.';
     if (response.code == Razorpay.PAYMENT_CANCELLED) {
       err = 'Payment cancelled.';
@@ -657,14 +922,14 @@ class _DirectBookingSheetState extends State<DirectBookingSheet> {
                       padding: const EdgeInsets.symmetric(vertical: 6),
                       decoration: BoxDecoration(
                         color: isCurrent
-                            ? const Color.fromARGB(255, 65, 63, 68)
+                            ? const Color(0xFF1864E8)
                             : isCompleted
                                 ? const Color(0xFFEFF6FF)
                                 : const Color(0xFFF8FAFC),
                         borderRadius: BorderRadius.circular(20),
                         border: Border.all(
                           color: isCurrent
-                              ? const Color.fromARGB(255, 65, 63, 68)
+                              ? const Color(0xFF1864E8)
                               : isCompleted
                                   ? const Color(0xFFDBEAFE)
                                   : const Color(0xFFE2E8F0),
@@ -1269,11 +1534,38 @@ class _DirectBookingSheetState extends State<DirectBookingSheet> {
         Row(
           children: [
             Expanded(
-              child: TextField(
-                controller: _cityController,
-                decoration: _inputDecoration('City *', prefixIcon: Icons.location_city_outlined),
-                style: const TextStyle(fontSize: 13, color: Color(0xFF0F172A)),
-              ),
+              child: _supportedCities.isEmpty
+                  ? TextField(
+                      controller: _cityController,
+                      decoration: _inputDecoration('City *',
+                          prefixIcon: Icons.location_city_outlined),
+                      style: const TextStyle(fontSize: 13, color: Color(0xFF0F172A)),
+                    )
+                  : DropdownButtonFormField<String>(
+                      key: ValueKey('city_field_${_cityOptions.join('|')}'),
+                      initialValue: _cityOptions.contains(_cityController.text.trim())
+                          ? _cityController.text.trim()
+                          : null,
+                      isExpanded: true,
+                      decoration: _inputDecoration('City *',
+                          prefixIcon: Icons.location_city_outlined),
+                      items: _cityOptions
+                          .map((c) => DropdownMenuItem(
+                                value: c,
+                                child: Text(
+                                  c,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                      fontSize: 13, color: Color(0xFF0F172A)),
+                                ),
+                              ))
+                          .toList(),
+                      onChanged: (value) {
+                        if (value == null) return;
+                        _cityController.text = value;
+                        setState(() {});
+                      },
+                    ),
             ),
             const SizedBox(width: 10),
             Expanded(
@@ -1741,7 +2033,9 @@ class _DirectBookingSheetState extends State<DirectBookingSheet> {
 
         // Coupon Code Input (placed below Payment Summary)
         CouponInputCard(
+          key: ValueKey('coupon_${_cityController.text.trim()}'),
           section: 'services',
+          city: _cityController.text.trim(),
           orderAmount: _basePayableAmount,
           appliedCoupon: _appliedCoupon,
           onCouponApplied: (coupon) {
@@ -1794,6 +2088,15 @@ class _DirectBookingSheetState extends State<DirectBookingSheet> {
                   onPressed: _isProcessing
                       ? null
                       : () {
+                          if (_paymentCaptured && _pendingPayment != null) {
+                            // The payment already went through. Only the
+                            // booking record is missing, so retry the write
+                            // with the captured payment id instead of
+                            // charging the customer a second time.
+                            setState(() => _isProcessing = true);
+                            _submitBooking(_pendingPayment!);
+                            return;
+                          }
                           if (_currentStep == 0) {
                             _validateStep1AndProceed();
                           } else if (_currentStep == 1) {
@@ -1829,6 +2132,9 @@ class _DirectBookingSheetState extends State<DirectBookingSheet> {
   }
 
   String _getBottomButtonLabel() {
+    if (_paymentCaptured) {
+      return 'Retry Booking Creation';
+    }
     switch (_currentStep) {
       case 0:
         return 'Continue to Address →';

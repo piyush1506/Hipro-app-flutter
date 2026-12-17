@@ -163,7 +163,12 @@ class InspectionSuccessScreen extends StatelessWidget {
                   child: ElevatedButton(
                     onPressed: () {
                       Navigator.of(context).pushAndRemoveUntil(
-                        MaterialPageRoute(builder: (context) => const MainNavScreen(initialTab: 2)),
+                        MaterialPageRoute(
+                          builder: (context) => const MainNavScreen(
+                            initialTab: 2,
+                            initialSection: 1,
+                          ),
+                        ),
                         (route) => false,
                       );
                     },

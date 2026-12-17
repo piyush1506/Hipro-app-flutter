@@ -38,6 +38,7 @@ class ActivityTracker {
     String? serviceName,
     String? subServiceId,
     String? subServiceName,
+    String? city,
     Map<String, dynamic>? cartSnapshot,
     Map<String, dynamic>? metadata,
   }) async {
@@ -51,7 +52,12 @@ class ActivityTracker {
         'customerName': session.name,
         'customerPhone': session.phone,
         'customerEmail': session.email,
-        'city': session.selectedCity,
+        // The city the event belongs to, not the city the customer happens
+        // to be browsing. They differ whenever a service from another city
+        // is added to the cart.
+        'city': (city != null && city.trim().isNotEmpty)
+            ? city.trim()
+            : session.selectedCity,
         'eventType': eventType,
         'serviceId': serviceId,
         'serviceName': serviceName,
@@ -83,6 +89,7 @@ class ActivityTracker {
     required String serviceName,
     String? subServiceId,
     String? subServiceName,
+    String? city,
     Map<String, dynamic>? metadata,
   }) {
     // Generate snapshot of current cart as context
@@ -94,6 +101,7 @@ class ActivityTracker {
       serviceName: serviceName,
       subServiceId: subServiceId,
       subServiceName: subServiceName,
+      city: city,
       cartSnapshot: cartSnapshot,
       metadata: metadata,
     );
@@ -107,6 +115,7 @@ class ActivityTracker {
     String? serviceName,
     String? subServiceId,
     String? subServiceName,
+    String? city,
     Map<String, dynamic>? metadata,
   }) {
     final cartSnapshot = _buildCartSnapshot(items);
@@ -117,9 +126,23 @@ class ActivityTracker {
       serviceName: serviceName,
       subServiceId: subServiceId,
       subServiceName: subServiceName,
+      city: (city != null && city.trim().isNotEmpty)
+          ? city
+          : _cartCity(items),
       cartSnapshot: cartSnapshot,
       metadata: metadata,
     );
+  }
+
+  /// The city the cart was built for. Items carry the city of the
+  /// catalogue they were picked from, which is not necessarily the city
+  /// currently selected in the session.
+  String? _cartCity(List<CartItem> items) {
+    for (final item in items) {
+      final c = item.city.trim();
+      if (c.isNotEmpty) return c;
+    }
+    return null;
   }
 
   /// Builds a serializable JSON map of cart contents
@@ -134,6 +157,7 @@ class ActivityTracker {
         'titleHi': item.titleHi,
         'serviceName': item.serviceName,
         'visitingCharge': item.visitingCharge,
+        'city': item.city,
         'image': item.image,
       }).toList(),
     };

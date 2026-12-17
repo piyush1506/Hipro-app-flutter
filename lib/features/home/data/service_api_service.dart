@@ -49,9 +49,14 @@ class ServiceApiService {
     return [];
   }
 
+  static String _cacheKey({String? city, String? section}) =>
+      '${_cityKey(city)}_${_sectionKey(section)}';
+
   /// Synchronous retrieval of cached slides for instant banner paint
-  static List<SlideItem> getCachedSlides({String? section}) {
-    final key = _sectionKey(section);
+  static List<SlideItem> getCachedSlides({String? section, String? city}) {
+    final resolvedCity =
+        (city == null || city.trim().isEmpty) ? UserSession().selectedCity : city.trim();
+    final key = _cacheKey(city: resolvedCity, section: section);
     if (_cachedSlidesMap.containsKey(key) && _cachedSlidesMap[key]!.isNotEmpty) {
       return _cachedSlidesMap[key]!;
     }
@@ -74,8 +79,10 @@ class ServiceApiService {
   }
 
   /// Synchronous retrieval of cached offers for instant deals display
-  static List<OfferItem> getCachedOffers({String? section}) {
-    final key = _sectionKey(section);
+  static List<OfferItem> getCachedOffers({String? section, String? city}) {
+    final resolvedCity =
+        (city == null || city.trim().isEmpty) ? UserSession().selectedCity : city.trim();
+    final key = _cacheKey(city: resolvedCity, section: section);
     if (_cachedOffersMap.containsKey(key) && _cachedOffersMap[key]!.isNotEmpty) {
       return _cachedOffersMap[key]!;
     }
@@ -100,19 +107,24 @@ class ServiceApiService {
   Future<List<ServiceItem>> fetchServices({
     String? city,
     String? section,
-    bool forceRefresh = false,
+    bool forceRefresh = true,
   }) async {
-    final key = _cityKey(city);
-    final cached = getCachedServices(city);
+    final resolvedCity =
+        (city == null || city.trim().isEmpty) ? UserSession().selectedCity : city.trim();
+    final key = _cityKey(resolvedCity);
+    final cached = getCachedServices(resolvedCity);
 
-    // If cache exists and refresh not forced, return cached data immediately
-    // and revalidate silently in the background (stale-while-revalidate pattern)
     if (!forceRefresh && cached.isNotEmpty) {
-      _revalidateServices(city: city, section: section, key: key);
+      _revalidateServices(city: resolvedCity, section: section, key: key);
       return cached;
     }
 
-    return _fetchServicesFromNetwork(city: city, section: section, key: key, cachedFallback: cached);
+    return _fetchServicesFromNetwork(
+      city: resolvedCity,
+      section: section,
+      key: key,
+      cachedFallback: cached,
+    );
   }
 
   Future<List<ServiceItem>> _fetchServicesFromNetwork({
@@ -128,6 +140,12 @@ class ServiceApiService {
           if (city != null && city.trim().isNotEmpty) 'city': city.trim(),
           if (section != null && section.trim().isNotEmpty) 'section': section.trim(),
         },
+        options: Options(
+          headers: const {
+            'Cache-Control': 'no-cache',
+            'Pragma': 'no-cache',
+          },
+        ),
       );
       if (response.statusCode == 200 && response.data != null) {
         final dynamic rawlist =
@@ -215,9 +233,14 @@ class ServiceApiService {
     }
   }
 
-  Future<List<ServiceCategory>> fetchCategories() async {
+  Future<List<ServiceCategory>> fetchCategories({String? city}) async {
     try {
-      final response = await apiClient.dio.get('/services');
+      final resolvedCity =
+          (city == null || city.trim().isEmpty) ? UserSession().selectedCity : city.trim();
+      final response = await apiClient.dio.get(
+        '/services',
+        queryParameters: {if (resolvedCity.isNotEmpty) 'city': resolvedCity},
+      );
       if (response.statusCode == 200 && response.data != null) {
         final dynamic rawList =
             response.data['services'] ?? response.data['data'] ?? response.data;
@@ -234,9 +257,14 @@ class ServiceApiService {
     }
   }
 
-  Future<ServiceItem?> fetchServiceById(String id) async {
+  Future<ServiceItem?> fetchServiceById(String id, {String? city}) async {
     try {
-      final response = await apiClient.dio.get('/services/$id');
+      final resolvedCity =
+          (city == null || city.trim().isEmpty) ? UserSession().selectedCity : city.trim();
+      final response = await apiClient.dio.get(
+        '/services/$id',
+        queryParameters: {'city': resolvedCity},
+      );
       if (response.statusCode == 200 && response.data != null) {
         final data = response.data['data'] ?? response.data;
         return ServiceItem.fromJson(data);
@@ -247,27 +275,52 @@ class ServiceApiService {
     }
   }
 
-  Future<List<SlideItem>> fetchSlides({String? section, bool forceRefresh = false}) async {
-    final key = _sectionKey(section);
-    final cached = getCachedSlides(section: section);
+  Future<List<SlideItem>> fetchSlides({
+    String? section,
+    String? city,
+    bool forceRefresh = true,
+  }) async {
+    final resolvedCity =
+        (city == null || city.trim().isEmpty) ? UserSession().selectedCity : city.trim();
+    final key = _cacheKey(city: resolvedCity, section: section);
+    final cached = getCachedSlides(section: section, city: resolvedCity);
 
     if (!forceRefresh && cached.isNotEmpty) {
-      _revalidateSlides(section: section, key: key);
+      _revalidateSlides(section: section, city: resolvedCity, key: key);
       return cached;
     }
 
-    return _fetchSlidesFromNetwork(section: section, key: key, cachedFallback: cached);
+    return _fetchSlidesFromNetwork(
+      section: section,
+      city: resolvedCity,
+      key: key,
+      cachedFallback: cached,
+    );
   }
 
   Future<List<SlideItem>> _fetchSlidesFromNetwork({
     String? section,
+    String? city,
     required String key,
     List<SlideItem>? cachedFallback,
   }) async {
     try {
+      final queryParameters = <String, dynamic>{};
+      if (section != null && section.trim().isNotEmpty) {
+        queryParameters['section'] = section.trim();
+      }
+      if (city != null && city.trim().isNotEmpty) {
+        queryParameters['city'] = city.trim();
+      }
       final response = await apiClient.dio.get(
         '/slides',
-        queryParameters: section != null ? {'section': section} : null,
+        queryParameters: queryParameters.isEmpty ? null : queryParameters,
+        options: Options(
+          headers: const {
+            'Cache-Control': 'no-cache',
+            'Pragma': 'no-cache',
+          },
+        ),
       );
       if (response.statusCode == 200 && response.data != null) {
         final dynamic rawList =
@@ -291,24 +344,37 @@ class ServiceApiService {
     return cachedFallback ?? [];
   }
 
-  void _revalidateSlides({String? section, required String key}) {
-    _fetchSlidesFromNetwork(section: section, key: key).catchError((_) => <SlideItem>[]);
+  void _revalidateSlides({String? section, String? city, required String key}) {
+    _fetchSlidesFromNetwork(section: section, city: city, key: key)
+        .catchError((_) => <SlideItem>[]);
   }
 
-  Future<List<OfferItem>> fetchOffers({String? section, bool forceRefresh = false}) async {
-    final key = _sectionKey(section);
-    final cached = getCachedOffers(section: section);
+  Future<List<OfferItem>> fetchOffers({
+    String? section,
+    String? city,
+    bool forceRefresh = true,
+  }) async {
+    final resolvedCity =
+        (city == null || city.trim().isEmpty) ? UserSession().selectedCity : city.trim();
+    final key = _cacheKey(city: resolvedCity, section: section);
+    final cached = getCachedOffers(section: section, city: resolvedCity);
 
     if (!forceRefresh && cached.isNotEmpty) {
-      _revalidateOffers(section: section, key: key);
+      _revalidateOffers(section: section, city: resolvedCity, key: key);
       return cached;
     }
 
-    return _fetchOffersFromNetwork(section: section, key: key, cachedFallback: cached);
+    return _fetchOffersFromNetwork(
+      section: section,
+      city: resolvedCity,
+      key: key,
+      cachedFallback: cached,
+    );
   }
 
   Future<List<OfferItem>> _fetchOffersFromNetwork({
     String? section,
+    String? city,
     required String key,
     List<OfferItem>? cachedFallback,
   }) async {
@@ -318,6 +384,7 @@ class ServiceApiService {
         '/offers',
         queryParameters: {
           if (section != null) ...{'section': section},
+          if (city != null && city.trim().isNotEmpty) 'city': city.trim(),
           if (session.phone != null && session.phone!.trim().isNotEmpty)
             'phone': session.phone!.trim(),
           if (session.userId != null && session.userId!.trim().isNotEmpty)
@@ -325,6 +392,12 @@ class ServiceApiService {
           if (session.email != null && session.email!.trim().isNotEmpty)
             'email': session.email!.trim(),
         },
+        options: Options(
+          headers: const {
+            'Cache-Control': 'no-cache',
+            'Pragma': 'no-cache',
+          },
+        ),
       );
       if (response.statusCode == 200 && response.data != null) {
         final dynamic rawList =
@@ -348,23 +421,28 @@ class ServiceApiService {
     return cachedFallback ?? [];
   }
 
-  void _revalidateOffers({String? section, required String key}) {
-    _fetchOffersFromNetwork(section: section, key: key).catchError((_) => <OfferItem>[]);
+  void _revalidateOffers({String? section, String? city, required String key}) {
+    _fetchOffersFromNetwork(section: section, city: city, key: key)
+        .catchError((_) => <OfferItem>[]);
   }
 
   Future<AppliedCoupon?> validateCoupon({
     required String code,
     required double amount,
     String? section,
+    String? city,
   }) async {
     try {
       final session = UserSession();
+      final resolvedCity =
+          (city == null || city.trim().isEmpty) ? session.selectedCity : city.trim();
       final response = await apiClient.dio.post(
         '/offers/validate',
         data: {
           'code': code.trim().toUpperCase(),
           'amount': amount,
           if (section != null) ...{'section': section},
+          'city': resolvedCity,
           'phone': session.phone ?? '',
           'userId': session.userId ?? '',
           'email': session.email ?? '',

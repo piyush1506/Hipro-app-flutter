@@ -8,6 +8,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import '../../../core/services/hipro_payment_service.dart';
+import '../../../core/services/pending_payment_store.dart';
 import '../../../core/session/user_session.dart';
 import '../../../main.dart';
 import '../../auth/screens/login_screen.dart';
@@ -58,6 +59,7 @@ class _CreateInspectionScreenState extends State<CreateInspectionScreen> {
 
   // Inspection payment state
   final HiproPaymentService _paymentService = HiproPaymentService();
+  List<String> _supportedCities = [];
   final Map<String, double> _subServiceFees = {};
   final Map<String, String> _subServiceIds = {};
 
@@ -78,6 +80,10 @@ class _CreateInspectionScreenState extends State<CreateInspectionScreen> {
     return null;
   }
 
+  /// Mirrors the backend `computeSubServiceAmount`: the visiting charge plus
+  /// every non-free additional charge configured on the sub-service. The
+  /// server charges this exact figure, so anything less would make the
+  /// customer pay more than the app displayed.
   double get _selectedInspectionFee {
     final fee = _subServiceFees[_subServiceSelectionKey];
     if (fee != null) return fee;
@@ -86,9 +92,9 @@ class _CreateInspectionScreenState extends State<CreateInspectionScreen> {
         preselected.name.trim() == (_selectedSubService ?? '').trim() &&
         widget.preselectedService?.name.trim() ==
             (_selectedCategory ?? '').trim()) {
-      return preselected.visitingCharge;
+      return preselected.totalAmount;
     }
-    return 199.0;
+    return SubService.parseVisitingCharge(null);
   }
 
   @override
@@ -115,11 +121,54 @@ class _CreateInspectionScreenState extends State<CreateInspectionScreen> {
       }
     }
     _loadBackendServices();
+    _loadSupportedCities();
+  }
+
+  /// Operational cities from the backend City master. The request route
+  /// rejects a city that has no master row, so the app must only offer the
+  /// real ones.
+  Future<void> _loadSupportedCities() async {
+    try {
+      final response = await ApiClient().dio.get('/services/cities');
+      final raw = response.data is Map ? response.data['cities'] : null;
+      if (raw is! List) return;
+      final names = raw
+          .map((e) => (e is Map ? (e['name'] ?? '').toString().trim() : e.toString().trim()))
+          .where((n) => n.isNotEmpty)
+          .toList();
+      if (!mounted || names.isEmpty) return;
+      setState(() => _supportedCities = names);
+    } catch (e) {
+      debugPrint('Could not load operational cities: $e');
+    }
+  }
+
+  /// Matches the entered city against the City master. The field accepts
+  /// "City, State, Pincode", but the backend matches on the city name only.
+  String? _canonicalCity(String raw) {
+    final cleaned = raw.trim();
+    if (cleaned.isEmpty) return null;
+    final firstPart = cleaned.split(',').first.trim();
+    if (firstPart.isEmpty) return null;
+    if (_supportedCities.isEmpty) return firstPart;
+    for (final c in _supportedCities) {
+      if (c.toLowerCase() == firstPart.toLowerCase()) return c;
+    }
+    return null;
   }
 
   Future<void> _loadBackendServices() async {
     try {
-      final response = await ApiClient().dio.get('/services');
+      // The catalogue must be city scoped: the backend rejects a sub-service
+      // that is not offered in the request city, and that rejection happens
+      // after the customer has already paid.
+      final requestedCity = _cityController.text.trim();
+      final response = await ApiClient().dio.get(
+        '/services',
+        queryParameters: {
+          if (requestedCity.isNotEmpty) 'city': requestedCity,
+        },
+      );
       final dynamic list = response.data['services'] ?? response.data['data'] ?? response.data;
       if (list is List && list.isNotEmpty) {
         final Map<String, List<String>> tempSub = {};
@@ -150,13 +199,12 @@ class _CreateInspectionScreenState extends State<CreateInspectionScreen> {
                 tempSubImages[subTitle] = subImg;
               }
               final key = '$catName::$subTitle';
-              final rawFee = s['visitingCharge'];
-              final parsedFee = rawFee is num
-                  ? rawFee.toDouble()
-                  : double.tryParse(rawFee?.toString() ?? '');
-              if (parsedFee != null) {
-                tempFees[key] = parsedFee;
-              }
+              // Parse through the shared model so the fee matches the
+              // server-side computation exactly (visiting charge + charges).
+              final parsedSub = SubService.fromJson(
+                Map<String, dynamic>.from(s as Map),
+              );
+              tempFees[key] = parsedSub.totalAmount;
               final subId = (s['id'] ?? '').toString().trim();
               if (subId.isNotEmpty) {
                 tempSubIds[key] = subId;
@@ -184,7 +232,7 @@ class _CreateInspectionScreenState extends State<CreateInspectionScreen> {
             widget.preselectedSubService != null) {
           final preselectedKey =
               '${widget.preselectedService!.name.trim()}::${widget.preselectedSubService!.name.trim()}';
-          tempFees[preselectedKey] = widget.preselectedSubService!.visitingCharge;
+          tempFees[preselectedKey] = widget.preselectedSubService!.totalAmount;
           if (widget.preselectedSubService!.id.isNotEmpty) {
             tempSubIds[preselectedKey] = widget.preselectedSubService!.id;
           }
@@ -618,6 +666,15 @@ class _CreateInspectionScreenState extends State<CreateInspectionScreen> {
 
   bool _isSubmitting = false;
 
+  // Set once the gateway has captured the money, so the flow can only retry
+  // writing the request record and never charge the customer twice.
+  bool _paymentCaptured = false;
+  PendingPayment? _pendingPayment;
+
+  /// The amount the server computed for this order. It is the authoritative
+  /// figure the gateway will debit.
+  double? _serverInspectionFee;
+
   void _onNext() async {
     if (_currentStep < 5) {
       if (_currentStep == 3 && (_isUploadingImage || _isUploadingVideo)) {
@@ -794,11 +851,33 @@ class _CreateInspectionScreenState extends State<CreateInspectionScreen> {
       return;
     }
 
+    final city = _canonicalCity(_cityController.text);
+    if (city == null) {
+      _showPaymentError(
+        _supportedCities.isEmpty
+            ? 'Please enter the city where the inspection is required.'
+            : 'Please enter a serviceable city (${_supportedCities.join(', ')}).',
+      );
+      return;
+    }
+
+    // The backend rejects a request whose city has no master row and a
+    // sub-service that is not offered in that city. Both checks happen after
+    // the money is gone, so they must be made before the checkout opens.
+    final availabilityError = await _checkServiceAvailableInCity(city);
+    if (availabilityError != null) {
+      _showPaymentError(availabilityError);
+      return;
+    }
+
     if (UserSession().phone == null || UserSession().phone!.trim().isEmpty) {
       final phoneEntered = await _showPhonePromptDialog();
       if (!phoneEntered) return;
     }
     if (!mounted) return;
+
+    // Store the canonical city so the request matches the City master row.
+    _cityController.text = city;
 
     setState(() => _isSubmitting = true);
 
@@ -812,6 +891,7 @@ class _CreateInspectionScreenState extends State<CreateInspectionScreen> {
     _paymentService.createOrderAndOpenCheckout(
       context: context,
       amount: fee,
+      city: city,
       paymentType: 'INSPECTION',
       subServiceId: _selectedSubServiceId,
       merchantName: 'Hipro',
@@ -819,6 +899,12 @@ class _CreateInspectionScreenState extends State<CreateInspectionScreen> {
       prefillName: session.name ?? '',
       prefillPhone: phone,
       prefillEmail: email,
+      onOrderCreated: (order) {
+        // The server owns the price. Surface its figure so the amount shown
+        // to the customer is the amount the gateway will debit.
+        if (!mounted) return;
+        setState(() => _serverInspectionFee = order.amount);
+      },
       onSuccess: _handleInspectionPaymentSuccess,
       onError: (failure) {
         if (mounted) setState(() => _isSubmitting = false);
@@ -828,12 +914,127 @@ class _CreateInspectionScreenState extends State<CreateInspectionScreen> {
     );
   }
 
+  /// Returns an error message when the selected sub-service is not offered in
+  /// the chosen city. Returns null when it is fine (or the check could not be
+  /// performed because of a network error).
+  Future<String?> _checkServiceAvailableInCity(String city) async {
+    final subId = _selectedSubServiceId;
+    if (subId == null || subId.isEmpty) return null;
+    try {
+      final response = await ApiClient().dio.get(
+        '/services',
+        queryParameters: {'city': city},
+      );
+      final dynamic list =
+          response.data['services'] ?? response.data['data'] ?? response.data;
+      if (list is! List) return null;
+      for (final item in list) {
+        final subs = item is Map ? item['subServices'] : null;
+        if (subs is! List) continue;
+        for (final s in subs) {
+          if (s is Map && (s['id'] ?? '').toString() == subId) return null;
+        }
+      }
+      return '$_selectedSubService is not available in $city. '
+          'Please choose a service offered in your city.';
+    } catch (e) {
+      debugPrint('City availability check failed: $e');
+      return null;
+    }
+  }
+
   void _handleInspectionPaymentSuccess(PaymentSuccessResponse response) async {
-    await _submitInspectionRequest(
-      razorpayPaymentId: response.paymentId,
-      razorpayOrderId: response.orderId,
-      razorpaySignature: response.signature,
+    final paymentId = response.paymentId?.trim() ?? '';
+    if (paymentId.isEmpty) {
+      if (!mounted) return;
+      setState(() => _isSubmitting = false);
+      _showPaymentError('Payment succeeded but no payment ID was returned.');
+      return;
+    }
+
+    // The money is gone. From here on the flow may only retry writing the
+    // request record with this payment id, it must never open a second
+    // checkout and debit the customer twice.
+    final pending = PendingPayment(
+      kind: PendingPayment.kindInspection,
+      paymentId: paymentId,
+      orderId: response.orderId,
+      signature: response.signature,
+      amount: _serverInspectionFee ?? _selectedInspectionFee,
+      payload: _buildInspectionSubmission(
+        paymentId: paymentId,
+        orderId: response.orderId,
+        signature: response.signature,
+      ),
+      createdAt: DateTime.now(),
     );
+
+    if (mounted) {
+      setState(() {
+        _paymentCaptured = true;
+        _pendingPayment = pending;
+      });
+    }
+
+    // The payment reference is stored before the verification, so an
+    // interrupted verification can never lose the only link to the money
+    // that left the customer's account.
+    await PendingPaymentStore.save(pending);
+
+    final verifyResult = await _paymentService.verifyPayment(
+      paymentId: paymentId,
+      orderId: response.orderId,
+      signature: response.signature,
+    );
+
+    if (!verifyResult.verified) {
+      if (!mounted) return;
+      setState(() => _isSubmitting = false);
+      _showPaymentError(
+        '${verifyResult.message} (Payment ID: $paymentId). Please contact support if amount was debited.',
+      );
+      return;
+    }
+
+    await _submitInspectionRequest(pending);
+  }
+
+  Map<String, dynamic> _buildInspectionSubmission({
+    required String paymentId,
+    String? orderId,
+    String? signature,
+  }) {
+    final allMedia = [..._uploadPhotoUrls, ..._uploadVideoUrls];
+    final sizeText = _areaController.text.trim().isNotEmpty
+        ? '${_areaController.text.trim()} sq ft'
+        : '';
+    final addressText = _addressController.text.trim();
+    final cityText = _cityController.text.trim();
+    final fullAddress = [addressText, cityText].where((s) => s.isNotEmpty).join(', ');
+
+    return {
+      'categoryId':
+          _selectedCategory != null ? 'cat_${_selectedCategory!.toLowerCase()}' : '',
+      'categoryName': _selectedCategory ?? '',
+      'subServiceName': _selectedSubService ?? '',
+      'serviceId': widget.preselectedService?.id,
+      'subServiceId': _selectedSubServiceId ?? widget.preselectedSubService?.id,
+      'issueDescription': _descriptionController.text.trim(),
+      'photos': allMedia,
+      'propertyType': _propertyType,
+      'propertySize': sizeText,
+      'address': fullAddress,
+      'location': cityText.isNotEmpty ? cityText : fullAddress,
+      'city': cityText.isNotEmpty ? cityText : UserSession().selectedCity,
+      'preferredDate': DateTime.now().toIso8601String().split('T')[0],
+      'preferredTime': _preferredTime,
+      'customerName': UserSession().name,
+      'customerPhone': UserSession().phone,
+      'inspectionFee': _serverInspectionFee ?? _selectedInspectionFee,
+      'razorpayPaymentId': paymentId,
+      'razorpayOrderId': orderId,
+      'razorpaySignature': signature,
+    };
   }
 
   void _handleInspectionPaymentError(PaymentFailureResponse response) {
@@ -855,97 +1056,166 @@ class _CreateInspectionScreenState extends State<CreateInspectionScreen> {
     );
   }
 
-  Future<void> _submitInspectionRequest({
-    String? razorpayPaymentId,
-    String? razorpayOrderId,
-    String? razorpaySignature,
-  }) async {
+  /// Retries the request write for a payment that was already captured. The
+  /// payment is confirmed with the gateway first, because the request
+  /// endpoint does not check it.
+  Future<void> _retryInspectionSubmission(PendingPayment pending) async {
+    setState(() => _isSubmitting = true);
+
+    final verifyResult = await _paymentService.verifyPayment(
+      paymentId: pending.paymentId,
+      orderId: pending.orderId,
+      signature: pending.signature,
+    );
+
+    if (!verifyResult.verified) {
+      if (!mounted) return;
+      setState(() => _isSubmitting = false);
+      _showPaymentError(
+        '${verifyResult.message} (Payment ID: ${pending.paymentId}). '
+        'Please contact support if the amount was debited.',
+      );
+      return;
+    }
+
+    await _submitInspectionRequest(pending);
+  }
+
+  Future<void> _submitInspectionRequest(PendingPayment pending) async {
     if (!_isSubmitting) {
       setState(() => _isSubmitting = true);
     }
 
     try {
-      final allMedia = [..._uploadPhotoUrls, ..._uploadVideoUrls];
-      final sizeText = _areaController.text.trim().isNotEmpty
-          ? '${_areaController.text.trim()} sq ft'
-          : '';
-      final addressText = _addressController.text.trim();
-      final cityText = _cityController.text.trim();
-      final fullAddress = [addressText, cityText].where((s) => s.isNotEmpty).join(', ');
-      final inspectionFee = _selectedInspectionFee;
-
+      final submission = pending.payload;
       final newReq = await appState.submitRequest(
-        categoryId: _selectedCategory != null ? 'cat_${_selectedCategory!.toLowerCase()}' : '',
-        categoryName: _selectedCategory ?? '',
-        subServiceName: _selectedSubService ?? '',
-        serviceId: widget.preselectedService?.id,
-        subServiceId: _selectedSubServiceId ?? widget.preselectedSubService?.id,
-        issueDescription: _descriptionController.text.trim(),
-        photos: allMedia,
-        propertyType: _propertyType,
-        propertySize: sizeText,
-        address: fullAddress,
-        location: cityText.isNotEmpty ? cityText : fullAddress,
-        preferredDate: DateTime.now().toIso8601String().split('T')[0],
-        preferredTime: _preferredTime,
-        customerName: UserSession().name,
-        customerPhone: UserSession().phone,
-        inspectionFee: inspectionFee,
-        razorpayPaymentId: razorpayPaymentId,
-        razorpayOrderId: razorpayOrderId,
-        razorpaySignature: razorpaySignature,
+        categoryId: (submission['categoryId'] ?? '').toString(),
+        categoryName: (submission['categoryName'] ?? '').toString(),
+        subServiceName: (submission['subServiceName'] ?? '').toString(),
+        issueDescription: (submission['issueDescription'] ?? '').toString(),
+        photos: ((submission['photos'] as List<dynamic>?) ?? const [])
+            .map((e) => e.toString())
+            .toList(),
+        propertyType: (submission['propertyType'] ?? '').toString(),
+        propertySize: submission['propertySize']?.toString(),
+        address: (submission['address'] ?? '').toString(),
+        location: submission['location']?.toString(),
+        serviceId: submission['serviceId']?.toString(),
+        subServiceId: submission['subServiceId']?.toString(),
+        preferredDate: submission['preferredDate']?.toString(),
+        preferredTime: submission['preferredTime']?.toString(),
+        customerName: submission['customerName']?.toString(),
+        customerPhone: submission['customerPhone']?.toString(),
+        city: submission['city']?.toString(),
+        inspectionFee: (submission['inspectionFee'] as num?)?.toDouble(),
+        razorpayPaymentId: pending.paymentId,
+        razorpayOrderId: pending.orderId,
+        razorpaySignature: pending.signature,
       );
       if (newReq.requestNumber.trim().isEmpty) {
         throw Exception('Failed to create request, No request number generated');
       }
 
+      await PendingPaymentStore.clear();
+
       if (!mounted) return;
+      setState(() {
+        _isSubmitting = false;
+        _paymentCaptured = false;
+        _pendingPayment = null;
+      });
       Navigator.of(context).pushReplacement(
         MaterialPageRoute(
           builder: (context) => InspectionSuccessScreen(
             requestId: newReq.requestNumber,
-            amountPaid: inspectionFee,
-            paymentId: razorpayPaymentId,
+            amountPaid: pending.amount,
+            paymentId: pending.paymentId,
           ),
         ),
       );
     } catch (e) {
-      if (mounted) {
-        final msg = _cleanError(e);
-        final paymentNote = razorpayPaymentId != null
-            ? ' Payment ID: $razorpayPaymentId. Please contact support with this ID.'
-            : '';
-        final isAuthError = msg.toLowerCase().contains('login') ||
-            msg.toLowerCase().contains('unauthorized') ||
-            msg.toLowerCase().contains('session') ||
-            msg.toLowerCase().contains('401');
-
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Failed to submit request: $msg$paymentNote'),
-            backgroundColor: const Color(0xFFEF4444),
-            duration: const Duration(seconds: 7),
-            action: isAuthError
-                ? SnackBarAction(
-                    label: 'Sign In',
-                    textColor: Colors.white,
-                    onPressed: () {
-                      Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (context) => const LoginScreen(),
-                        ),
-                      );
-                    },
-                  )
-                : null,
-          ),
-        );
-      }
-    } finally {
-      if (mounted) {
-        setState(() => _isSubmitting = false);
-      }
+      if (!mounted) return;
+      debugPrint('Inspection request creation failed: $e');
+      final msg = _cleanError(e);
+      _showInspectionCreationFailure(pending, msg);
     }
+  }
+
+  /// The payment succeeded but the inspection record could not be written.
+  /// The customer must be able to retry with the payment id that was already
+  /// captured, never with a new charge.
+  void _showInspectionCreationFailure(PendingPayment pending, String errMsg) {
+    setState(() => _isSubmitting = false);
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Row(
+          children: [
+            Icon(Icons.warning_amber_rounded, color: Color(0xFFEF4444), size: 28),
+            SizedBox(width: 8),
+            Expanded(
+              child: Text('Inspection Notice',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
+            ),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Your payment was processed, but the inspection request could not be recorded by the server.',
+              style: TextStyle(fontSize: 14, height: 1.4),
+            ),
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF3F4F6),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Payment ID: ${pending.paymentId}',
+                      style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12)),
+                  if (pending.orderId != null && pending.orderId!.isNotEmpty)
+                    Text('Order ID: ${pending.orderId}',
+                        style: const TextStyle(fontSize: 12, color: Color(0xFF4B5563))),
+                  const SizedBox(height: 4),
+                  Text('Error: $errMsg',
+                      style: const TextStyle(fontSize: 12, color: Color(0xFFDC2626))),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            const Text(
+              'Retry now to submit your inspection request using the payment you already made. If it still fails, please contact Hipro support with this Payment ID.',
+              style: TextStyle(fontSize: 12, color: Color(0xFF6B7280)),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Close', style: TextStyle(fontWeight: FontWeight.bold)),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              Navigator.of(ctx).pop();
+              _retryInspectionSubmission(pending);
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF1864E8),
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Retry Now'),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -1029,7 +1299,13 @@ class _CreateInspectionScreenState extends State<CreateInspectionScreen> {
                 width: double.infinity,
                 height: 52,
                 child: ElevatedButton(
-                  onPressed: (_isLoadingData || _isSubmitting) ? null : _onNext,
+                  onPressed: (_isLoadingData || _isSubmitting)
+                      ? null
+                      : (_paymentCaptured && _pendingPayment != null)
+                          // The payment is already captured: only the record
+                          // write may be retried.
+                          ? () => _retryInspectionSubmission(_pendingPayment!)
+                          : _onNext,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFF1864E8),
                     foregroundColor: Colors.white,
@@ -1048,9 +1324,11 @@ class _CreateInspectionScreenState extends State<CreateInspectionScreen> {
                           ),
                         )
                       : Text(
-                          _currentStep == 5
-                              ? 'Pay ₹${_selectedInspectionFee.toInt()} & Submit Request'
-                              : 'Next',
+                          _paymentCaptured
+                              ? 'Retry Request Submission'
+                              : _currentStep == 5
+                                  ? 'Pay ₹${(_serverInspectionFee ?? _selectedInspectionFee).toInt()} & Submit Request'
+                                  : 'Next',
                           textAlign: TextAlign.center,
                           style: const TextStyle(
                             fontSize: 16,
@@ -1090,16 +1368,22 @@ class _CreateInspectionScreenState extends State<CreateInspectionScreen> {
                       shape: BoxShape.circle,
                     ),
                     child: Center(
-                      child: Text(
-                        '',
-                        style: TextStyle(
-                          color: (i + 1) <= _currentStep
-                              ? Colors.white
-                              : const Color(0xFF94A3B8),
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
+                      child: (i + 1) < _currentStep
+                          ? const Icon(
+                              Icons.check_rounded,
+                              size: 16,
+                              color: Colors.white,
+                            )
+                          : Text(
+                              '${i + 1}',
+                              style: TextStyle(
+                                color: (i + 1) == _currentStep
+                                    ? Colors.white
+                                    : const Color(0xFF64748B),
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
                     ),
                   ),
                   const SizedBox(height: 5),

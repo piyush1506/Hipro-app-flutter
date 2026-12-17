@@ -213,6 +213,35 @@ class FibAuthService {
     }
   }
 
+  Future<FibUser?> fetchProfile() async {
+    try {
+      final res = await withAuth(
+        (token) => _dio.get(
+          '/api/v1/users/me/',
+          options: Options(headers: {'Authorization': 'Bearer $token'}),
+        ),
+      );
+      final data = _asMap(res.data);
+      final rawUser = data['user'] is Map ? data['user'] : data;
+      if (rawUser is Map && rawUser.isNotEmpty) {
+        final parsed = FibUser.fromJson(Map<String, dynamic>.from(rawUser));
+        final current = _user ?? const FibUser();
+        _user = FibUser(
+          id: parsed.id.isNotEmpty ? parsed.id : current.id,
+          username: parsed.username.isNotEmpty ? parsed.username : current.username,
+          email: parsed.email.isNotEmpty ? parsed.email : current.email,
+          phoneNumber: parsed.phoneNumber.isNotEmpty
+              ? parsed.phoneNumber
+              : current.phoneNumber,
+        );
+        await _saveUser();
+      }
+      return _user;
+    } on DioException catch (e) {
+      throw _dioException(e);
+    }
+  }
+
   Future<void> updateName(String name) async {
     final cleanName = name.trim();
     if (cleanName.isEmpty) {

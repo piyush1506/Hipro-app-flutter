@@ -4,6 +4,7 @@ import '../../district/data/ent_api_service.dart';
 import '../../district/models/experience_model.dart';
 import '../../district/screens/district_hub_screen.dart';
 import '../../district/screens/experience_details_screen.dart';
+import '../../../core/session/user_session.dart';
 
 class DistrictExperiencesSection extends StatefulWidget {
   const DistrictExperiencesSection({super.key});
@@ -20,14 +21,38 @@ class _DistrictExperiencesSectionState extends State<DistrictExperiencesSection>
   @override
   void initState() {
     super.initState();
+    final initialCity = UserSession().selectedCity.trim();
+    _selectedCity = initialCity.isEmpty ? 'All' : initialCity;
+    _quickCities = ['All', if (_selectedCity != 'All') _selectedCity];
     _fetchEntExperiences();
     _fetchCities();
+    UserSession().selectedCityNotifier.addListener(_onAppCityChanged);
+  }
+
+  @override
+  void dispose() {
+    UserSession().selectedCityNotifier.removeListener(_onAppCityChanged);
+    super.dispose();
+  }
+
+  void _onAppCityChanged() {
+    final rawCity = UserSession().selectedCity.trim();
+    final nextCity = rawCity.isEmpty ? 'All' : rawCity;
+    if (!mounted || nextCity == _selectedCity) return;
+    setState(() {
+      _selectedCity = nextCity;
+      if (!_quickCities.contains(nextCity)) {
+        _quickCities = ['All', if (nextCity != 'All') nextCity, ..._quickCities.where((c) => c != 'All' && c != nextCity)];
+      }
+    });
+    _fetchEntExperiences();
   }
 
   Future<void> _fetchEntExperiences() async {
     try {
-      final list = await EntApiService().fetchExperiences();
-      if (mounted && list.isNotEmpty) {
+      final city = _selectedCity == 'All' ? null : _selectedCity;
+      final list = await EntApiService().fetchExperiences(city: city);
+      if (mounted) {
         setState(() {
           _backendExperiences = list;
         });
@@ -42,10 +67,20 @@ class _DistrictExperiencesSectionState extends State<DistrictExperiencesSection>
       final list = await EntApiService().fetchCities();
       if (mounted && list.isNotEmpty) {
         setState(() {
-          _quickCities = ['All', ...list.where((c) => c.toLowerCase() != 'all')];
+          final normalized = ['All', ...list.where((c) => c.toLowerCase() != 'all')];
+          final selected = _selectedCity;
+          _quickCities = (selected != 'All' && !normalized.contains(selected))
+              ? ['All', selected, ...normalized.where((c) => c != 'All')]
+              : normalized;
         });
       }
     } catch (_) {}
+  }
+
+  void _selectCity(String city) {
+    if (city == _selectedCity) return;
+    setState(() => _selectedCity = city);
+    _fetchEntExperiences();
   }
 
   List<ExperienceItem> get _filteredList {
@@ -151,7 +186,7 @@ class _DistrictExperiencesSectionState extends State<DistrictExperiencesSection>
               final isSelected = city == _selectedCity;
 
               return InkWell(
-                onTap: () => setState(() => _selectedCity = city),
+                onTap: () => _selectCity(city),
                 borderRadius: BorderRadius.circular(10),
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 200),
@@ -216,26 +251,19 @@ class _DistrictExperiencesSectionState extends State<DistrictExperiencesSection>
       width: 250,
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(color: const Color(0xFFE2E8F0)),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFF0F172A).withValues(alpha: 0.04),
-            blurRadius: 10,
-            offset: const Offset(0, 3),
-          ),
-        ],
       ),
       child: Material(
         color: Colors.transparent,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(12),
         child: InkWell(
           onTap: () {
             Navigator.of(context).push(
               MaterialPageRoute(builder: (_) => ExperienceDetailsScreen(experience: exp)),
             );
           },
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(12),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -243,7 +271,7 @@ class _DistrictExperiencesSectionState extends State<DistrictExperiencesSection>
               Stack(
                 children: [
                   ClipRRect(
-                    borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
+                    borderRadius: const BorderRadius.vertical(top: Radius.circular(12)),
                     child: SizedBox(
                       height: 115,
                       width: double.infinity,

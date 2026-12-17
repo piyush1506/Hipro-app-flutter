@@ -246,7 +246,7 @@ class _RequestDetailsScreenState extends State<RequestDetailsScreen> {
         actions: [
           // Chat with Engineer in Header
           IconButton(
-            icon: const Icon(Icons.chat_outlined, color: Color(0xFF1864E8)),
+            icon: const Icon(Icons.chat_outlined, color: Color(0xFF2563EB)),
             tooltip: 'Chat with Engineer',
             onPressed: _openChat,
           ),
@@ -264,18 +264,11 @@ class _RequestDetailsScreenState extends State<RequestDetailsScreen> {
           children: [
             // Top Request Header Card
             Container(
-              padding: const EdgeInsets.all(18),
+              padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
                 color: Colors.white,
-                borderRadius: BorderRadius.circular(18),
+                borderRadius: BorderRadius.circular(16),
                 border: Border.all(color: const Color(0xFFE2E8F0)),
-                boxShadow: [
-                  BoxShadow(
-                    color: const Color(0xFF0F172A).withValues(alpha: 0.03),
-                    blurRadius: 10,
-                    offset: const Offset(0, 4),
-                  ),
-                ],
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -591,7 +584,7 @@ class _RequestDetailsScreenState extends State<RequestDetailsScreen> {
                       ),
                       SizedBox(width: 8),
                       Text(
-                        'Reported Issue & Scope',
+                        'Reported Issue',
                         style: TextStyle(
                           color: Color(0xFF0F172A),
                           fontSize: 15,
@@ -630,10 +623,10 @@ class _RequestDetailsScreenState extends State<RequestDetailsScreen> {
             // Site Evidence (Photos / Video) Card
             if (hasPhotos) ...[
               Container(
-                padding: const EdgeInsets.all(18),
+                padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
                   color: Colors.white,
-                  borderRadius: BorderRadius.circular(18),
+                  borderRadius: BorderRadius.circular(16),
                   border: Border.all(color: const Color(0xFFE2E8F0)),
                 ),
                 child: Column(
@@ -643,15 +636,22 @@ class _RequestDetailsScreenState extends State<RequestDetailsScreen> {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Row(
-                          children: const [
-                            Icon(
-                              Icons.photo_library_outlined,
-                              size: 18,
-                              color: Color(0xFF8B5CF6),
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(6),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFF5F3FF),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: const Icon(
+                                Icons.photo_library_outlined,
+                                size: 16,
+                                color: Color(0xFF7C3AED),
+                              ),
                             ),
-                            SizedBox(width: 8),
-                            Text(
-                              'Site Evidence & Photos',
+                            const SizedBox(width: 8),
+                            const Text(
+                              'Site Photos',
                               style: TextStyle(
                                 color: Color(0xFF0F172A),
                                 fontSize: 15,
@@ -660,12 +660,23 @@ class _RequestDetailsScreenState extends State<RequestDetailsScreen> {
                             ),
                           ],
                         ),
-                        Text(
-                          '${_request.photos.length} Uploaded',
-                          style: const TextStyle(
-                            color: Color(0xFF64748B),
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFF8FAFC),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: const Color(0xFFE2E8F0)),
+                          ),
+                          child: Text(
+                            '${_request.photos.length} Uploaded',
+                            style: const TextStyle(
+                              color: Color(0xFF475569),
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                         ),
                       ],
@@ -1010,7 +1021,7 @@ class _RequestDetailsScreenState extends State<RequestDetailsScreen> {
                       ),
                       SizedBox(width: 8),
                       Text(
-                        'Site & Schedule Details',
+                        'Site Details',
                         style: TextStyle(
                           color: Color(0xFF0F172A),
                           fontSize: 15,
@@ -1038,16 +1049,16 @@ class _RequestDetailsScreenState extends State<RequestDetailsScreen> {
                   const Divider(height: 20, color: Color(0xFFF1F5F9)),
                   _buildDetailRow(
                     icon: Icons.calendar_today_rounded,
-                    label: 'Preferred Inspection Date',
+                    label: 'Preferred Date',
                     value: _request.preferredDate.isNotEmpty
                         ? _request.preferredDate
-                        : 'Flexible Schedule',
+                        : 'Flexible',
                   ),
                   if (_request.preferredTime.isNotEmpty) ...[
                     const Divider(height: 20, color: Color(0xFFF1F5F9)),
                     _buildDetailRow(
                       icon: Icons.access_time_rounded,
-                      label: 'Preferred Time Slot',
+                      label: 'Time Slot',
                       value: _request.preferredTime,
                     ),
                   ],
@@ -1094,12 +1105,12 @@ class _RequestDetailsScreenState extends State<RequestDetailsScreen> {
                     style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
                   ),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF1864E8),
+                    backgroundColor: const Color(0xFF2563EB),
                     foregroundColor: Colors.white,
                     padding: const EdgeInsets.symmetric(vertical: 14),
                     elevation: 0,
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(12),
                     ),
                   ),
                 ),
@@ -1141,14 +1152,15 @@ class _RequestDetailsScreenState extends State<RequestDetailsScreen> {
                   style: TextStyle(fontWeight: FontWeight.w700),
                 ),
                 style: OutlinedButton.styleFrom(
-                  foregroundColor: const Color(0xFF0F172A),
-                  side: const BorderSide(color: Color(0xFFCBD5E1)),
+                  foregroundColor: const Color(0xFF2563EB),
+                  side: const BorderSide(color: Color(0xFFBFDBFE)),
+                  backgroundColor: const Color(0xFFEFF6FF),
                   padding: const EdgeInsets.symmetric(
                     horizontal: 16,
                     vertical: 14,
                   ),
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
+                    borderRadius: BorderRadius.circular(12),
                   ),
                 ),
               ),

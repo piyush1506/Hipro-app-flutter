@@ -70,6 +70,16 @@
 	<string>Hipro needs your location to dispatch technicians to your exact address for home services.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>Hipro needs your location to dispatch technicians to your exact address for home services.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Hipro needs the camera to capture photos and videos of the damage you want inspected.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Hipro needs the microphone to record the audio of your inspection videos.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Hipro needs access to your photo library so you can attach existing photos of the damage to an inspection request.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Hipro needs permission to save the photos and videos you capture for an inspection request.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Hipro uses speech recognition to let you describe the problem by voice instead of typing it.</string>
 	<key>LSApplicationQueriesSchemes</key>
 	<array>
 		<string>tez</string>

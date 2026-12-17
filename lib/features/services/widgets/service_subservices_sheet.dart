@@ -17,15 +17,18 @@ enum BookingMode { instant, quotable }
 
 class ServiceSubservicesSheet extends StatefulWidget {
   final ServiceItem service;
+  final BookingMode initialMode;
 
   const ServiceSubservicesSheet({
     super.key,
     required this.service,
+    this.initialMode = BookingMode.quotable,
   });
 
   static Future<void> show(
     BuildContext context, {
     required ServiceItem service,
+    BookingMode initialMode = BookingMode.quotable,
   }) {
     return showModalBottomSheet<void>(
       context: context,
@@ -33,7 +36,10 @@ class ServiceSubservicesSheet extends StatefulWidget {
       useSafeArea: true,
       useRootNavigator: true,
       backgroundColor: Colors.transparent,
-      builder: (ctx) => ServiceSubservicesSheet(service: service),
+      builder: (ctx) => ServiceSubservicesSheet(
+        service: service,
+        initialMode: initialMode,
+      ),
     );
   }
 
@@ -51,6 +57,7 @@ class _ServiceSubservicesSheetState extends State<ServiceSubservicesSheet> {
   @override
   void initState() {
     super.initState();
+    _mode = widget.initialMode;
     _currentService = widget.service;
     ActivityTracker.instance.trackServiceExploration(
       serviceId: widget.service.id,
@@ -66,7 +73,10 @@ class _ServiceSubservicesSheetState extends State<ServiceSubservicesSheet> {
   Future<void> _loadFullService() async {
     setState(() => _isLoadingSubs = true);
     try {
-      final full = await ServiceApiService(ApiClient()).fetchServiceById(_currentService.id);
+      final full = await ServiceApiService(ApiClient()).fetchServiceById(
+        _currentService.id,
+        city: UserSession().selectedCity,
+      );
       if (full != null && mounted) {
         setState(() {
           _currentService = full;
@@ -142,17 +152,18 @@ class _ServiceSubservicesSheetState extends State<ServiceSubservicesSheet> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 ClipRRect(
-                  borderRadius: BorderRadius.circular(16),
+                  borderRadius: BorderRadius.circular(10),
                   child: Container(
                     width: 68,
                     height: 68,
                     decoration: BoxDecoration(
                       color: const Color(0xFFF8FAFC),
-                      borderRadius: BorderRadius.circular(16),
+                      borderRadius: BorderRadius.circular(10),
                       border: Border.all(color: const Color(0xFFE2E8F0)),
                     ),
                     padding: EdgeInsets.zero,
                     child: CachedNetworkImage(
+                      key: ValueKey('hdr_${_currentService.id}_${_currentService.effectiveImageUrl}'),
                       imageUrl: _currentService.effectiveImageUrl,
                       fit: BoxFit.cover,
                       filterQuality: FilterQuality.high,
@@ -348,7 +359,7 @@ class _ServiceSubservicesSheetState extends State<ServiceSubservicesSheet> {
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              '₹${cart.totalVisitingCharge.toInt()} Total Fee',
+                              '₹${cart.totalAmount.toInt()} Total Fee',
                               style: const TextStyle(
                                 color: Color(0xFF0F172A),
                                 fontSize: 17,
@@ -366,7 +377,7 @@ class _ServiceSubservicesSheetState extends State<ServiceSubservicesSheet> {
                             style: TextStyle(fontWeight: FontWeight.w700),
                           ),
                           style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFF0F172A),
+                            backgroundColor: const Color(0xFF2563EB),
                             foregroundColor: Colors.white,
                             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
                             shape: RoundedRectangleBorder(
@@ -463,7 +474,7 @@ class _ServiceSubservicesSheetState extends State<ServiceSubservicesSheet> {
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                   decoration: BoxDecoration(
-                    color: isInstant ? Colors.white : const Color(0xFF0F172A),
+                    color: isInstant ? Colors.white : const Color(0xFFE11D48),
                     borderRadius: BorderRadius.circular(9),
                   ),
                   child: Row(
@@ -504,9 +515,9 @@ class _ServiceSubservicesSheetState extends State<ServiceSubservicesSheet> {
 
         return Material(
           color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(12),
           child: InkWell(
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(12),
         onTap: () {
           if (_mode == BookingMode.instant) {
             if (!sub.bookNowEnabled) {
@@ -548,34 +559,28 @@ class _ServiceSubservicesSheetState extends State<ServiceSubservicesSheet> {
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
             color: Colors.white,
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(12),
             border: Border.all(
               color: inCart ? const Color(0xFFCBD5E1) : const Color(0xFFE2E8F0),
               width: inCart ? 1.5 : 1,
             ),
-            boxShadow: [
-              BoxShadow(
-                color: const Color(0xFF0F172A).withValues(alpha: 0.03),
-                blurRadius: 8,
-                offset: const Offset(0, 2),
-              ),
-            ],
           ),
           child: Row(
             children: [
               // Clean Prominent Subservice Image (Enlarged to 104x104 with zero inner padding)
               ClipRRect(
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: BorderRadius.circular(10),
                 child: Container(
                   width: 104,
                   height: 104,
                   decoration: BoxDecoration(
                     color: const Color(0xFFF8FAFC),
-                    borderRadius: BorderRadius.circular(14),
+                    borderRadius: BorderRadius.circular(10),
                     border: Border.all(color: const Color(0xFFE2E8F0)),
                   ),
                   child: imageUrl.isNotEmpty
                       ? CachedNetworkImage(
+                          key: ValueKey('sub_${sub.id}_$imageUrl'),
                           imageUrl: imageUrl,
                           fit: BoxFit.cover,
                           filterQuality: FilterQuality.high,
@@ -676,8 +681,11 @@ class _ServiceSubservicesSheetState extends State<ServiceSubservicesSheet> {
                                 );
                                 return;
                               }
-                              final added =
-                                  cart.toggleItem(sub, _currentService);
+                              final added = cart.toggleItem(
+                                sub,
+                                _currentService,
+                                city: UserSession().selectedCity,
+                              );
                               setState(() {});
                               AppToast.show(
                                 context,
@@ -751,7 +759,7 @@ class _ServiceSubservicesSheetState extends State<ServiceSubservicesSheet> {
                               vertical: 6.5,
                             ),
                             decoration: BoxDecoration(
-                              color: const Color(0xFF0F172A),
+                              color: const Color(0xFF2563EB),
                               borderRadius: BorderRadius.circular(8),
                               boxShadow: [
                                 BoxShadow(
@@ -898,7 +906,7 @@ class _ServiceSubservicesSheetState extends State<ServiceSubservicesSheet> {
                 );
               },
               style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF0F172A),
+                backgroundColor: const Color(0xFF2563EB),
                 foregroundColor: Colors.white,
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
               ),

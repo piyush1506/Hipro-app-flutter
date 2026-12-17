@@ -158,7 +158,7 @@ class CartSheet extends StatelessWidget {
                       ElevatedButton(
                         onPressed: () => Navigator.of(context).pop(),
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color.fromARGB(255, 65, 63, 68),
+                          backgroundColor: const Color(0xFF1864E8),
                           foregroundColor: Colors.white,
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(12),
@@ -315,6 +315,50 @@ class CartSheet extends StatelessWidget {
                         ],
                       ),
 
+                      if (cart.totalAdditionalCharges > 0) ...[
+                        const SizedBox(height: 8),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            const Text(
+                              'Additional Charges',
+                              style: TextStyle(color: Color(0xFF64748B), fontSize: 13),
+                            ),
+                            Text(
+                              '₹${cart.totalAdditionalCharges.toInt()}',
+                              style: const TextStyle(
+                                color: Color(0xFF1864E8),
+                                fontSize: 15,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+
+                      const SizedBox(height: 8),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text(
+                            'Total Payable',
+                            style: TextStyle(
+                              color: Color(0xFF0F172A),
+                              fontSize: 14,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          Text(
+                            '₹${cart.totalAmount.toInt()}',
+                            style: const TextStyle(
+                              color: Color(0xFF1864E8),
+                              fontSize: 16,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                        ],
+                      ),
+
                       const SizedBox(height: 8),
                       const Row(
                         children: [
@@ -358,7 +402,7 @@ class CartSheet extends StatelessWidget {
                               elevation: 0,
                             ),
                             child: Text(
-                              'Proceed to Instant Booking (₹${cart.totalVisitingCharge.toInt()}) →',
+                              'Proceed to Instant Booking (₹${cart.totalAmount.toInt()}) →',
                               style: const TextStyle(
                                 fontSize: 14,
                                 fontWeight: FontWeight.w700,

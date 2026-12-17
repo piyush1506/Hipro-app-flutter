@@ -1,3 +1,5 @@
+import '../../../config/constants/app_constants.dart';
+
 class SlideItem {
   final String id;
   final String title;
@@ -22,12 +24,13 @@ class SlideItem {
   });
 
   String get resolvedImageUrl {
-    if (imageUrl.isEmpty) return '';
-    if (imageUrl.startsWith('http://') || imageUrl.startsWith('https://')) {
-      return imageUrl;
+    final trimmed = imageUrl.trim();
+    if (trimmed.isEmpty) return '';
+    if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+      return trimmed;
     }
-    const base = 'https://app.hindustanprojects.in';
-    return imageUrl.startsWith('/') ? '$base$imageUrl' : '$base/$imageUrl';
+    final origin = Uri.parse(AppConstants.baseUrl).origin;
+    return trimmed.startsWith('/') ? '$origin$trimmed' : '$origin/$trimmed';
   }
 
   factory SlideItem.fromJson(Map<String, dynamic> json) {

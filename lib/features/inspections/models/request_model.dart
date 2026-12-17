@@ -22,6 +22,7 @@ class ServiceRequestModel {
   final String address;
   final String propertySize;
   final String location;
+  final String city;
   final double? latitude;
   final double? longitude;
   final String preferredDate;
@@ -51,6 +52,7 @@ class ServiceRequestModel {
     required this.address,
     this.propertySize = '',
     this.location = '',
+    this.city = '',
     this.latitude,
     this.longitude,
     this.preferredDate = '',
@@ -81,6 +83,7 @@ class ServiceRequestModel {
     String? address,
     String? propertySize,
     String? location,
+    String? city,
     double? latitude,
     double? longitude,
     String? preferredDate,
@@ -110,6 +113,7 @@ class ServiceRequestModel {
       address: address ?? this.address,
       propertySize: propertySize ?? this.propertySize,
       location: location ?? this.location,
+      city: city ?? this.city,
       latitude: latitude ?? this.latitude,
       longitude: longitude ?? this.longitude,
       preferredDate: preferredDate ?? this.preferredDate,
@@ -145,6 +149,7 @@ class ServiceRequestModel {
       address: json['addressline'] ?? json['address'] ?? json['location'] ?? '',
       propertySize: json['propertySize'] ?? '',
       location: json['location'] ?? json['addressline'] ?? '',
+      city: (json['city'] ?? json['cityName'] ?? '').toString(),
       latitude: (json['latitude'] as num?)?.toDouble(),
       longitude: (json['longitude'] as num?)?.toDouble(),
       preferredDate: json['preferredDate'] ?? '',

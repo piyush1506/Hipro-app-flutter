@@ -6,13 +6,18 @@ import '../data/freshinbasket_api_service.dart';
 import '../models/freshinbasket_models.dart';
 import '../widgets/fib_login_sheet.dart';
 import 'freshinbasket_order_tracking_screen.dart';
+import 'freshinbasket_profile_screen.dart';
 
 class FreshInBasketOrdersScreen extends StatefulWidget {
   final Color themeColor;
+  final bool isRootTab;
+  final VoidCallback? onOpenDrawer;
 
   const FreshInBasketOrdersScreen({
     super.key,
     this.themeColor = const Color(0xFF2E7D32),
+    this.isRootTab = false,
+    this.onOpenDrawer,
   });
 
   @override
@@ -85,14 +90,13 @@ class _FreshInBasketOrdersScreenState extends State<FreshInBasketOrdersScreen> {
   Color _statusColor(String status) {
     switch (status.toUpperCase()) {
       case 'DELIVERED':
+      case 'CONFIRMED':
         return widget.themeColor;
       case 'CANCELLED':
       case 'UNDELIVERED':
         return const Color(0xFFDC2626);
       case 'OUT_FOR_DELIVERY':
-        return const Color(0xFFD97706);
-      case 'CONFIRMED':
-        return const Color(0xFF2563EB);
+        return const Color(0xFF0F172A);
       case 'PENDING':
       default:
         return const Color(0xFF475569);
@@ -102,14 +106,12 @@ class _FreshInBasketOrdersScreenState extends State<FreshInBasketOrdersScreen> {
   Color _statusBgColor(String status) {
     switch (status.toUpperCase()) {
       case 'DELIVERED':
+      case 'CONFIRMED':
         return const Color(0xFFDCFCE7);
       case 'CANCELLED':
       case 'UNDELIVERED':
         return const Color(0xFFFEE2E2);
       case 'OUT_FOR_DELIVERY':
-        return const Color(0xFFFEF3C7);
-      case 'CONFIRMED':
-        return const Color(0xFFDBEAFE);
       case 'PENDING':
       default:
         return const Color(0xFFF1F5F9);
@@ -125,11 +127,24 @@ class _FreshInBasketOrdersScreenState extends State<FreshInBasketOrdersScreen> {
       appBar: AppBar(
         backgroundColor: Colors.white,
         elevation: 0,
-        scrolledUnderElevation: 0.5,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_rounded, color: Color(0xFF0F172A)),
-          onPressed: () => Navigator.of(context).pop(),
-        ),
+        scrolledUnderElevation: 0,
+        leading: widget.isRootTab
+            ? IconButton(
+                icon: const Icon(
+                  Icons.menu_rounded,
+                  size: 24,
+                  color: Color(0xFF0F172A),
+                ),
+                onPressed: widget.onOpenDrawer,
+              )
+            : IconButton(
+                icon: const Icon(
+                  Icons.arrow_back_ios_new_rounded,
+                  size: 18,
+                  color: Color(0xFF0F172A),
+                ),
+                onPressed: () => Navigator.of(context).pop(),
+              ),
         title: const Text(
           'My FreshInBasket Orders',
           style: TextStyle(
@@ -139,6 +154,23 @@ class _FreshInBasketOrdersScreenState extends State<FreshInBasketOrdersScreen> {
           ),
         ),
         actions: [
+          IconButton(
+            icon: const Icon(
+              Icons.person_outline_rounded,
+              color: Color(0xFF0F172A),
+            ),
+            tooltip: 'FreshInBasket Profile',
+            onPressed: () async {
+              await Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => FreshInBasketProfileScreen(
+                    themeColor: widget.themeColor,
+                  ),
+                ),
+              );
+              if (mounted) _loadOrders();
+            },
+          ),
           if (isAuthenticated)
             IconButton(
               icon: const Icon(Icons.refresh_rounded, color: Color(0xFF0F172A)),
@@ -195,7 +227,7 @@ class _FreshInBasketOrdersScreenState extends State<FreshInBasketOrdersScreen> {
             ),
             const SizedBox(height: 20),
             const Text(
-              'Connect FreshInBasket',
+              'Sign in to FreshInBasket',
               style: TextStyle(
                 fontSize: 18,
                 fontWeight: FontWeight.w800,
@@ -382,13 +414,6 @@ class _FreshInBasketOrdersScreenState extends State<FreshInBasketOrdersScreen> {
           color: Colors.white,
           borderRadius: BorderRadius.circular(14),
           border: Border.all(color: const Color(0xFFE2E8F0)),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.02),
-              blurRadius: 6,
-              offset: const Offset(0, 2),
-            ),
-          ],
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,

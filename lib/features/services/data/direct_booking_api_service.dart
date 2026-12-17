@@ -1,5 +1,6 @@
 import '../../../core/network/api_client.dart';
 import '../../../core/session/user_session.dart';
+import '../../../core/utils/city_utils.dart';
 import '../models/direct_booking_model.dart';
 
 class DirectBookingApiService {
@@ -10,37 +11,45 @@ class DirectBookingApiService {
   Future<List<DirectBookingModel>> fetchDirectBookings({
     String? phone,
     String? userId,
+    String? city,
   }) async {
-    try {
-      final session = UserSession();
-      final targetPhone = phone ?? session.phone;
-      final targetUser = userId ?? session.userId;
+    final session = UserSession();
+    final targetPhone = phone ?? session.phone;
+    final targetUser = userId ?? session.userId;
+    final rawCity =
+        (city != null && city.trim().isNotEmpty) ? city.trim() : session.selectedCity;
+    // The backend compares the city filter against real city names. The
+    // "all cities" sentinel has to be left out of the query, otherwise it is
+    // matched literally and the customer sees an empty list.
+    final targetCity = CityUtils.normalize(rawCity);
 
-      final Map<String, dynamic> queryParams = {};
-      if (targetPhone != null && targetPhone.trim().isNotEmpty) {
-        queryParams['customerPhone'] = targetPhone.trim();
-      }
-      if (targetUser != null && targetUser.trim().isNotEmpty) {
-        queryParams['userId'] = targetUser.trim();
-      }
-
-      final response = await apiClient.dio.get(
-        '/direct-bookings',
-        queryParameters: queryParams.isNotEmpty ? queryParams : null,
-      );
-
-      if (response.statusCode == 200 && response.data != null) {
-        final dynamic rawList = response.data['bookings'] ?? response.data['data'] ?? response.data;
-        if (rawList is List) {
-          return rawList
-              .map((e) => DirectBookingModel.fromJson(Map<String, dynamic>.from(e as Map)))
-              .toList();
-        }
-      }
-      return [];
-    } catch (e) {
-      return [];
+    final Map<String, dynamic> queryParams = {};
+    if (targetPhone != null && targetPhone.trim().isNotEmpty) {
+      queryParams['customerPhone'] = targetPhone.trim();
     }
+    if (targetUser != null && targetUser.trim().isNotEmpty) {
+      queryParams['userId'] = targetUser.trim();
+    }
+    if (targetCity.isNotEmpty) {
+      queryParams['city'] = targetCity;
+    }
+
+    final response = await apiClient.dio.get(
+      '/direct-bookings',
+      queryParameters: queryParams.isNotEmpty ? queryParams : null,
+    );
+
+    if (response.statusCode == 200 && response.data != null) {
+      final dynamic rawList = response.data['bookings'] ?? response.data['data'] ?? response.data;
+      if (rawList is List) {
+        return rawList
+            .whereType<Map>()
+            .map((e) => DirectBookingModel.fromJson(Map<String, dynamic>.from(e)))
+            .toList();
+      }
+      throw Exception('The server returned an unexpected booking list.');
+    }
+    throw Exception('Unable to load bookings (status ${response.statusCode}).');
   }
 
   Future<DirectBookingModel?> getBookingDetails(String id) async {

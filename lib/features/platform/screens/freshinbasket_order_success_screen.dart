@@ -128,28 +128,31 @@ class _FreshInBasketOrderSuccessScreenState
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 const SizedBox(height: 16),
-                // Animated Success Checkmark Circle
+                // Minimal Success Checkmark Circle
                 ScaleTransition(
                   scale: _scaleAnimation,
                   child: Container(
-                    width: 110,
-                    height: 110,
+                    width: 84,
+                    height: 84,
                     decoration: BoxDecoration(
-                      color: _green,
+                      color: const Color(0xFFDCFCE7),
                       shape: BoxShape.circle,
-                      boxShadow: [
-                        BoxShadow(
-                          color: _green.withValues(alpha: 0.35),
-                          blurRadius: 28,
-                          spreadRadius: 4,
-                          offset: const Offset(0, 8),
-                        ),
-                      ],
+                      border: Border.all(color: _green.withValues(alpha: 0.2)),
                     ),
-                    child: const Icon(
-                      Icons.check_rounded,
-                      color: Colors.white,
-                      size: 60,
+                    child: Center(
+                      child: Container(
+                        width: 60,
+                        height: 60,
+                        decoration: const BoxDecoration(
+                          color: _green,
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(
+                          Icons.check_rounded,
+                          color: Colors.white,
+                          size: 36,
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -194,16 +197,8 @@ class _FreshInBasketOrderSuccessScreenState
                         padding: const EdgeInsets.all(18),
                         decoration: BoxDecoration(
                           color: Colors.white,
-                          borderRadius: BorderRadius.circular(20),
+                          borderRadius: BorderRadius.circular(18),
                           border: Border.all(color: const Color(0xFFE2E8F0)),
-                          boxShadow: [
-                            BoxShadow(
-                              color: const Color(0xFF0F172A)
-                                  .withValues(alpha: 0.04),
-                              blurRadius: 14,
-                              offset: const Offset(0, 4),
-                            ),
-                          ],
                         ),
                         child: Column(
                           children: [

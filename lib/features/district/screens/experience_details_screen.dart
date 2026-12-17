@@ -83,7 +83,7 @@ class _ExperienceDetailsScreenState extends State<ExperienceDetailsScreen> {
   @override
   Widget build(BuildContext context) {
     final exp = _currentExperience;
-    final photos = exp.galleryImages.isNotEmpty ? exp.galleryImages : [exp.imageUrl];
+    final photos = exp.photos.isNotEmpty ? exp.photos : [''];
 
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
@@ -98,9 +98,9 @@ class _ExperienceDetailsScreenState extends State<ExperienceDetailsScreen> {
             leading: Padding(
               padding: const EdgeInsets.all(8.0),
               child: CircleAvatar(
-                backgroundColor: Colors.black.withValues(alpha: 0.5),
+                backgroundColor: Colors.white.withValues(alpha: 0.92),
                 child: IconButton(
-                  icon: const Icon(Icons.arrow_back_rounded, color: Colors.white, size: 20),
+                  icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Color(0xFF0F172A), size: 18),
                   onPressed: () => Navigator.of(context).pop(),
                 ),
               ),
@@ -123,20 +123,10 @@ class _ExperienceDetailsScreenState extends State<ExperienceDetailsScreen> {
                       );
                     },
                   ),
-                  // Dark Vignette
+                  // Flat Dark Scrim
                   Positioned.fill(
                     child: Container(
-                      decoration: const BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [
-                            Color(0x66000000),
-                            Colors.transparent,
-                            Color(0x99000000),
-                          ],
-                        ),
-                      ),
+                      color: Colors.black.withValues(alpha: 0.35),
                     ),
                   ),
                   // Photo indicator
@@ -157,26 +147,27 @@ class _ExperienceDetailsScreenState extends State<ExperienceDetailsScreen> {
                       ),
                     ),
                   // Badge
-                  Positioned(
-                    bottom: 16,
-                    left: 16,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFE11D48),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Text(
-                        exp.badge,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 0.5,
+                  if (exp.badge.isNotEmpty)
+                    Positioned(
+                      bottom: 16,
+                      left: 16,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFE11D48),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          exp.badge,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 0.5,
+                          ),
                         ),
                       ),
                     ),
-                  ),
                 ],
               ),
             ),
@@ -245,7 +236,7 @@ class _ExperienceDetailsScreenState extends State<ExperienceDetailsScreen> {
                       children: [
                         Row(
                           children: [
-                            const Icon(Icons.star_rounded, color: Color(0xFFF59E0B), size: 20),
+                            const Icon(Icons.star_rounded, color: Color(0xFFE11D48), size: 20),
                             const SizedBox(width: 4),
                             Text(
                               '${exp.rating}',
@@ -332,7 +323,7 @@ class _ExperienceDetailsScreenState extends State<ExperienceDetailsScreen> {
                           child: Row(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Icon(Icons.check_circle_rounded, color: Color(0xFF10B981), size: 18),
+                              const Icon(Icons.check_circle_rounded, color: Color(0xFF0F172A), size: 18),
                               const SizedBox(width: 10),
                               Expanded(
                                 child: Text(
@@ -358,9 +349,9 @@ class _ExperienceDetailsScreenState extends State<ExperienceDetailsScreen> {
                   Container(
                     padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFFFFBEB),
+                      color: Colors.white,
                       borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: const Color(0xFFFDE68A)),
+                      border: Border.all(color: const Color(0xFFE2E8F0)),
                     ),
                     child: Column(
                       children: exp.safetyGuidelines.map((g) {
@@ -369,12 +360,12 @@ class _ExperienceDetailsScreenState extends State<ExperienceDetailsScreen> {
                           child: Row(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Icon(Icons.shield_outlined, color: Color(0xFFB45309), size: 17),
+                              const Icon(Icons.shield_outlined, color: Color(0xFFE11D48), size: 17),
                               const SizedBox(width: 10),
                               Expanded(
                                 child: Text(
                                   g,
-                                  style: const TextStyle(color: Color(0xFF78350F), fontSize: 12.5, height: 1.35),
+                                  style: const TextStyle(color: Color(0xFF475569), fontSize: 12.5, height: 1.35),
                                 ),
                               ),
                             ],
@@ -442,16 +433,9 @@ class _ExperienceDetailsScreenState extends State<ExperienceDetailsScreen> {
       // Bottom Sticky Booking Action Bar
       bottomNavigationBar: Container(
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
-        decoration: BoxDecoration(
+        decoration: const BoxDecoration(
           color: Colors.white,
-          border: const Border(top: BorderSide(color: Color(0xFFE2E8F0))),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.06),
-              blurRadius: 10,
-              offset: const Offset(0, -4),
-            ),
-          ],
+          border: Border(top: BorderSide(color: Color(0xFFE2E8F0))),
         ),
         child: SafeArea(
           top: false,
@@ -494,9 +478,11 @@ class _ExperienceDetailsScreenState extends State<ExperienceDetailsScreen> {
                 style: ElevatedButton.styleFrom(
                   backgroundColor: const Color(0xFFE11D48),
                   foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+                  minimumSize: const Size(0, 40),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
                   elevation: 0,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                 ),
               ),
             ],

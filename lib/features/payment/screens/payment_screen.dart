@@ -123,32 +123,16 @@ class _PaymentScreenState extends State<PaymentScreen> {
     setState(() => _isProcessing = true);
 
     // 1. Verify payment cryptographically on backend
-    bool verified = false;
-    String errorMessage = 'Payment verification could not be confirmed by the server.';
-
-    try {
-      final verifyRes = await ApiClient().dio.post(
-        '/payments/verify',
-        data: {
-          'razorpay_order_id': response.orderId,
-          'razorpay_payment_id': response.paymentId,
-          'razorpay_signature': response.signature,
-          'quotationId': widget.quotationId,
-          'paymentOption': _selectedOption,
-        },
-      );
-
-      if (verifyRes.statusCode == 200 &&
-          verifyRes.data != null &&
-          verifyRes.data['success'] == true) {
-        verified = true;
-      } else if (verifyRes.data != null && verifyRes.data['message'] != null) {
-        errorMessage = verifyRes.data['message'].toString();
-      }
-    } catch (e) {
-      debugPrint('Backend payment verification error: $e');
-      errorMessage = 'Network or server error during verification: $e';
-    }
+    final verifyResult = await _paymentService.verifyPayment(
+      paymentId: response.paymentId ?? '',
+      orderId: response.orderId,
+      signature: response.signature,
+      quotationId: widget.quotationId,
+      paymentOption: _selectedOption,
+      couponCode: _appliedCoupon?.code,
+    );
+    final bool verified = verifyResult.verified;
+    final String errorMessage = verifyResult.message;
 
     if (!verified) {
       if (!mounted) return;
@@ -227,8 +211,9 @@ class _PaymentScreenState extends State<PaymentScreen> {
         ? _lastPaidAmount
         : _payableAmount;
 
-    final String txnId = response.paymentId ??
-        'TXN${DateTime.now().millisecondsSinceEpoch.toString().substring(4)}';
+    // Never invent a transaction id: the customer must be able to trace the
+    // payment with the gateway reference that was actually verified.
+    final String txnId = (verifyResult.paymentId ?? response.paymentId ?? '').trim();
 
     if (!mounted) return;
     setState(() => _isProcessing = false);
@@ -369,7 +354,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
         return;
       }
       phone = enteredPhone;
-      session.phone = phone;
+      await session.setPhone(phone);
     }
 
     final email = (session.email != null && session.email!.contains('@'))
@@ -397,9 +382,10 @@ class _PaymentScreenState extends State<PaymentScreen> {
 
     if (!mounted) return;
 
-    _paymentService.createOrderAndOpenCheckout(
+    await _paymentService.createOrderAndOpenCheckout(
       context: context,
       amount: backendPayableAmount,
+      baseAmount: _basePayableAmount,
       quotationId: widget.quotationId,
       paymentOption: _selectedOption,
       couponCode: _appliedCoupon?.code,
@@ -613,7 +599,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
                 children: [
                   _buildPaymentMethodRow(
                     icon: Icons.qr_code_2_rounded,
-                    color: const Color(0xFF10B981),
+                    color: const Color(0xFF1864E8),
                     title: 'UPI Instant Payment',
                     subtitle: 'Google Pay, PhonePe, Paytm, BHIM & any UPI ID',
                   ),
@@ -633,7 +619,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
                   ),
                   _buildPaymentMethodRow(
                     icon: Icons.account_balance_rounded,
-                    color: const Color(0xFF8B5CF6),
+                    color: const Color(0xFF0F172A),
                     title: 'Net Banking & Wallets',
                     subtitle: '50+ Major Indian Banks & digital wallets',
                   ),
@@ -875,7 +861,14 @@ class _PaymentScreenState extends State<PaymentScreen> {
     final isSelected = _selectedOption == id;
 
     return GestureDetector(
-      onTap: () => setState(() => _selectedOption = id),
+      onTap: () {
+        if (_selectedOption != id) {
+          setState(() {
+            _selectedOption = id;
+            _appliedCoupon = null;
+          });
+        }
+      },
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 180),
         padding: const EdgeInsets.all(16),

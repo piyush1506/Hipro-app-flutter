@@ -5,9 +5,11 @@ import 'package:flutter/material.dart';
 import '../../features/home/models/slide_model.dart';
 import '../../features/navigation/main_nav_screen.dart';
 import '../../features/offers/screens/offers_screen.dart';
+import '../../features/profile/screens/profile_screen.dart';
 import '../../features/quotations/screens/quotation_screen.dart';
 import '../../features/services/models/service_model.dart';
 import '../../features/services/screens/create_inspection_screen.dart';
+import '../../features/services/screens/service_screen.dart';
 
 /// A reusable auto-scrolling promotional banner slider.
 ///
@@ -74,10 +76,25 @@ class _PromoSliderState extends State<PromoSlider> {
   @override
   void didUpdateWidget(covariant PromoSlider oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.slides.length != widget.slides.length) {
-      _currentPage = 0;
-      if (_pageController.hasClients) {
-        _pageController.jumpToPage(0);
+    final changed = oldWidget.slides.length != widget.slides.length ||
+        List.generate(widget.slides.length, (i) {
+          final a = oldWidget.slides[i];
+          final b = widget.slides[i];
+          return a.id != b.id ||
+              a.resolvedImageUrl != b.resolvedImageUrl ||
+              a.title != b.title ||
+              a.isActive != b.isActive;
+        }).any((diff) => diff);
+
+    if (changed) {
+      final activeCount = widget.slides
+          .where((s) => s.isActive && (s.resolvedImageUrl.isNotEmpty || s.title.isNotEmpty))
+          .length;
+      if (_currentPage >= activeCount) {
+        _currentPage = 0;
+        if (_pageController.hasClients) {
+          _pageController.jumpToPage(0);
+        }
       }
       _startTimer();
     }
@@ -99,12 +116,12 @@ class _PromoSliderState extends State<PromoSlider> {
     final route = slide.targetRoute.trim();
     final lower = route.toLowerCase();
     if (lower.isEmpty) {
-      widget.onSwitchTab?.call(1);
+      _openServices();
       return;
     }
 
     if (lower == 'services' || lower == '/services') {
-      widget.onSwitchTab?.call(1);
+      _openServices();
       return;
     }
 
@@ -112,9 +129,16 @@ class _PromoSliderState extends State<PromoSlider> {
         lower == '/requests' ||
         lower == 'quotations' ||
         lower == '/quotations') {
-      Navigator.of(context).push(
-        MaterialPageRoute(builder: (context) => const QuotationScreen()),
-      );
+      final isQuote = lower.contains('quotation');
+      if (widget.onSwitchTab != null) {
+        MainNavScreen.switchTab(context, 2, section: isQuote ? 2 : 1);
+      } else {
+        Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (context) => QuotationScreen(initialSection: isQuote ? 2 : 1),
+          ),
+        );
+      }
       return;
     }
 
@@ -128,7 +152,13 @@ class _PromoSliderState extends State<PromoSlider> {
     }
 
     if (lower == 'profile' || lower == '/profile') {
-      widget.onSwitchTab?.call(2);
+      if (widget.onSwitchTab != null) {
+        widget.onSwitchTab!(3);
+      } else {
+        Navigator.of(context).push(
+          MaterialPageRoute(builder: (context) => const ProfileScreen()),
+        );
+      }
       return;
     }
 
@@ -160,6 +190,16 @@ class _PromoSliderState extends State<PromoSlider> {
     // Default: Book Inspection
     Navigator.of(context).push(
       MaterialPageRoute(builder: (context) => const CreateInspectionScreen()),
+    );
+  }
+
+  void _openServices() {
+    if (widget.onSwitchTab != null) {
+      widget.onSwitchTab!(1);
+      return;
+    }
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (context) => const ServicesScreen()),
     );
   }
 
@@ -293,6 +333,7 @@ class _PromoSliderState extends State<PromoSlider> {
           children: [
             if (slide.resolvedImageUrl.isNotEmpty)
               CachedNetworkImage(
+                key: ValueKey('${slide.id}_${slide.resolvedImageUrl}'),
                 imageUrl: slide.resolvedImageUrl,
                 fit: BoxFit.cover,
                 placeholder: (context, url) => Container(

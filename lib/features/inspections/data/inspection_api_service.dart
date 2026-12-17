@@ -3,6 +3,7 @@ import '../../../core/network/api_client.dart';
 import '../models/request_model.dart';
 
 import '../../../core/session/user_session.dart';
+import '../../../core/utils/city_utils.dart';
 
 class InspectionApiService {
   final ApiClient apiClient;
@@ -26,6 +27,7 @@ class InspectionApiService {
     String? location,
     String? customerName,
     String? customerPhone,
+    String? city,
     double? inspectionFee,
     String? razorpayPaymentId,
     String? razorpayOrderId,
@@ -57,6 +59,9 @@ class InspectionApiService {
           : address;
 
       final session = UserSession();
+      final resolvedCity = (city != null && city.trim().isNotEmpty)
+          ? city.trim()
+          : session.selectedCity;
       final phone = (customerPhone != null && customerPhone.trim().isNotEmpty)
           ? customerPhone.trim()
           : (session.phone ?? '').trim();
@@ -78,6 +83,7 @@ class InspectionApiService {
           'propertyType': propertyType,
           'propertySize': sizeStr,
           'location': locStr,
+          'city': resolvedCity,
           'preferredDate': dateStr,
           'preferredTime': timeStr,
           'addressline': address,
@@ -106,6 +112,7 @@ class InspectionApiService {
           'propertyType': propertyType,
           'propertySize': sizeStr,
           'location': locStr,
+          'city': resolvedCity,
           'preferredDate': dateStr,
           'preferredTime': timeStr,
           'addressline': address,
@@ -160,7 +167,7 @@ class InspectionApiService {
       final request = ServiceRequestModel.fromJson(
         Map<String,dynamic>.from(resData),
       );
-      if (request.requestNumber.trim().isEmpty || request.requestNumber.trim().isEmpty) {
+      if (request.id.trim().isEmpty || request.requestNumber.trim().isEmpty) {
           throw Exception('server did not return a valid request number');
       }
       return request;
@@ -181,28 +188,34 @@ class InspectionApiService {
     }
   }
 
-  Future<List<ServiceRequestModel>> fetchRequests() async {
-    try {
-      final session = UserSession();
-      final Map<String, dynamic> queryParams = {};
-      final phone = session.phone?.trim();
-      if (phone != null && phone.isNotEmpty) {
-        queryParams['phone'] = phone;
-      }
-      final response = await apiClient.dio.get(
-        '/requests',
-        queryParameters: queryParams.isNotEmpty ? queryParams : null,
-      );
-      if (response.statusCode == 200 && response.data != null) {
-        final List list = response.data['data'] ?? response.data;
-        return list
-            .map((e) => ServiceRequestModel.fromJson(Map<String, dynamic>.from(e as Map)))
-            .toList();
-      }
-      return [];
-    } catch (e) {
-      return [];
+  Future<List<ServiceRequestModel>> fetchRequests({String? city}) async {
+    final session = UserSession();
+    final Map<String, dynamic> queryParams = {};
+    final phone = session.phone?.trim();
+    if (phone != null && phone.isNotEmpty) {
+      queryParams['phone'] = phone;
     }
+    final rawCity =
+        (city != null && city.trim().isNotEmpty) ? city.trim() : session.selectedCity;
+    final resolvedCity = CityUtils.normalize(rawCity);
+    if (resolvedCity.isNotEmpty) {
+      queryParams['city'] = resolvedCity;
+    }
+    final response = await apiClient.dio.get(
+      '/requests',
+      queryParameters: queryParams.isNotEmpty ? queryParams : null,
+    );
+    if (response.statusCode == 200 && response.data != null) {
+      final dynamic rawList = response.data['data'] ?? response.data;
+      if (rawList is! List) {
+        throw Exception('The server returned an unexpected request list.');
+      }
+      return rawList
+          .whereType<Map>()
+          .map((e) => ServiceRequestModel.fromJson(Map<String, dynamic>.from(e)))
+          .toList();
+    }
+    throw Exception('Unable to load requests (status ${response.statusCode}).');
   }
 
   Future<ServiceRequestModel> updateInspectionRequest({

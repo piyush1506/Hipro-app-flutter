@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import '../../../config/constants/app_constants.dart';
 
 class ServiceChargeItem {
   final String title;
@@ -71,16 +72,26 @@ class SubService {
     this.requiredFields = const [],
   });
 
+  /// Mirrors the backend `computeSubServiceAmount` so the amount the customer
+  /// sees is exactly the amount the server charges.
   double get totalAmount {
-    double total = visitingCharge;
+    var extra = 0.0;
     for (var c in additionalCharges) {
-      if (!c.isFree) total += c.amount;
+      if (!c.isFree) extra += c.amount;
     }
-    return total;
+    return visitingCharge + extra;
   }
 
   bool get supportsInstant => isActive && bookNowEnabled;
   bool get supportsQuotable => isActive && getQuoteEnabled;
+
+  /// The backend falls back to 199 for a missing, zero or negative visiting
+  /// charge, so the app must resolve the same value.
+  static double parseVisitingCharge(dynamic raw) {
+    final value = (raw is num) ? raw.toDouble() : double.tryParse(raw?.toString() ?? '');
+    if (value == null || value.isNaN || value <= 0) return 199.0;
+    return value;
+  }
 
   factory SubService.fromJson(Map<String, dynamic> json) {
     bool parseBool(dynamic val, {bool defaultValue = true}) {
@@ -96,44 +107,49 @@ class SubService {
     }
 
     List<dynamic> parsedRequiredFields = [];
+    dynamic decodedRequiredFields;
     final rawRf = json['requiredFields'] ?? json['customFields'] ?? json['questions'];
     if (rawRf is List) {
+      decodedRequiredFields = rawRf;
       parsedRequiredFields = List<dynamic>.from(rawRf);
     } else if (rawRf is String && rawRf.trim().isNotEmpty) {
       try {
         final decoded = jsonDecode(rawRf);
         if (decoded is List) {
+          decodedRequiredFields = decoded;
           parsedRequiredFields = List<dynamic>.from(decoded);
         } else if (decoded is Map) {
+          decodedRequiredFields = decoded;
           parsedRequiredFields = [decoded];
         }
       } catch (_) {}
     } else if (rawRf is Map) {
+      decodedRequiredFields = rawRf;
       parsedRequiredFields = [rawRf];
     }
 
+    // Charge extraction must mirror the backend `computeSubServiceAmount`
+    // exactly: it reads `charges`, then `additionalCharges`, and only falls
+    // back to scanning the array form for charge-typed entries. Any extra
+    // source the app honours would make the displayed price differ from the
+    // amount the server charges.
     List<ServiceChargeItem> parsedCharges = [];
-
-    final rawCharges = json['additionalCharges'] ?? json['charges'] ?? json['feeBreakdown'];
-    if (rawCharges is List) {
-      for (var c in rawCharges) {
-        if (c is Map) parsedCharges.add(ServiceChargeItem.fromJson(Map<String, dynamic>.from(c)));
-      }
-    } else if (json['requiredFields'] is Map) {
-      final rf = json['requiredFields'] as Map;
-      final cList = rf['charges'] ?? rf['additionalCharges'] ?? rf['fees'];
-      if (cList is List) {
-        for (var c in cList) {
-          if (c is Map) parsedCharges.add(ServiceChargeItem.fromJson(Map<String, dynamic>.from(c)));
-        }
-      }
+    dynamic chargeSource;
+    if (decodedRequiredFields is Map) {
+      chargeSource =
+          decodedRequiredFields['charges'] ?? decodedRequiredFields['additionalCharges'];
+    } else if (decodedRequiredFields is List) {
+      chargeSource = decodedRequiredFields
+          .where((f) =>
+              f is Map &&
+              (f['fieldType'] == 'charge' ||
+                  f['fieldType'] == 'fee' ||
+                  f['isCharge'] == true))
+          .toList();
     }
-
-    // Extract any charge items from requiredFields
-    for (var f in parsedRequiredFields) {
-      if (f is Map &&
-          (f['fieldType'] == 'charge' || f['fieldType'] == 'fee' || f['isCharge'] == true)) {
-        parsedCharges.add(ServiceChargeItem.fromJson(Map<String, dynamic>.from(f)));
+    if (chargeSource is List) {
+      for (var c in chargeSource) {
+        if (c is Map) parsedCharges.add(ServiceChargeItem.fromJson(Map<String, dynamic>.from(c)));
       }
     }
 
@@ -147,7 +163,10 @@ class SubService {
     }).toList();
 
     final sName = json['name']?.toString() ?? json['titleEn']?.toString() ?? '';
-    final rawImg = json['image']?.toString() ?? json['imageUrl']?.toString();
+    final rawImg = ServiceImageResolver.firstNonEmpty([
+      json['image'],
+      json['imageUrl'],
+    ]);
 
     return SubService(
       id: json['id']?.toString() ?? '',
@@ -155,7 +174,7 @@ class SubService {
       titleHi: json['titleHi']?.toString(),
       desc: json['desc']?.toString() ?? '',
       image: ServiceImageResolver.resolve(sName, rawImg),
-      visitingCharge: (json['visitingCharge'] as num?)?.toDouble() ?? 199.0,
+      visitingCharge: parseVisitingCharge(json['visitingCharge']),
       additionalCharges: parsedCharges,
       bookNowEnabled: parseBool(
         json['bookNowEnabled'] ?? json['bookNow'] ?? json['isInstant'],
@@ -167,10 +186,9 @@ class SubService {
       ),
       isActive: parseBool(json['isActive'] ?? json['active'], defaultValue: true),
       defaultNotes: json['defaultNotes']?.toString() ?? '',
-      checklist: (json['checklist'] as List<dynamic>?)
-              ?.map((e) => e.toString())
-              .toList() ??
-          [],
+      checklist: (json['checklist'] is List)
+              ? (json['checklist'] as List).map((e) => e.toString()).toList()
+              : const [],
       requiredFields: actualQuestions,
     );
   }
@@ -239,10 +257,12 @@ class ServiceCategory {
       rating: (json['rating'] as num?)?.toDouble() ?? 4.8,
       imageUrl: resolvedImg,
       iconImage: resolvedImg,
-      subcategories: (rawSubs as List<dynamic>?)
-              ?.map((e) => SubService.fromJson(e as Map<String, dynamic>))
-              .toList() ??
-          [],
+      subcategories: (rawSubs is List)
+              ? rawSubs
+                  .whereType<Map>()
+                  .map((e) => SubService.fromJson(Map<String, dynamic>.from(e)))
+                  .toList()
+              : const [],
     );
   }
 }
@@ -275,16 +295,20 @@ class ServiceItem {
   String get effectiveImageUrl => ServiceImageResolver.resolve(name, imageUrl);
 
   factory ServiceItem.fromJson(Map<String, dynamic> json) {
-    final rawSubs = json['subServices'] as List<dynamic>?;
-    final List<SubService> parsedSubs = rawSubs != null
-        ? rawSubs.map((e) => SubService.fromJson(e as Map<String, dynamic>)).toList()
+    final rawSubs = json['subServices'];
+    final List<SubService> parsedSubs = (rawSubs is List)
+        ? rawSubs
+            .whereType<Map>()
+            .map((e) => SubService.fromJson(Map<String, dynamic>.from(e)))
+            .toList()
         : [];
 
     final sName = json['name']?.toString() ?? '';
-    final rawImg = json['iconImage']?.toString() ??
-        json['imageUrl']?.toString() ??
-        json['icon']?.toString() ??
-        '';
+    final rawImg = ServiceImageResolver.firstNonEmpty([
+      json['imageUrl'],
+      json['iconImage'],
+      json['icon'],
+    ]);
 
     return ServiceItem(
       id: json['id']?.toString() ?? '',
@@ -300,10 +324,9 @@ class ServiceItem {
       rating: (json['rating'] as num?)?.toDouble() ?? 0,
       unit: json['unit']?.toString() ?? '',
       imageUrl: ServiceImageResolver.resolve(sName, rawImg),
-      includedPoints: (json['includedPoints'] as List<dynamic>?)
-              ?.map((e) => e.toString())
-              .toList() ??
-          [],
+      includedPoints: (json['includedPoints'] is List)
+              ? (json['includedPoints'] as List).map((e) => e.toString()).toList()
+              : const [],
       subServices: parsedSubs,
     );
   }
@@ -459,20 +482,35 @@ class ServiceImageResolver {
   static const String defaultImage =
       'https://images.unsplash.com/photo-1581578731548-c64695cc6952?auto=format&fit=crop&w=600&q=80';
 
+  static String firstNonEmpty(List<dynamic> candidates) {
+    for (final c in candidates) {
+      final s = c?.toString().trim() ?? '';
+      if (s.isNotEmpty && s.toLowerCase() != 'null') return s;
+    }
+    return '';
+  }
+
   /// Resolves the URL to a crisp, high-resolution photo.
   static String resolve(String? name, [String? currentUrl]) {
-    final cur = currentUrl?.trim() ?? '';
-    // If it's already a high-res photo and not a low-res flaticon/placeholder/document
+    var cur = currentUrl?.trim() ?? '';
+    if (cur.toLowerCase() == 'null') cur = '';
+
+    // Normalize relative backend upload paths (e.g. /uploads/...) against the API origin
+    if (cur.isNotEmpty &&
+        !cur.startsWith('http://') &&
+        !cur.startsWith('https://') &&
+        (cur.startsWith('/') || cur.startsWith('uploads/'))) {
+      final origin = Uri.parse(AppConstants.baseUrl).origin;
+      cur = cur.startsWith('/') ? '$origin$cur' : '$origin/$cur';
+    }
+
+    // If it's already a valid image URL and not a placeholder/icon
     if (cur.isNotEmpty &&
         (cur.startsWith('http://') || cur.startsWith('https://')) &&
         !cur.contains('cdn-icons-png') &&
         !cur.contains('flaticon') &&
         !cur.contains('default-service') &&
-        !cur.contains('placeholder') &&
-        !cur.contains('quotation') &&
-        !cur.contains('proposal') &&
-        !cur.contains('invoice') &&
-        !cur.contains('document')) {
+        !cur.contains('placeholder')) {
       return cur;
     }
 

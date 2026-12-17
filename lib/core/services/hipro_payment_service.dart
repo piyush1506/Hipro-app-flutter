@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:razorpay_flutter/razorpay_flutter.dart';
 
@@ -41,11 +42,27 @@ class HiproPaymentOrder {
   }
 }
 
+/// Result of backend payment verification.
+class HiproPaymentVerifyResult {
+  final bool verified;
+  final String message;
+  final String? paymentId;
+  final String? orderId;
+
+  const HiproPaymentVerifyResult({
+    required this.verified,
+    required this.message,
+    this.paymentId,
+    this.orderId,
+  });
+}
+
 /// Shared authoritative Razorpay payment service for the Hipro Flutter app
 /// (Direct Bookings, Inspections, Quotations, Experiences, FreshInBasket).
 ///
 /// Features:
-/// - Authoritative backend order creation with automatic client-side fallback
+/// - Authoritative backend order creation with proper error propagation
+/// - Cryptographic payment signature & capture verification via `/payments/verify`
 /// - Comprehensive payload sanitization (UUID validation, phone/email sanitization)
 /// - Proper Razorpay options with currency, theme, retry and external wallet handling
 /// - Lifecycle cleanup to prevent memory leaks and unhandled method channel events
@@ -56,13 +73,17 @@ class HiproPaymentService {
   /// Throws an [Exception] if backend fails.
   Future<HiproPaymentOrder> createPaymentOrder({
     required double amount,
+    double? baseAmount,
     String? quotationId,
     String? bookingNumber,
     String? subServiceId,
     List<String>? subServiceIds,
+    String? experienceId,
+    int? guestsCount,
     String? paymentType,
     String? paymentOption,
     String? couponCode,
+    String? city,
     String? customerName,
     String? customerPhone,
     String? customerEmail,
@@ -72,6 +93,8 @@ class HiproPaymentService {
     }
 
     final session = UserSession();
+    final resolvedCity =
+        (city != null && city.trim().isNotEmpty) ? city.trim() : session.selectedCity;
     final name = (customerName != null && customerName.trim().isNotEmpty)
         ? customerName.trim()
         : (session.name ?? '');
@@ -102,6 +125,7 @@ class HiproPaymentService {
 
     final payload = <String, dynamic>{
       'amount': amount,
+      if (baseAmount != null && baseAmount > 0) 'baseAmount': baseAmount,
       if (quotationId != null && quotationId.trim().isNotEmpty)
         'quotationId': quotationId.trim(),
       if (bookingNumber != null && bookingNumber.trim().isNotEmpty)
@@ -111,68 +135,152 @@ class HiproPaymentService {
       // Send subServiceIds array so backend safely falls back to payload amount if records differ
       if (effectiveSubServiceIds.isNotEmpty)
         'subServiceIds': effectiveSubServiceIds,
+      if (experienceId != null && experienceId.trim().isNotEmpty)
+        'experienceId': experienceId.trim(),
+      if (guestsCount != null && guestsCount > 0) 'guestsCount': guestsCount,
       if (paymentType != null && paymentType.trim().isNotEmpty)
         'paymentType': paymentType.trim(),
       if (paymentOption != null && paymentOption.trim().isNotEmpty)
         'paymentOption': paymentOption.trim(),
       if (couponCode != null && couponCode.trim().isNotEmpty)
         'couponCode': couponCode.trim(),
+      if (resolvedCity.isNotEmpty) 'city': resolvedCity,
       if (name.isNotEmpty) 'customerName': name,
       if (phone.isNotEmpty) 'customerPhone': phone,
       if (email.isNotEmpty) 'customerEmail': email,
     };
 
-    final response = await ApiClient().dio.post(
-      '/payments/create-order',
-      data: payload,
-    );
+    try {
+      final response = await ApiClient().dio.post(
+        '/payments/create-order',
+        data: payload,
+      );
 
-    final data = response.data;
-    if (data is Map && (data['success'] == true || data['orderId'] != null || data['order_id'] != null)) {
-      final order = HiproPaymentOrder.fromJson(Map<String, dynamic>.from(data));
-      if (order.amountInPaise <= 0) {
-        throw Exception(
-          data['message']?.toString() ?? 'Server returned an invalid payment order amount.',
+      final data = response.data;
+      if (data is Map && (data['success'] == true || data['orderId'] != null || data['order_id'] != null)) {
+        final order = HiproPaymentOrder.fromJson(Map<String, dynamic>.from(data));
+        if (order.amountInPaise <= 0) {
+          throw Exception(
+            data['message']?.toString() ?? 'Server returned an invalid payment order amount.',
+          );
+        }
+        // The backend silently skips a coupon it cannot honour and still
+        // creates the order for the full amount. Detect that here so the
+        // customer is never charged the undiscounted price after the app
+        // promised a discount.
+        final requestedCoupon = (couponCode ?? '').trim();
+        if (requestedCoupon.isNotEmpty &&
+            (order.couponCode ?? '').trim().isEmpty) {
+          throw Exception(
+            'Coupon "$requestedCoupon" could not be applied to this booking. Please remove it and try again.',
+          );
+        }
+        return order;
+      }
+
+      final errMsg = (data is Map && data['message'] != null)
+          ? data['message'].toString()
+          : 'Failed to create payment order on backend';
+      throw Exception(errMsg);
+    } on DioException catch (e) {
+      final data = e.response?.data;
+      final serverMsg = (data is Map && data['message'] != null)
+          ? data['message'].toString()
+          : null;
+      throw _OrderCreationException(
+        message: serverMsg ?? e.message ?? 'Could not initialize payment order.',
+        statusCode: e.response?.statusCode,
+      );
+    }
+  }
+
+  /// Verifies a Razorpay payment with the Hipro backend (`/payments/verify`).
+  Future<HiproPaymentVerifyResult> verifyPayment({
+    required String paymentId,
+    String? orderId,
+    String? signature,
+    String? quotationId,
+    String? bookingNumber,
+    String? paymentOption,
+    String? couponCode,
+  }) async {
+    try {
+      final res = await ApiClient().dio.post(
+        '/payments/verify',
+        data: {
+          if (orderId != null && orderId.isNotEmpty) 'razorpay_order_id': orderId,
+          'razorpay_payment_id': paymentId,
+          if (signature != null && signature.isNotEmpty) 'razorpay_signature': signature,
+          if (quotationId != null && quotationId.isNotEmpty) 'quotationId': quotationId,
+          if (bookingNumber != null && bookingNumber.isNotEmpty) 'bookingNumber': bookingNumber,
+          if (paymentOption != null && paymentOption.isNotEmpty) 'paymentOption': paymentOption,
+          if (couponCode != null && couponCode.isNotEmpty) 'couponCode': couponCode,
+        },
+      );
+
+      final data = res.data;
+      if (res.statusCode == 200 && data is Map && data['success'] == true) {
+        return HiproPaymentVerifyResult(
+          verified: true,
+          message: data['message']?.toString() ?? 'Payment verified successfully',
+          paymentId: data['paymentId']?.toString() ?? paymentId,
+          orderId: data['orderId']?.toString() ?? orderId,
         );
       }
-      return order;
+      final errMsg = (data is Map && data['message'] != null)
+          ? data['message'].toString()
+          : 'Payment verification could not be confirmed by the server.';
+      return HiproPaymentVerifyResult(verified: false, message: errMsg);
+    } on DioException catch (e) {
+      final data = e.response?.data;
+      final errMsg = (data is Map && data['message'] != null)
+          ? data['message'].toString()
+          : 'Network or server error during verification: ${e.message}';
+      return HiproPaymentVerifyResult(verified: false, message: errMsg);
+    } catch (e) {
+      return HiproPaymentVerifyResult(
+        verified: false,
+        message: 'Verification error: $e',
+      );
     }
-
-    final errMsg = (data is Map && data['message'] != null)
-        ? data['message'].toString()
-        : 'Failed to create payment order on backend';
-    throw Exception(errMsg);
   }
 
   /// High-level method: Creates backend order first, then opens Razorpay sheet.
-  /// If backend order creation fails, it gracefully falls back to client-side
-  /// Standard Checkout so customers are never blocked from completing payment.
+  /// Validation / auth / gateway errors from backend are surfaced immediately
+  /// instead of charging the customer without a valid server order ID.
   Future<void> createOrderAndOpenCheckout({
     required BuildContext context,
     required double amount,
+    double? baseAmount,
     String? quotationId,
     String? bookingNumber,
     String? subServiceId,
     List<String>? subServiceIds,
+    String? experienceId,
+    int? guestsCount,
     String? paymentType,
     String? paymentOption,
     String? couponCode,
+    String? city,
     String merchantName = 'Hipro',
     String description = '',
     String prefillName = '',
     String prefillPhone = '',
     String prefillEmail = '',
+    bool allowClientFallback = false,
+    void Function(HiproPaymentOrder)? onOrderCreated,
     required void Function(PaymentSuccessResponse) onSuccess,
     void Function(PaymentFailureResponse)? onError,
     void Function(ExternalWalletResponse)? onWallet,
   }) async {
     if (amount <= 0) {
+      final err = PaymentFailureResponse(
+        Razorpay.INVALID_OPTIONS,
+        'Payable amount must be greater than zero.',
+        null,
+      );
       if (onError != null) {
-        onError(PaymentFailureResponse(
-          Razorpay.INVALID_OPTIONS,
-          'Payable amount must be greater than zero.',
-          null,
-        ));
+        onError(err);
       } else {
         AppToast.show(context, message: 'Invalid payable amount: ₹$amount', isError: true);
       }
@@ -183,17 +291,21 @@ class HiproPaymentService {
     String keyId = AppConstants.razorpayKeyId;
     int amountInPaise = (amount * 100).round();
 
-    // 1. Attempt authoritative backend order creation
+    // 1. Authoritative backend order creation
     try {
       final paymentOrder = await createPaymentOrder(
         amount: amount,
+        baseAmount: baseAmount,
         quotationId: quotationId,
         bookingNumber: bookingNumber,
         subServiceId: subServiceId,
         subServiceIds: subServiceIds,
+        experienceId: experienceId,
+        guestsCount: guestsCount,
         paymentType: paymentType,
         paymentOption: paymentOption,
         couponCode: couponCode,
+        city: city,
         customerName: prefillName,
         customerPhone: prefillPhone,
         customerEmail: prefillEmail,
@@ -208,15 +320,38 @@ class HiproPaymentService {
       if (paymentOrder.amountInPaise > 0) {
         amountInPaise = paymentOrder.amountInPaise;
       }
+      onOrderCreated?.call(paymentOrder);
     } catch (e) {
-      debugPrint('[HiproPaymentService] Backend order creation notice: $e. Falling back to Standard Checkout.');
-      // If payment strictly requires backend order (e.g., Quotations requiring cryptographic signature verification),
-      // we still fall back to standard checkout so payment can complete, and verification dialog assists support.
+      debugPrint('[HiproPaymentService] Order creation error: $e');
+      final bool isClientValidationError = e is _OrderCreationException &&
+          e.statusCode != null &&
+          e.statusCode! >= 400 &&
+          e.statusCode! < 500;
+
+      // Never bypass 4xx validation/auth errors (e.g. used coupon, auth required).
+      // Only fall back when explicitly allowed and it's not a validation rejection.
+      if (!allowClientFallback || isClientValidationError) {
+        if (!context.mounted) return;
+        final cleanMsg = e is _OrderCreationException
+            ? e.message
+            : e.toString().replaceFirst('Exception: ', '');
+        final err = PaymentFailureResponse(
+          Razorpay.INVALID_OPTIONS,
+          cleanMsg,
+          null,
+        );
+        if (onError != null) {
+          onError(err);
+        } else {
+          AppToast.show(context, message: cleanMsg, isError: true);
+        }
+        return;
+      }
     }
 
     if (!context.mounted) return;
 
-    // 2. Open Razorpay checkout sheet with either server orderId or client standard options
+    // 2. Open Razorpay checkout sheet with server orderId and authoritative amount
     openCheckout(
       context: context,
       amountInPaise: amountInPaise,
@@ -354,4 +489,17 @@ class HiproPaymentService {
     }
     _razorpay = null;
   }
+}
+
+class _OrderCreationException implements Exception {
+  final String message;
+  final int? statusCode;
+
+  const _OrderCreationException({
+    required this.message,
+    this.statusCode,
+  });
+
+  @override
+  String toString() => message;
 }

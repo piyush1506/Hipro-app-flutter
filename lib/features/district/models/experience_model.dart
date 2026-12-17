@@ -21,6 +21,19 @@ class ExperienceItem {
   final String badge;
   final bool isFeatured;
 
+  /// Returns all non-empty unique images for cards and details galleries.
+  List<String> get photos {
+    final seen = <String>{};
+    final result = <String>[];
+    for (final raw in [imageUrl, ...galleryImages]) {
+      final trimmed = raw.trim();
+      if (trimmed.isNotEmpty && seen.add(trimmed)) {
+        result.add(trimmed);
+      }
+    }
+    return result;
+  }
+
   const ExperienceItem({
     required this.id,
     required this.title,

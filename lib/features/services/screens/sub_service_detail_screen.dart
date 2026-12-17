@@ -5,6 +5,7 @@ import 'package:shimmer/shimmer.dart';
 import '../../../core/widgets/app_ui.dart';
 import '../../../core/widgets/chat_sheet.dart';
 import '../../../core/services/activity_tracker.dart';
+import '../../../core/session/user_session.dart';
 import '../data/cart_service.dart';
 import '../models/service_model.dart';
 import '../widgets/cart_sheet.dart';
@@ -564,17 +565,23 @@ class _SubServiceDetailScreenState extends State<SubServiceDetailScreen> {
                                     final inCart = cart.isInCart(subService.id);
                                     return Expanded(
                                       child: OutlinedButton.icon(
-                                        onPressed: () {
-                                          final added = cart.toggleItem(subService, service);
-                                          AppToast.show(
-                                            context,
-                                            message: added
-                                                ? 'Added ${subService.name} to Cart!'
-                                                : 'Removed from Cart.',
-                                            actionLabel: added ? 'View Cart' : null,
-                                            onAction: added ? () => CartSheet.show(context) : null,
-                                          );
-                                        },
+                                        onPressed: subService.bookNowEnabled
+                                            ? () {
+                                                final added = cart.toggleItem(
+                                                  subService,
+                                                  service,
+                                                  city: UserSession().selectedCity,
+                                                );
+                                                AppToast.show(
+                                                  context,
+                                                  message: added
+                                                      ? 'Added ${subService.name} to Cart!'
+                                                      : 'Removed from Cart.',
+                                                  actionLabel: added ? 'View Cart' : null,
+                                                  onAction: added ? () => CartSheet.show(context) : null,
+                                                );
+                                              }
+                                            : null,
                                         icon: Icon(inCart ? Icons.check_rounded : Icons.add_shopping_cart_rounded, size: 15),
                                         label: Text(
                                           inCart ? 'In Cart (${cart.count})' : 'Add to Cart',
@@ -611,7 +618,7 @@ class _SubServiceDetailScreenState extends State<SubServiceDetailScreen> {
                                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                                     ),
                                     child: Text(
-                                      'Book (₹${subService.visitingCharge.toInt()})',
+                                      'Book (₹${subService.totalAmount.toInt()})',
                                       style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
                                     ),
                                   ),
@@ -764,7 +771,11 @@ class _SubServiceDetailScreenState extends State<SubServiceDetailScreen> {
                           }
                           return OutlinedButton.icon(
                             onPressed: () {
-                              final added = cart.toggleItem(subService, service);
+                              final added = cart.toggleItem(
+                                subService,
+                                service,
+                                city: UserSession().selectedCity,
+                              );
                               AppToast.show(
                                 context,
                                 message: added

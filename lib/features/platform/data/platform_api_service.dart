@@ -274,6 +274,25 @@ class PlatformApiService {
     return results;
   }
 
+  /// Fetches all home slides from FreshInBasket (not just the first banner).
+  Future<List<Map<String, dynamic>>> fetchFreshInBasketHomeSlides() async {
+    try {
+      final dio = Dio(
+        BaseOptions(
+          baseUrl: freshInBasketBaseUrl,
+          connectTimeout: const Duration(seconds: 12),
+          receiveTimeout: const Duration(seconds: 12),
+          headers: {'Accept': 'application/json'},
+        ),
+      );
+      final res = await dio.get('/api/v1/home/');
+      if (res.data is Map && res.data['slides'] is List) {
+        return List<Map<String, dynamic>>.from(res.data['slides']);
+      }
+    } catch (_) {}
+    return [];
+  }
+
   /// Fetches the live active delivery slot from FreshInBasket
   Future<FreshInBasketDeliverySlot?> fetchFreshInBasketSlot() async {
     try {

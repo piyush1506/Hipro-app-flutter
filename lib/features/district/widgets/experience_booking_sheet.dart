@@ -64,7 +64,9 @@ class _ExperienceBookingSheetState extends State<ExperienceBookingSheet> {
     super.dispose();
   }
 
-  double get _baseTotalAmount => widget.experience.startingPrice * _guestCount;
+  double get _subtotalAmount => widget.experience.startingPrice * _guestCount;
+  double get _taxAmount => (_subtotalAmount * 0.05).roundToDouble();
+  double get _baseTotalAmount => _subtotalAmount + _taxAmount;
   double get _totalAmount {
     if (_appliedCoupon != null) {
       return (_baseTotalAmount - _appliedCoupon!.discountAmount)
@@ -93,7 +95,7 @@ class _ExperienceBookingSheetState extends State<ExperienceBookingSheet> {
 
     final payable = _totalAmount;
     if (payable <= 0) {
-      _finalizeBooking(name, phone, null);
+      _finalizeBooking(name, phone, null, null, null);
       return;
     }
 
@@ -107,6 +109,9 @@ class _ExperienceBookingSheetState extends State<ExperienceBookingSheet> {
     _paymentService.createOrderAndOpenCheckout(
       context: context,
       amount: payable,
+      baseAmount: _baseTotalAmount,
+      experienceId: widget.experience.id,
+      guestsCount: _guestCount,
       paymentType: 'EXPERIENCE',
       couponCode: _appliedCoupon?.code,
       merchantName: 'Hipro Adventure Club',
@@ -115,7 +120,13 @@ class _ExperienceBookingSheetState extends State<ExperienceBookingSheet> {
       prefillPhone: phone,
       prefillEmail: email,
       onSuccess: (paymentResponse) {
-        _finalizeBooking(name, phone, paymentResponse.paymentId);
+        _finalizeBooking(
+          name,
+          phone,
+          paymentResponse.paymentId,
+          paymentResponse.orderId,
+          paymentResponse.signature,
+        );
       },
       onError: (failureResponse) {
         if (!mounted) return;
@@ -129,7 +140,13 @@ class _ExperienceBookingSheetState extends State<ExperienceBookingSheet> {
     );
   }
 
-  void _finalizeBooking(String name, String phone, String? paymentId) async {
+  void _finalizeBooking(
+    String name,
+    String phone,
+    String? paymentId,
+    String? orderId,
+    String? signature,
+  ) async {
     setState(() => _isBooking = true);
     String? bookingId;
 
@@ -143,6 +160,8 @@ class _ExperienceBookingSheetState extends State<ExperienceBookingSheet> {
         timeSlot: _selectedSlot,
         guestsCount: _guestCount,
         paymentId: paymentId,
+        orderId: orderId,
+        signature: signature,
         couponCode: _appliedCoupon?.code,
         totalAmount: _totalAmount,
       );
@@ -155,9 +174,12 @@ class _ExperienceBookingSheetState extends State<ExperienceBookingSheet> {
     if (bookingId == null || bookingId.isEmpty) {
       if (mounted) {
         setState(() => _isBooking = false);
+        final ref = (paymentId != null && paymentId.isNotEmpty)
+            ? ' Payment ID: $paymentId.'
+            : '';
         AppToast.show(
           context,
-          message: 'Booking could not be confirmed. Please try again.',
+          message: 'Booking could not be confirmed.$ref Please contact support or retry.',
           isError: true,
         );
       }
@@ -203,11 +225,12 @@ class _ExperienceBookingSheetState extends State<ExperienceBookingSheet> {
               Container(
                 width: 72,
                 height: 72,
-                decoration: const BoxDecoration(
-                  color: Color(0xFFECFDF5),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFFF1F2),
                   shape: BoxShape.circle,
+                  border: Border.all(color: const Color(0xFFFECDD3)),
                 ),
-                child: const Icon(Icons.check_circle_rounded, color: Color(0xFF10B981), size: 44),
+                child: const Icon(Icons.check_circle_rounded, color: Color(0xFFE11D48), size: 40),
               ),
               const SizedBox(height: 18),
               const Text(
@@ -273,7 +296,7 @@ class _ExperienceBookingSheetState extends State<ExperienceBookingSheet> {
                             const Text('Guests', style: TextStyle(color: Color(0xFF94A3B8), fontSize: 10.5)),
                             const SizedBox(height: 2),
                             Text('${booking.guestCount} Adult(s)', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
-                            Text('₹${booking.totalPrice.toStringAsFixed(0)} Paid/Confirmed', style: const TextStyle(color: Color(0xFF10B981), fontSize: 11, fontWeight: FontWeight.w700)),
+                            Text('₹${booking.totalPrice.toStringAsFixed(0)} Paid/Confirmed', style: const TextStyle(color: Color(0xFF0F172A), fontSize: 11, fontWeight: FontWeight.w700)),
                           ],
                         ),
                       ],
@@ -450,6 +473,7 @@ class _ExperienceBookingSheetState extends State<ExperienceBookingSheet> {
                   return ChoiceChip(
                     label: Text(slot),
                     selected: isSelected,
+                    showCheckmark: false,
                     onSelected: (val) {
                       if (val) setState(() => _selectedSlot = slot);
                     },
@@ -499,7 +523,12 @@ class _ExperienceBookingSheetState extends State<ExperienceBookingSheet> {
                       children: [
                         IconButton(
                           icon: const Icon(Icons.remove_rounded, size: 18),
-                          onPressed: _guestCount > 1 ? () => setState(() => _guestCount--) : null,
+                          onPressed: _guestCount > 1
+                              ? () => setState(() {
+                                    _guestCount--;
+                                    _appliedCoupon = null;
+                                  })
+                              : null,
                         ),
                         Text(
                           '$_guestCount',
@@ -507,7 +536,12 @@ class _ExperienceBookingSheetState extends State<ExperienceBookingSheet> {
                         ),
                         IconButton(
                           icon: const Icon(Icons.add_rounded, size: 18),
-                          onPressed: _guestCount < 10 ? () => setState(() => _guestCount++) : null,
+                          onPressed: _guestCount < 10
+                              ? () => setState(() {
+                                    _guestCount++;
+                                    _appliedCoupon = null;
+                                  })
+                              : null,
                         ),
                       ],
                     ),
@@ -573,7 +607,10 @@ class _ExperienceBookingSheetState extends State<ExperienceBookingSheet> {
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text('Total Amount', style: TextStyle(color: Colors.white70, fontSize: 11)),
+                        Text(
+                          'Total incl. 5% GST (₹${_taxAmount.toStringAsFixed(0)})',
+                          style: const TextStyle(color: Colors.white70, fontSize: 10.5),
+                        ),
                         const SizedBox(height: 1),
                         Text(
                           '₹${_totalAmount.toStringAsFixed(0)}',
@@ -591,8 +628,10 @@ class _ExperienceBookingSheetState extends State<ExperienceBookingSheet> {
                       style: ElevatedButton.styleFrom(
                         backgroundColor: const Color(0xFFE11D48),
                         foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        minimumSize: const Size(0, 38),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                         elevation: 0,
                       ),
                       child: _isBooking
