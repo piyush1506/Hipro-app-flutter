@@ -1221,6 +1221,7 @@ export default function AdminApp({ currentUserRole: propUserRole, initialPermiss
     badgeText: 'LIMITED OFFER',
     order: 1,
     isActive: true,
+    cities: [],
   });
   const [uploadingSlideImg, setUploadingSlideImg] = useState(false);
 
@@ -1243,6 +1244,7 @@ export default function AdminApp({ currentUserRole: propUserRole, initialPermiss
     terms: 'Applicable on residential and commercial inspections.',
     order: 1,
     isActive: true,
+    cities: [],
   });
   const [uploadingOfferImg, setUploadingOfferImg] = useState(false);
 
@@ -1657,6 +1659,7 @@ export default function AdminApp({ currentUserRole: propUserRole, initialPermiss
       terms: 'Applicable on residential and commercial inspections.',
       order: offers.length + 1,
       isActive: true,
+      cities: [],
     });
     setOfferModalOpen(true);
   };
@@ -1677,6 +1680,7 @@ export default function AdminApp({ currentUserRole: propUserRole, initialPermiss
       terms: offer.terms || '',
       order: offer.order || 1,
       isActive: offer.isActive !== false,
+      cities: Array.isArray(offer.cities) ? offer.cities : [],
     });
     setOfferModalOpen(true);
   };
@@ -1792,6 +1796,7 @@ export default function AdminApp({ currentUserRole: propUserRole, initialPermiss
       badgeText: 'LIMITED OFFER',
       order: slides.length + 1,
       isActive: true,
+      cities: [],
     });
     setSlideModalOpen(true);
   };
@@ -1806,6 +1811,7 @@ export default function AdminApp({ currentUserRole: propUserRole, initialPermiss
       badgeText: slide.badgeText || '',
       order: slide.order || 1,
       isActive: slide.isActive !== false,
+      cities: Array.isArray(slide.cities) ? slide.cities : [],
     });
     setSlideModalOpen(true);
   };
@@ -11508,6 +11514,23 @@ export default function AdminApp({ currentUserRole: propUserRole, initialPermiss
                               <ArrowRight className="w-3.5 h-3.5 shrink-0" />
                               <span className="truncate">{routeLabel}</span>
                             </div>
+                            <div className="flex flex-wrap items-center gap-1 pt-0.5">
+                              <span className="text-[10px] text-slate-400 uppercase font-medium">Cities:</span>
+                              {(!slide.cities || slide.cities.length === 0) ? (
+                                <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-medium">
+                                  All cities
+                                </span>
+                              ) : (
+                                slide.cities.map((city) => (
+                                  <span
+                                    key={city}
+                                    className="px-1.5 py-0.5 rounded bg-brand-50 text-brand-700 border border-brand-100 text-[10px] font-medium"
+                                  >
+                                    {city}
+                                  </span>
+                                ))
+                              )}
+                            </div>
                           </div>
 
                           {/* Action Toolbar */}
@@ -11761,6 +11784,23 @@ export default function AdminApp({ currentUserRole: propUserRole, initialPermiss
                               <div className={`p-1.5 rounded-lg border text-[11px] font-medium flex items-center gap-1.5 ${routeBadgeColor}`}>
                                 <ArrowRight className="w-3 h-3 shrink-0" />
                                 <span className="truncate">{routeLabel}</span>
+                              </div>
+                              <div className="flex flex-wrap items-center gap-1 pt-0.5">
+                                <span className="text-[10px] text-slate-400 uppercase font-medium">Cities:</span>
+                                {(!offer.cities || offer.cities.length === 0) ? (
+                                  <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-medium">
+                                    All cities
+                                  </span>
+                                ) : (
+                                  offer.cities.map((city) => (
+                                    <span
+                                      key={city}
+                                      className="px-1.5 py-0.5 rounded bg-success-50 text-success-700 border border-success-200 text-[10px] font-medium"
+                                    >
+                                      {city}
+                                    </span>
+                                  ))
+                                )}
                               </div>
                             </div>
 
@@ -12826,6 +12866,50 @@ export default function AdminApp({ currentUserRole: propUserRole, initialPermiss
                 </div>
               </div>
 
+              {/* City Availability */}
+              <div className="space-y-1.5 p-3 rounded-lg bg-slate-50 border border-slate-200">
+                <div className="flex items-center justify-between">
+                  <label className="block text-[11px] font-semibold text-slate-500 uppercase">
+                    City Availability
+                  </label>
+                  <span className="text-[10px] font-medium text-slate-500 bg-slate-200/70 px-1.5 py-0.5 rounded">
+                    {slideForm.cities.length === 0
+                      ? 'All cities'
+                      : `${slideForm.cities.length} selected`}
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {operationalCities.map((city) => {
+                    const name = city.name;
+                    const selected = slideForm.cities.includes(name);
+                    return (
+                      <button
+                        key={city.id || name}
+                        type="button"
+                        onClick={() =>
+                          setSlideForm((prev) => ({
+                            ...prev,
+                            cities: selected
+                              ? prev.cities.filter((c) => c !== name)
+                              : [...prev.cities, name],
+                          }))
+                        }
+                        className={`px-2 py-1 rounded-md text-[11px] font-medium border transition-all ${
+                          selected
+                            ? 'bg-brand-600 text-white border-brand-600'
+                            : 'bg-white text-slate-600 border-slate-200 hover:border-brand-400'
+                        }`}
+                      >
+                        {name}
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="text-[10px] text-slate-400">
+                  Leave empty to show this slide in every city. Selected cities get their own city-specific slide.
+                </p>
+              </div>
+
               {/* Image URL & File Upload */}
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
@@ -13104,6 +13188,50 @@ export default function AdminApp({ currentUserRole: propUserRole, initialPermiss
                     className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-slate-800 focus:bg-white focus:border-success-500 outline-none"
                   />
                 </div>
+              </div>
+
+              {/* City Availability */}
+              <div className="space-y-1.5 p-3 rounded-lg bg-success-50/40 border border-success-100">
+                <div className="flex items-center justify-between">
+                  <label className="block text-[11px] font-semibold text-slate-500 uppercase">
+                    City Availability
+                  </label>
+                  <span className="text-[10px] font-medium text-slate-500 bg-white px-1.5 py-0.5 rounded border border-success-200">
+                    {offerForm.cities.length === 0
+                      ? 'All cities'
+                      : `${offerForm.cities.length} selected`}
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {operationalCities.map((city) => {
+                    const name = city.name;
+                    const selected = offerForm.cities.includes(name);
+                    return (
+                      <button
+                        key={city.id || name}
+                        type="button"
+                        onClick={() =>
+                          setOfferForm((prev) => ({
+                            ...prev,
+                            cities: selected
+                              ? prev.cities.filter((c) => c !== name)
+                              : [...prev.cities, name],
+                          }))
+                        }
+                        className={`px-2 py-1 rounded-md text-[11px] font-medium border transition-all ${
+                          selected
+                            ? 'bg-success-600 text-white border-success-600'
+                            : 'bg-white text-slate-600 border-slate-200 hover:border-success-400'
+                        }`}
+                      >
+                        {name}
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="text-[10px] text-slate-400">
+                  Leave empty to make this coupon valid in every city. Coupons only validate in their selected cities.
+                </p>
               </div>
 
               {/* Banner Image URL & File Upload */}
