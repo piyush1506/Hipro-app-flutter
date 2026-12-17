@@ -2,31 +2,70 @@ const express = require('express');
 const router = express.Router();
 const fs = require('fs');
 const path = require('path');
+const prisma = require('../prisma');
+const { resolveCity } = require('../utils/city');
 const { authenticate, requireAdmin } = require('../middleware/auth');
 
-const NOTIFICATIONS_FILE = path.join(__dirname, '../../uploads/notifications.json');
-
-function readNotifications() {
-  try {
-    if (!fs.existsSync(NOTIFICATIONS_FILE)) {
-      fs.mkdirSync(path.dirname(NOTIFICATIONS_FILE), { recursive: true });
-      fs.writeFileSync(NOTIFICATIONS_FILE, '[]', 'utf-8');
-      return [];
-    }
-    const data = fs.readFileSync(NOTIFICATIONS_FILE, 'utf-8');
-    return JSON.parse(data);
-  } catch (err) {
-    console.error('Error reading notifications file:', err);
-    return [];
-  }
+function toIso(value) {
+  if (!value) return new Date().toISOString();
+  return value instanceof Date ? value.toISOString() : String(value);
 }
 
-function writeNotifications(notifications) {
+function serializeNotification(n) {
+  return {
+    id: n.id,
+    title: n.title || '',
+    description: n.description || '',
+    imageUrl: n.imageUrl || '',
+    type: n.type || '',
+    userId: n.userId || null,
+    isBroadcast: !!n.isBroadcast,
+    referenceId: n.referenceId || '',
+    threadId: n.threadId || '',
+    quoteNumber: n.quoteNumber || '',
+    grandTotal: n.grandTotal || 0,
+    requestId: n.requestId || '',
+    requestNumber: n.requestNumber || '',
+    bookingNumber: n.bookingNumber || '',
+    projectName: n.projectName || '',
+    location: n.location || '',
+    city: n.city || null,
+    cityId: n.cityId || null,
+    unread: n.unread !== false,
+    timestamp: toIso(n.createdAt),
+  };
+}
+
+function serializeFcmToken(t) {
+  return {
+    token: t.token,
+    userId: t.userId || null,
+    platform: t.platform || 'android',
+    updatedAt: toIso(t.updatedAt),
+  };
+}
+
+async function readNotifications(options = {}) {
+  const hasOptions = options && typeof options === 'object' && !Array.isArray(options) &&
+    ('where' in options || 'take' in options || 'orderBy' in options);
+  const where = hasOptions ? (options.where || {}) : {};
+  const rows = await prisma.notification.findMany({
+    where,
+    orderBy: { createdAt: 'desc' },
+    take: 100,
+  });
+  return rows.map(serializeNotification);
+}
+
+async function readFcmTokens() {
   try {
-    fs.mkdirSync(path.dirname(NOTIFICATIONS_FILE), { recursive: true });
-    fs.writeFileSync(NOTIFICATIONS_FILE, JSON.stringify(notifications, null, 2), 'utf-8');
+    const rows = await prisma.fcmToken.findMany({
+      orderBy: { updatedAt: 'desc' },
+    });
+    return rows.map(serializeFcmToken);
   } catch (err) {
-    console.error('Error writing notifications file:', err);
+    console.error('Error reading FCM tokens:', err.message);
+    return [];
   }
 }
 
@@ -123,7 +162,7 @@ async function sendPushNotificationToTokens(notification) {
     const apps = getAdminApps();
     if (!fcmApp && apps.length === 0) return;
 
-    const tokens = readFcmTokens();
+    const tokens = await readFcmTokens();
     if (!tokens || tokens.length === 0) return;
 
     let targetTokens = tokens;
@@ -186,31 +225,59 @@ async function sendPushNotificationToTokens(notification) {
   }
 }
 
-function addNotification(notification, io = null) {
-  const list = readNotifications();
-  const item = {
-    id: notification.id || `notif_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
-    title: notification.title || '',
-    description: notification.description || '',
-    imageUrl: notification.imageUrl || '',
-    type: notification.type || '',
-    userId: notification.userId || notification.targetUserId || null,
-    isBroadcast: !!notification.isBroadcast,
-    referenceId: notification.referenceId || notification.threadId || '',
-    threadId: notification.threadId || notification.referenceId || '',
-    quoteNumber: notification.quoteNumber || '',
-    grandTotal: notification.grandTotal || 0,
-    requestId: notification.requestId || notification.requestNumber || '',
-    requestNumber: notification.requestNumber || notification.requestId || '',
-    bookingNumber: notification.bookingNumber || '',
-    projectName: notification.projectName || '',
-    location: notification.location || '',
-    unread: notification.unread !== false,
-    timestamp: notification.timestamp || new Date().toISOString()
-  };
-  list.unshift(item);
-  // Keep up to 100 recent notifications
-  writeNotifications(list.slice(0, 100));
+async function addNotification(notification, io = null) {
+  const rawCity = notification.city || notification.locationCity || notification.cityName;
+  let cityName = null;
+  let cityId = null;
+  if (rawCity && String(rawCity).trim() && String(rawCity).trim().toLowerCase() !== 'all') {
+    const resolved = await resolveCity(rawCity);
+    cityName = resolved.name || String(rawCity).trim();
+    cityId = resolved.id || null;
+  }
+
+  const timestamp = notification.timestamp ? new Date(notification.timestamp) : new Date();
+  const createdAt = isNaN(timestamp.getTime()) ? new Date() : timestamp;
+
+  const created = await prisma.notification.create({
+    data: {
+      id: notification.id || `notif_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+      title: notification.title || '',
+      description: notification.description || '',
+      imageUrl: notification.imageUrl || '',
+      type: notification.type || '',
+      userId: notification.userId || notification.targetUserId || null,
+      isBroadcast: !!notification.isBroadcast,
+      referenceId: notification.referenceId || notification.threadId || '',
+      threadId: notification.threadId || notification.referenceId || '',
+      quoteNumber: notification.quoteNumber || '',
+      grandTotal: Number(notification.grandTotal) || 0,
+      requestId: notification.requestId || notification.requestNumber || '',
+      requestNumber: notification.requestNumber || notification.requestId || '',
+      bookingNumber: notification.bookingNumber || '',
+      projectName: notification.projectName || '',
+      location: notification.location || '',
+      city: cityName,
+      cityId,
+      unread: notification.unread !== false,
+      createdAt,
+    },
+  });
+
+  const item = serializeNotification(created);
+
+  // Keep only the most recent 100 notifications (legacy behaviour)
+  try {
+    const overflow = await prisma.notification.findMany({
+      orderBy: { createdAt: 'desc' },
+      skip: 100,
+      select: { id: true },
+    });
+    if (overflow.length > 0) {
+      await prisma.notification.deleteMany({
+        where: { id: { in: overflow.map((o) => o.id) } },
+      });
+    }
+  } catch (_) {}
 
   if (io) {
     io.to('admin_room').emit('push_notification', item);
@@ -231,13 +298,41 @@ function addNotification(notification, io = null) {
 }
 
 // GET /api/v1/notifications
-router.get('/', authenticate, (req, res) => {
+router.get('/', authenticate, async (req, res) => {
   try {
-    const list = readNotifications();
-    const isAdmin = req.user.role === 'ADMIN';
-    const filtered = isAdmin
-      ? list
-      : list.filter(n => n.userId === req.user.id || !n.userId || n.isBroadcast);
+    const isAdmin = req.user.role === 'ADMIN' || req.user.role === 'SUPER_ADMIN';
+    const conditions = [];
+
+    if (!isAdmin) {
+      conditions.push({
+        OR: [
+          { userId: req.user.id },
+          { userId: null },
+          { isBroadcast: true },
+        ],
+      });
+    }
+
+    const city = req.query.city;
+    if (city && String(city).trim() && String(city).trim().toLowerCase() !== 'all') {
+      const resolved = await resolveCity(city);
+      const cityName = resolved.name || String(city).trim();
+      conditions.push({
+        OR: [
+          { city: { equals: cityName, mode: 'insensitive' } },
+          { city: null },
+        ],
+      });
+    }
+
+    const where = conditions.length === 0 ? {} : (conditions.length === 1 ? conditions[0] : { AND: conditions });
+
+    const rows = await prisma.notification.findMany({
+      where,
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+    });
+    const filtered = rows.map(serializeNotification);
     const unreadCount = filtered.filter(n => n.unread).length;
     res.json({
       success: true,
@@ -246,14 +341,15 @@ router.get('/', authenticate, (req, res) => {
       data: filtered
     });
   } catch (error) {
+    console.error('Fetch notifications error:', error);
     res.status(500).json({ success: false, message: 'Failed to fetch notifications' });
   }
 });
 
 // POST /api/v1/notifications
-router.post('/', authenticate, requireAdmin, (req, res) => {
+router.post('/', authenticate, requireAdmin, async (req, res) => {
   try {
-    const item = addNotification({
+    const item = await addNotification({
       ...req.body,
       isBroadcast: req.body.isBroadcast !== false
     }, req.app.get('io'));
@@ -268,21 +364,22 @@ router.post('/', authenticate, requireAdmin, (req, res) => {
 });
 
 // PATCH or POST /api/v1/notifications/:id/read - Mark as read
-const markReadHandler = (req, res) => {
+const markReadHandler = async (req, res) => {
   try {
     const { id } = req.params;
-    const list = readNotifications();
-    const item = list.find(n => n.id === id);
+    const item = await prisma.notification.findUnique({ where: { id } });
     if (!item) {
       return res.status(404).json({ success: false, message: 'Notification not found' });
     }
-    const isAdmin = req.user.role === 'ADMIN';
+    const isAdmin = req.user.role === 'ADMIN' || req.user.role === 'SUPER_ADMIN';
     if (item.userId && item.userId !== req.user.id && !isAdmin) {
       return res.status(403).json({ success: false, message: 'Forbidden: You cannot modify this notification' });
     }
-    item.unread = false;
-    writeNotifications(list);
-    res.json({ success: true, message: 'Notification marked as read', data: item });
+    const updated = await prisma.notification.update({
+      where: { id },
+      data: { unread: false }
+    });
+    res.json({ success: true, message: 'Notification marked as read', data: serializeNotification(updated) });
   } catch (error) {
     res.status(500).json({ success: false, message: 'Failed to update notification' });
   }
@@ -291,16 +388,21 @@ router.patch('/:id/read', authenticate, markReadHandler);
 router.post('/:id/read', authenticate, markReadHandler);
 
 // POST /api/v1/notifications/mark-all-read
-router.post('/mark-all-read', authenticate, (req, res) => {
+router.post('/mark-all-read', authenticate, async (req, res) => {
   try {
-    const list = readNotifications();
-    const isAdmin = req.user.role === 'ADMIN';
-    list.forEach(n => {
-      if (isAdmin || n.userId === req.user.id || !n.userId) {
-        n.unread = false;
-      }
+    const isAdmin = req.user.role === 'ADMIN' || req.user.role === 'SUPER_ADMIN';
+    const where = { unread: true };
+    if (!isAdmin) {
+      where.OR = [
+        { userId: req.user.id },
+        { userId: null },
+        { isBroadcast: true },
+      ];
+    }
+    await prisma.notification.updateMany({
+      where,
+      data: { unread: false }
     });
-    writeNotifications(list);
     res.json({ success: true, message: 'All notifications marked as read' });
   } catch (error) {
     res.status(500).json({ success: false, message: 'Failed to mark all as read' });
@@ -308,75 +410,47 @@ router.post('/mark-all-read', authenticate, (req, res) => {
 });
 
 // DELETE /api/v1/notifications/:id
-router.delete('/:id', authenticate, requireAdmin, (req, res) => {
+router.delete('/:id', authenticate, requireAdmin, async (req, res) => {
   try {
     const { id } = req.params;
-    let list = readNotifications();
-    list = list.filter(n => n.id !== id);
-    writeNotifications(list);
+    await prisma.notification.deleteMany({ where: { id } });
     res.json({ success: true, message: 'Notification deleted' });
   } catch (error) {
     res.status(500).json({ success: false, message: 'Failed to delete notification' });
   }
 });
 
-// FCM Token Management
-const FCM_TOKENS_FILE = path.join(__dirname, '../../uploads/fcm_tokens.json');
-
-function readFcmTokens() {
-  try {
-    if (!fs.existsSync(FCM_TOKENS_FILE)) {
-      return [];
-    }
-    const data = fs.readFileSync(FCM_TOKENS_FILE, 'utf-8');
-    return JSON.parse(data);
-  } catch (err) {
-    return [];
-  }
-}
-
-function saveFcmToken(token, userId, platform = 'android') {
-  try {
-    let tokens = readFcmTokens();
-    const existingIndex = tokens.findIndex(t => t.token === token);
-    const item = {
-      token,
-      userId: userId || null,
-      platform,
-      updatedAt: new Date().toISOString()
-    };
-    if (existingIndex >= 0) {
-      tokens[existingIndex] = item;
-    } else {
-      tokens.push(item);
-    }
-    fs.mkdirSync(path.dirname(FCM_TOKENS_FILE), { recursive: true });
-    fs.writeFileSync(FCM_TOKENS_FILE, JSON.stringify(tokens, null, 2), 'utf-8');
-    return item;
-  } catch (err) {
-    console.error('Error saving FCM token:', err);
-    return null;
-  }
-}
-
 // POST /api/v1/notifications/fcm-token
-router.post('/fcm-token', authenticate, (req, res) => {
+router.post('/fcm-token', authenticate, async (req, res) => {
   try {
     const { token, platform } = req.body;
-    if (!token) {
+    if (!token || !String(token).trim()) {
       return res.status(400).json({ success: false, message: 'FCM token is required' });
     }
-    const saved = saveFcmToken(token, req.user.id, platform);
-    res.json({ success: true, message: 'FCM token registered successfully', data: saved });
+    const saved = await prisma.fcmToken.upsert({
+      where: { token: String(token).trim() },
+      update: {
+        userId: req.user.id,
+        platform: platform || 'android',
+        updatedAt: new Date(),
+      },
+      create: {
+        token: String(token).trim(),
+        userId: req.user.id,
+        platform: platform || 'android',
+        updatedAt: new Date(),
+      },
+    });
+    res.json({ success: true, message: 'FCM token registered successfully', data: serializeFcmToken(saved) });
   } catch (err) {
     res.status(500).json({ success: false, message: 'Failed to save FCM token' });
   }
 });
 
 // GET /api/v1/notifications/fcm-tokens
-router.get('/fcm-tokens', authenticate, requireAdmin, (req, res) => {
+router.get('/fcm-tokens', authenticate, requireAdmin, async (req, res) => {
   try {
-    const tokens = readFcmTokens();
+    const tokens = await readFcmTokens();
     res.json({ success: true, total: tokens.length, data: tokens });
   } catch (err) {
     res.status(500).json({ success: false, message: 'Failed to retrieve FCM tokens' });
@@ -388,4 +462,3 @@ module.exports.addNotification = addNotification;
 module.exports.readNotifications = readNotifications;
 module.exports.readFcmTokens = readFcmTokens;
 module.exports.sendPushNotificationToTokens = sendPushNotificationToTokens;
-

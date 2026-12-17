@@ -8,7 +8,7 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const prisma = require('../prisma');
 const { authenticate, requireAdmin, optionalAuth } = require('../middleware/auth');
-const { resolveCity, cityMatches } = require('../utils/city');
+const { resolveCity, cityMatches, detectCityFromText, cleanCityName } = require('../utils/city');
 const JWT_SECRET = process.env.JWT_SECRET;
 if (!JWT_SECRET) {
   console.error('⛔ FATAL: JWT_SECRET environment variable is not set. Request auth will fail.');
@@ -145,6 +145,7 @@ router.post('/', authenticateUser,
           id: true,
           name: true,
           phoneNumber: true,
+          address: { select: { city: true }, take: 1 }
         }
       });
     }
@@ -157,6 +158,7 @@ router.post('/', authenticateUser,
           id: true,
           name: true,
           phoneNumber: true,
+          address: { select: { city: true }, take: 1 }
         }
       });
 
@@ -240,10 +242,21 @@ router.post('/', authenticateUser,
     }
     mediaList = Array.from(new Set(mediaList.filter(Boolean)));
 
-    // Resolve request city (canonical City name + cityId) for city-scoped inspection requests
-    const rawCity = String(req.body.city || req.body.locationCity || req.body.location || 'Bhilwara').trim();
-    const resolvedCity = await resolveCity(rawCity || 'Bhilwara');
-    const requestCity = resolvedCity.name || rawCity || 'Bhilwara';
+    // Resolve request city (canonical City name + cityId) for city-scoped inspection requests.
+    // Priority: explicit city -> user's saved address city -> city found in location/address text -> configured fallback.
+    const explicitCity = String(req.body.city || req.body.locationCity || '').trim();
+    const addressCity = user?.address?.[0]?.city || '';
+    let resolvedCity = explicitCity
+      ? await resolveCity(explicitCity)
+      : (addressCity ? await resolveCity(addressCity) : null);
+    if (!resolvedCity || !resolvedCity.name || !resolvedCity.exists) {
+      const detected = await detectCityFromText(`${location || ''} ${addressline || ''} ${req.body.address || ''}`);
+      if (detected) resolvedCity = detected;
+    }
+    if (!resolvedCity || !resolvedCity.name) {
+      resolvedCity = await resolveCity('Bhilwara');
+    }
+    const requestCity = resolvedCity.name || cleanCityName(explicitCity) || 'Bhilwara';
     const requestCityId = resolvedCity.id || null;
 
     // Validate that the selected service / subservice is actually available in this city
@@ -341,6 +354,7 @@ router.post('/', authenticateUser,
           propertySize: propertySize || '',
           location: location || addressline || '',
           city: requestCity,
+          cityId: requestCityId,
           latitude: req.body.latitude ? parseFloat(req.body.latitude) : null,
           longitude: req.body.longitude ? parseFloat(req.body.longitude) : null,
           preferredDate: preferredDate || null,
@@ -656,7 +670,7 @@ router.patch('/:id/status', authenticate, async (req, res) => {
           break;
       }
 
-      addNotification({
+      await addNotification({
         title,
         description,
         imageUrl: notificationImageUrl,
@@ -665,6 +679,7 @@ router.patch('/:id/status', authenticate, async (req, res) => {
         requestId: updated.id,
         projectName: serviceName,
         location: updated.addressline || updated.location || '',
+        city: updated.city || undefined,
         unread: true,
         timestamp: new Date().toISOString()
       }, io);
@@ -737,7 +752,7 @@ router.patch('/:id/assign', authenticate, requireAdmin, async (req, res) => {
 
     try {
       const { addNotification } = require('./notifications');
-      addNotification({
+      await addNotification({
         title: 'Lead Engineer Assigned',
         description: `${updated.technicianName} (${updated.technicianRole}) has been assigned for your inspection #${updated.requestNumber}.`,
         type: 'REQUEST',
@@ -746,6 +761,7 @@ router.patch('/:id/assign', authenticate, requireAdmin, async (req, res) => {
         requestNumber: updated.requestNumber,
         projectName: updated.servicecode || '',
         location: updated.addressline || updated.location || '',
+        city: updated.city || undefined,
         unread: true,
         timestamp: new Date().toISOString()
       }, io);
@@ -1288,6 +1304,44 @@ const updateRequestHandler = async (req, res) => {
     if (addressline !== undefined) updateData.addressline = addressline;
     if (urgency !== undefined) updateData.urgency = urgency;
     if (status !== undefined) updateData.status = status;
+
+    // Allow city to be updated along with the request and keep cityId in sync
+    const cityUpdateInput = req.body.city !== undefined
+      ? req.body.city
+      : (req.body.locationCity !== undefined ? req.body.locationCity : undefined);
+    if (cityUpdateInput !== undefined && String(cityUpdateInput).trim() && String(cityUpdateInput).trim().toLowerCase() !== 'all') {
+      const resolvedUpdateCity = await resolveCity(cityUpdateInput);
+      const updatedCityName = resolvedUpdateCity.name || String(cityUpdateInput).trim();
+      const effectiveServiceId = req.body.serviceId !== undefined ? req.body.serviceId : existing.serviceId;
+      const effectiveSubServiceId = req.body.subServiceId !== undefined ? req.body.subServiceId : existing.subServiceId;
+      if (effectiveServiceId) {
+        const service = await prisma.service.findUnique({
+          where: { id: effectiveServiceId },
+          select: { name: true, cities: true }
+        });
+        if (service && !cityMatches(service.cities, updatedCityName)) {
+          return res.status(400).json({
+            success: false,
+            message: `Service "${service.name}" is not available in ${updatedCityName}.`
+          });
+        }
+      }
+      if (effectiveSubServiceId) {
+        const subService = await prisma.subService.findUnique({
+          where: { id: effectiveSubServiceId },
+          include: { service: { select: { name: true, cities: true } } }
+        });
+        if (subService && !cityMatches(subService.cities, updatedCityName)) {
+          return res.status(400).json({
+            success: false,
+            message: `Sub-service "${subService.titleEn}" is not available in ${updatedCityName}.`
+          });
+        }
+      }
+      updateData.city = updatedCityName;
+      updateData.cityId = resolvedUpdateCity.id || null;
+    }
+
     updateData.mediaUrl = mediaList;
 
     const updated = await prisma.serviceRequest.update({

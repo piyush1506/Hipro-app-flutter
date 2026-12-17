@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const prisma = require('../prisma');
 const { authenticate, requireAdmin } = require('../middleware/auth');
+const { resolveCity } = require('../utils/city');
 
 const jwt = require('jsonwebtoken');
 const JWT_SECRET = process.env.JWT_SECRET;
@@ -33,7 +34,7 @@ function authenticateUser(req, res, next) {
 // GET /api/v1/quotations - List quotations (Strictly scoped by authenticated user/role)
 router.get('/', authenticate, async (req, res) => {
   try {
-    const { phone, userId } = req.query;
+    const { phone, userId, city } = req.query;
     const where = {};
     const isAdmin = req.user.role === 'ADMIN' || req.user.role === 'SUPER_ADMIN';
     const isVendor = req.user.role === 'VENDOR';
@@ -56,6 +57,25 @@ router.get('/', authenticate, async (req, res) => {
     } else {
       // Customer: strictly see own quotations only
       where.request = { userId: req.user.id };
+    }
+
+    // Optional city scope: match the quotation's city snapshot or the linked request city
+    if (city && String(city).trim() && String(city).trim().toLowerCase() !== 'all') {
+      const resolved = await resolveCity(city);
+      const cityName = resolved.name || String(city).trim();
+      const cityCondition = {
+        OR: [
+          { city: { equals: cityName, mode: 'insensitive' } },
+          { request: { city: { equals: cityName, mode: 'insensitive' } } }
+        ]
+      };
+      if (Object.keys(where).length === 0) {
+        Object.assign(where, cityCondition);
+      } else {
+        const baseWhere = { ...where };
+        Object.keys(where).forEach((key) => delete where[key]);
+        where.AND = [baseWhere, cityCondition];
+      }
     }
 
     const quotes = await prisma.quotation.findMany({
@@ -356,6 +376,18 @@ router.post('/', authenticate, requireAdmin, async (req, res) => {
       return res.status(404).json({ success: false, message: 'Request not found' });
     }
 
+    // Link quotation to the canonical city of its parent request
+    let quoteCity = request.city || null;
+    let quoteCityId = request.cityId || null;
+    if (quoteCity || !quoteCityId) {
+      const resolvedQuoteCity = await resolveCity(quoteCity || '');
+      if (resolvedQuoteCity.name) quoteCity = resolvedQuoteCity.name;
+      if (resolvedQuoteCity.id) quoteCityId = resolvedQuoteCity.id;
+      if (quoteCity && !quoteCityId) {
+        if (resolvedQuoteCity.exists) quoteCityId = resolvedQuoteCity.id;
+      }
+    }
+
     const quoteNumber = `QTE-2026-${Math.floor(1000 + Math.random() * 9000)}`;
     const parsedGrandTotal = parseFloat(grandtotal || (parseFloat(subtotal || 0) + parseFloat(taxGST || 0)));
 
@@ -388,7 +420,9 @@ router.post('/', authenticate, requireAdmin, async (req, res) => {
         advanceAmount: finalAdvAmt,
         termsAndConditions: termsAndConditions || `Standard service scope applies. ${finalAdvPct}% advance (₹${finalAdvAmt.toLocaleString('en-IN')}) to start work, remaining on completion.`,
         created_by: created_by || '',
-        estimatedTimeline: estimatedTimeline || ''
+        estimatedTimeline: estimatedTimeline || '',
+        city: quoteCity,
+        cityId: quoteCityId
       }
     });
 
@@ -410,7 +444,7 @@ router.post('/', authenticate, requireAdmin, async (req, res) => {
       const projectLocation = request.addressline || request.location || '';
       const io = req.app.get('io');
 
-      addNotification({
+      await addNotification({
         title: `🎉 Great News! Quotation Ready: ₹${formattedTotal}`,
         description: `Official estimate #${quoteNumber} for ${projectName} is ready! Includes comprehensive scope, materials & pricing breakdown. Tap to review & approve.`,
         imageUrl: notificationImageUrl,
@@ -421,6 +455,7 @@ router.post('/', authenticate, requireAdmin, async (req, res) => {
         requestId: request.id,
         projectName,
         location: projectLocation,
+        city: request.city || undefined,
         unread: true,
         timestamp: new Date().toISOString()
       }, io);

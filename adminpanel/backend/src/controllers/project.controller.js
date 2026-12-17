@@ -1,4 +1,5 @@
 const prisma = require('../prisma');
+const { resolveCity } = require('../utils/city');
 
 function generateProjectNumber() {
   const dateStr = new Date().toISOString().slice(2, 10).replace(/-/g, '');
@@ -33,6 +34,15 @@ async function createProject(req, res) {
     const managerId = req.user.staffId || req.user.id;
     const managerName = req.user.name || 'Civil Engineer';
 
+    // Link project explicitly to the lead's canonical city
+    let projectCity = lead.city || null;
+    let projectCityId = lead.cityId || null;
+    if (!projectCityId && projectCity) {
+      const resolvedProjectCity = await resolveCity(projectCity);
+      if (resolvedProjectCity.name) projectCity = resolvedProjectCity.name;
+      projectCityId = resolvedProjectCity.id || null;
+    }
+
     const project = await prisma.project.create({
       data: {
         projectNumber: generateProjectNumber(),
@@ -42,7 +52,9 @@ async function createProject(req, res) {
         startDate: startDate ? new Date(startDate) : new Date(),
         estimatedEnd: estimatedEnd ? new Date(estimatedEnd) : null,
         totalBudget: totalBudget ? parseFloat(totalBudget) : lead.requirementAnalysis?.estimatedBudget || null,
-        notes: notes || null
+        notes: notes || null,
+        city: projectCity,
+        cityId: projectCityId
       },
       include: {
         manager: { select: { id: true, name: true, phone: true } },
@@ -99,11 +111,19 @@ async function createProject(req, res) {
  */
 async function listProjects(req, res) {
   try {
-    const { status, managerId, page = 1, limit = 50 } = req.query;
+    const { status, managerId, city, page = 1, limit = 50 } = req.query;
     const where = {};
 
-    if (status) where.status = status.toUpperCase();
+    if (status && String(status).toLowerCase() !== 'all') where.status = String(status).toUpperCase();
     if (managerId) where.managerId = managerId;
+    if (city && String(city).trim() && String(city).trim().toLowerCase() !== 'all') {
+      const resolved = await resolveCity(city);
+      const cityName = resolved.name || String(city).trim();
+      where.OR = [
+        { city: { equals: cityName, mode: 'insensitive' } },
+        { lead: { city: { equals: cityName, mode: 'insensitive' } } }
+      ];
+    }
 
     const skip = (parseInt(page, 10) - 1) * parseInt(limit, 10);
     const take = parseInt(limit, 10);
