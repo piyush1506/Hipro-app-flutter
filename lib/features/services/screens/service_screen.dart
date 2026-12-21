@@ -1026,85 +1026,88 @@ class _ServicesScreenState extends State<ServicesScreen>
                                               ),
                                             ),
                                           ],
-                                          if (service
-                                              .subServices
-                                              .isNotEmpty) ...[
-                                            const SizedBox(height: 6),
-                                            Text(
-                                              '${service.subServices.length} options available',
-                                              style: const TextStyle(
-                                                color: Color(0xFF1864E8),
-                                                fontSize: 11.5,
-                                                fontWeight: FontWeight.w600,
-                                              ),
-                                            ),
-                                          ],
-                                          const SizedBox(height: 10),
-
-                                          // Action: Book Button
-                                          Align(
-                                            alignment: Alignment.centerRight,
-                                            child: PressableScale(
-                                              onTap: () {
-                                                Navigator.of(context).push(
-                                                  MaterialPageRoute(
-                                                    builder: (context) =>
-                                                        CreateInspectionScreen(
-                                                          preselectedService:
-                                                              service,
-                                                        ),
-                                                  ),
-                                                );
-                                              },
-                                              borderRadius:
-                                                  BorderRadius.circular(10),
-                                              child: Container(
-                                                padding:
-                                                    const EdgeInsets.symmetric(
-                                                      horizontal: 14,
-                                                      vertical: 7.5,
+                                          const SizedBox(height: 6),
+                                          Builder(
+                                            builder: (_) {
+                                              final supportsBookDirect =
+                                                  service.subServices.any(
+                                                (s) => s.bookNowEnabled,
+                                              );
+                                              final minPrice = service
+                                                      .subServices.isEmpty
+                                                  ? 199
+                                                  : service.subServices
+                                                      .map((s) =>
+                                                          s.visitingCharge
+                                                              .toInt())
+                                                      .reduce((a, b) =>
+                                                          a < b ? a : b);
+                                              return Column(
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.start,
+                                                children: [
+                                                  Container(
+                                                    padding: const EdgeInsets
+                                                        .symmetric(
+                                                      horizontal: 8,
+                                                      vertical: 3,
                                                     ),
-                                                decoration: BoxDecoration(
-                                                  color: const Color(0xFFE11D48),
-                                                  borderRadius:
-                                                      BorderRadius.circular(10),
-                                                  boxShadow: [
-                                                    BoxShadow(
-                                                      color: const Color(
-                                                        0xFFE11D48,
-                                                      ).withValues(alpha: 0.22),
-                                                      blurRadius: 6,
-                                                      offset: const Offset(
-                                                        0,
-                                                        2,
-                                                      ),
+                                                    decoration: BoxDecoration(
+                                                      color: supportsBookDirect
+                                                          ? const Color(
+                                                              0xFFE3EEFF)
+                                                          : const Color(
+                                                              0xFFDEF3E4),
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                              8),
                                                     ),
-                                                  ],
-                                                ),
-                                                child: const Row(
-                                                  mainAxisSize:
-                                                      MainAxisSize.min,
-                                                  children: [
-                                                    Text(
-                                                      'Book Visit',
+                                                    child: Text(
+                                                      supportsBookDirect
+                                                          ? 'Book Directly'
+                                                          : 'Inspection Required',
                                                       style: TextStyle(
-                                                        color: Colors.white,
-                                                        fontSize: 12,
+                                                        color: supportsBookDirect
+                                                            ? const Color(
+                                                                0xFF0866F5)
+                                                            : const Color(
+                                                                0xFF1D7C42),
+                                                        fontSize: 10,
                                                         fontWeight:
-                                                            FontWeight.w600,
+                                                            FontWeight.w700,
                                                       ),
                                                     ),
-                                                    SizedBox(width: 4),
-                                                    Icon(
-                                                      Icons
-                                                          .arrow_forward_rounded,
-                                                      size: 13,
-                                                      color: Colors.white,
-                                                    ),
-                                                  ],
-                                                ),
-                                              ),
-                                            ),
+                                                  ),
+                                                  const SizedBox(height: 6),
+                                                  Row(
+                                                    mainAxisAlignment:
+                                                        MainAxisAlignment
+                                                            .spaceBetween,
+                                                    children: [
+                                                      Text(
+                                                        supportsBookDirect
+                                                            ? 'From ₹$minPrice'
+                                                            : 'From ₹$minPrice (Visit Fee)',
+                                                        style: const TextStyle(
+                                                          color: Color(
+                                                              0xFF0B1740),
+                                                          fontSize: 13,
+                                                          fontWeight:
+                                                              FontWeight.w800,
+                                                        ),
+                                                      ),
+                                                      const Icon(
+                                                        Icons
+                                                            .arrow_forward_rounded,
+                                                        color:
+                                                            Color(0xFF0866F5),
+                                                        size: 20,
+                                                      ),
+                                                    ],
+                                                  ),
+                                                ],
+                                              );
+                                            },
                                           ),
                                         ],
                                       ),
