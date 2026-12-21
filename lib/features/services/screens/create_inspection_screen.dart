@@ -1310,10 +1310,12 @@ class _CreateInspectionScreenState extends State<CreateInspectionScreen> {
                           ? () => _retryInspectionSubmission(_pendingPayment!)
                           : _onNext,
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF1864E8),
+                    backgroundColor: _currentStep == 5
+                        ? const Color(0xFF249653)
+                        : const Color(0xFF0866F5),
                     foregroundColor: Colors.white,
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(12),
                     ),
                     elevation: 0,
                   ),
@@ -1330,8 +1332,8 @@ class _CreateInspectionScreenState extends State<CreateInspectionScreen> {
                           _paymentCaptured
                               ? 'Retry Request Submission'
                               : _currentStep == 5
-                                  ? 'Pay ₹${(_serverInspectionFee ?? _selectedInspectionFee).toInt()} & Submit Request'
-                                  : 'Next',
+                                  ? 'Schedule Engineer Visit • ₹${(_serverInspectionFee ?? _selectedInspectionFee).toInt()} →'
+                                  : 'Next →',
                           textAlign: TextAlign.center,
                           style: const TextStyle(
                             fontSize: 16,
@@ -1682,34 +1684,6 @@ class _CreateInspectionScreenState extends State<CreateInspectionScreen> {
     );
   }
 
-  Widget _buildInspectionWorkflowBullet({
-    required IconData icon,
-    required String title,
-    required String desc,
-  }) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Icon(icon, size: 16, color: const Color(0xFF16A34A)),
-        const SizedBox(width: 8),
-        Expanded(
-          child: RichText(
-            text: TextSpan(
-              style: const TextStyle(color: Color(0xFF166534), fontSize: 12),
-              children: [
-                TextSpan(
-                  text: '$title: ',
-                  style: const TextStyle(fontWeight: FontWeight.w700),
-                ),
-                TextSpan(text: desc),
-              ],
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
   Widget _buildStep1Service() {
     if (_isLoadingData) {
       return const Center(
@@ -1738,58 +1712,59 @@ class _CreateInspectionScreenState extends State<CreateInspectionScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Inspection Request Workflow Guide Banner
+        // Soft green "Get an Inspection & Quote" banner matching inspection.html
         Container(
-          margin: const EdgeInsets.only(bottom: 20),
-          padding: const EdgeInsets.all(16),
+          margin: const EdgeInsets.only(bottom: 18),
+          padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            color: const Color(0xFFF0FDF4),
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: const Color(0xFFBBF7D0)),
+            color: const Color(0xFFE6F6EA),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: const Color(0xFFCDEBD5)),
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          child: Row(
             children: [
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(6),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF16A34A),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: const Icon(Icons.engineering_rounded, size: 18, color: Colors.white),
+              Container(
+                width: 64,
+                height: 64,
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [Color(0xFFBBF7D0), Color(0xFF22C55E)],
                   ),
-                  const SizedBox(width: 10),
-                  const Expanded(
-                    child: Text(
-                      'How a Site Visit Works',
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: Colors.white, width: 2),
+                ),
+                child: const Icon(
+                  Icons.engineering_rounded,
+                  color: Color(0xFF14532D),
+                  size: 34,
+                ),
+              ),
+              const SizedBox(width: 14),
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Get an Inspection & Quote',
                       style: TextStyle(
-                        color: Color(0xFF14532D),
-                        fontSize: 14.5,
+                        color: Color(0xFF0B1740),
+                        fontSize: 15,
                         fontWeight: FontWeight.w800,
                       ),
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              _buildInspectionWorkflowBullet(
-                icon: Icons.person_pin_circle_outlined,
-                title: 'An Engineer Visits Your Site',
-                desc: 'One certified engineer comes to your site to inspect and measure the work.',
-              ),
-              const SizedBox(height: 8),
-              _buildInspectionWorkflowBullet(
-                icon: Icons.assignment_outlined,
-                title: 'You Get a Written Quote',
-                desc: 'After the visit the engineer sends you the work details and the price for the job.',
-              ),
-              const SizedBox(height: 8),
-              _buildInspectionWorkflowBullet(
-                icon: Icons.payments_outlined,
-                title: 'Pay Only the Visit Fee Now',
-                desc: 'The visit fee confirms your slot. The work is charged only after you approve the quote.',
+                    SizedBox(height: 4),
+                    Text(
+                      'Our engineer will inspect your site and provide a detailed quotation.',
+                      style: TextStyle(
+                        color: Color(0xFF334155),
+                        fontSize: 12,
+                        height: 1.35,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
