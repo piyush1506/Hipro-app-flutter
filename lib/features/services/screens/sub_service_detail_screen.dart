@@ -708,6 +708,52 @@ class _SubServiceDetailScreenState extends State<SubServiceDetailScreen> {
                         ),
                       ),
                       ],
+                      const SizedBox(height: 12),
+                      InkWell(
+                        borderRadius: BorderRadius.circular(12),
+                        onTap: () {
+                          ChatSheet.show(
+                            context,
+                            title: 'Hipro Service Expert',
+                            subtitle: subService.name,
+                            contextType: 'SERVICE',
+                          );
+                        },
+                        child: Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 13,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: const Color(0xFFDBE5F7)),
+                          ),
+                          child: const Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Text('💬 ', style: TextStyle(fontSize: 15)),
+                              Text(
+                                'Need help? ',
+                                style: TextStyle(
+                                  color: Color(0xFF0B1740),
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              Text(
+                                'Chat with Expert',
+                                style: TextStyle(
+                                  color: Color(0xFF0866F5),
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -832,7 +878,7 @@ class _SubServiceDetailScreenState extends State<SubServiceDetailScreen> {
                               );
                             },
                             style: ElevatedButton.styleFrom(
-                              backgroundColor: const Color(0xFF1864E8),
+                              backgroundColor: const Color(0xFF0866F5),
                               foregroundColor: Colors.white,
                               padding: const EdgeInsets.symmetric(vertical: 12),
                               elevation: 1,
@@ -847,9 +893,9 @@ class _SubServiceDetailScreenState extends State<SubServiceDetailScreen> {
                                 Icon(Icons.flash_on_rounded, size: 15),
                                 SizedBox(width: 3),
                                 Text(
-                                  'Book Now',
+                                  'Book This Service',
                                   style: TextStyle(
-                                    fontSize: 13,
+                                    fontSize: 12.5,
                                     fontWeight: FontWeight.w800,
                                     letterSpacing: -0.2,
                                   ),
@@ -962,6 +1008,52 @@ class _SubServiceDetailScreenState extends State<SubServiceDetailScreen> {
                           ),
                         ),
                       ],
+                      const SizedBox(height: 12),
+                      InkWell(
+                        borderRadius: BorderRadius.circular(12),
+                        onTap: () {
+                          ChatSheet.show(
+                            context,
+                            title: 'Hipro Service Expert',
+                            subtitle: subService.name,
+                            contextType: 'SERVICE',
+                          );
+                        },
+                        child: Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 13,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: const Color(0xFFDBE5F7)),
+                          ),
+                          child: const Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Text('💬 ', style: TextStyle(fontSize: 15)),
+                              Text(
+                                'Need help? ',
+                                style: TextStyle(
+                                  color: Color(0xFF0B1740),
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              Text(
+                                'Chat with Expert',
+                                style: TextStyle(
+                                  color: Color(0xFF0866F5),
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
                     ],
                   ),
                 ),
