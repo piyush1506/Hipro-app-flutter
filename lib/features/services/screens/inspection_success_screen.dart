@@ -63,11 +63,11 @@ class InspectionSuccessScreen extends StatelessWidget {
                 const SizedBox(height: 32),
 
                 const Text(
-                  'Inspection Request\nSubmitted!',
+                  'Inspection Scheduled!',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     color: Color(0xFF0F172A),
-                    fontSize: 24,
+                    fontSize: 25,
                     fontWeight: FontWeight.w800,
                     letterSpacing: -0.4,
                     height: 1.25,
@@ -115,7 +115,7 @@ class InspectionSuccessScreen extends StatelessWidget {
                             ),
                             const SizedBox(width: 6),
                             Text(
-                              'Inspection fee paid: ₹${amountPaid!.toInt()}',
+                              'Engineer visit fee paid: ₹${amountPaid!.toInt()}',
                               style: const TextStyle(
                                 color: Color(0xFF166534),
                                 fontSize: 13,
@@ -144,13 +144,67 @@ class InspectionSuccessScreen extends StatelessWidget {
 
                 const SizedBox(height: 14),
 
-                const Text(
-                  'Our engineer will come to your site, analyze your working requirement, and give the quotation.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: Color(0xFF64748B),
-                    fontSize: 14,
-                    height: 1.45,
+                const SizedBox(height: 18),
+
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF8FAFC),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                  ),
+                  child: const Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        "What's Next?",
+                        style: TextStyle(
+                          color: Color(0xFF0F172A),
+                          fontSize: 14,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      SizedBox(height: 12),
+                      Row(
+                        children: [
+                          Icon(Icons.check_circle_rounded, size: 18, color: Color(0xFF16A34A)),
+                          SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              'Engineer visits your site',
+                              style: TextStyle(color: Color(0xFF334155), fontSize: 13.5, fontWeight: FontWeight.w600),
+                            ),
+                          ),
+                        ],
+                      ),
+                      SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Icon(Icons.check_circle_rounded, size: 18, color: Color(0xFF16A34A)),
+                          SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              "You'll receive a detailed quotation",
+                              style: TextStyle(color: Color(0xFF334155), fontSize: 13.5, fontWeight: FontWeight.w600),
+                            ),
+                          ),
+                        ],
+                      ),
+                      SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Icon(Icons.check_circle_rounded, size: 18, color: Color(0xFF16A34A)),
+                          SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              'Approve to start the work',
+                              style: TextStyle(color: Color(0xFF334155), fontSize: 13.5, fontWeight: FontWeight.w600),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                   ),
                 ),
 
@@ -181,7 +235,7 @@ class InspectionSuccessScreen extends StatelessWidget {
                       elevation: 0,
                     ),
                     child: const Text(
-                      'Go to My Requests',
+                      'View Booking Details',
                       style: TextStyle(
                         fontSize: 15.5,
                         fontWeight: FontWeight.w700,

@@ -237,7 +237,7 @@ class _EditRequestScreenState extends State<EditRequestScreen> {
               children: [
                 Icon(Icons.check_circle_rounded, color: Colors.white, size: 20),
                 SizedBox(width: 10),
-                Expanded(child: Text('Inspection request updated successfully!')),
+                Expanded(child: Text('Site visit request updated successfully!')),
               ],
             ),
             backgroundColor: Color(0xFF0F172A),
@@ -276,7 +276,7 @@ class _EditRequestScreenState extends State<EditRequestScreen> {
           onPressed: () => Navigator.of(context).pop(),
         ),
         title: const Text(
-          'Edit Inspection Request',
+          'Edit Site Visit Request',
           style: TextStyle(
             color: Color(0xFF0F172A),
             fontSize: 18,
@@ -578,7 +578,7 @@ class _EditRequestScreenState extends State<EditRequestScreen> {
                     ),
                     validator: (val) {
                       if (val == null || val.trim().isEmpty) {
-                        return 'Address is required for inspection visits';
+                        return 'Address is required for the site visit';
                       }
                       return null;
                     },
@@ -597,7 +597,7 @@ class _EditRequestScreenState extends State<EditRequestScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const Text(
-                    'Preferred Inspection Date',
+                    'Preferred Visit Date',
                     style: TextStyle(
                       color: Color(0xFF334155),
                       fontSize: 13,

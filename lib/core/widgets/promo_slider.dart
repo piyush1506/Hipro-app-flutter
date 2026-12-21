@@ -296,7 +296,7 @@ class _PromoSliderState extends State<PromoSlider> {
     if (route.isEmpty) return 'Explore Services';
     if (route.startsWith('service:')) return 'Book Now';
     if (route == 'create_inspection' || route == 'inspection') {
-      return 'Book Inspection';
+      return 'Get a Quote';
     }
     if (route == 'services' || route == '/services') return 'Explore Services';
     if (route == 'requests' || route == '/requests') return 'View Requests';

@@ -2,6 +2,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:shimmer/shimmer.dart';
 
+import '../../../core/i18n/app_translations.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/services/activity_tracker.dart';
 import '../../../core/session/user_session.dart';
@@ -428,7 +429,7 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             const Text(
-                              'Standard Site Inspection & Diagnosis',
+                              'Get a Quote',
                               style: TextStyle(
                                 fontWeight: FontWeight.w700,
                                 fontSize: 14,
@@ -437,7 +438,7 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen> {
                             ),
                             const SizedBox(height: 4),
                             const Text(
-                              'A senior technician will visit your site for complete diagnosis and estimation.',
+                              'An engineer will visit your site, check the work needed and give you a quote.',
                               style: TextStyle(
                                 fontSize: 12,
                                 color: Color(0xFF64748B),
@@ -456,13 +457,13 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen> {
                                 );
                               },
                               style: ElevatedButton.styleFrom(
-                                backgroundColor: const Color.fromARGB(255, 65, 63, 68),
+                                backgroundColor: const Color(0xFF1864E8),
                                 foregroundColor: Colors.white,
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(10),
                                 ),
                               ),
-                              child: const Text('Book Standard Inspection →'),
+                              child: const Text('Get a Quote →'),
                             ),
                           ],
                         ),
@@ -482,14 +483,14 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen> {
                     ),
                     const SizedBox(height: 10),
                     _buildIncludedItem(
-                      'Instant online booking with transparent visiting fee',
+                      'Book online with a transparent price',
                     ),
                     _buildIncludedItem(
-                      'Background-checked & certified technicians',
+                      'Background-checked & certified specialists',
                     ),
                     _buildIncludedItem('Digital job sheet & audit trail'),
                     _buildIncludedItem(
-                      '100% automated refund if technician is unavailable',
+                      '100% automated refund if the specialist is unavailable',
                     ),
                   ],
                 ),
@@ -586,8 +587,8 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen> {
                                 ),
                                 child: Text(
                                   subServices.isNotEmpty
-                                      ? 'Instant Book (₹${subServices.first.visitingCharge.toInt()} Visit) →'
-                                      : 'Book Inspection →',
+                                      ? 'Book Now (₹${subServices.first.totalAmount.toInt()}) →'
+                                      : 'Get a Quote →',
                                   style: const TextStyle(
                                     fontSize: 14,
                                     fontWeight: FontWeight.w700,
@@ -710,7 +711,9 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen> {
                           children: [
                             Expanded(
                               child: Text(
-                                sub.name,
+                                AppTranslations.isHindi && sub.titleHi != null && sub.titleHi!.isNotEmpty
+                                    ? sub.titleHi!
+                                    : sub.name,
                                 style: const TextStyle(
                                   color: Color(0xFF0F172A),
                                   fontSize: 14,
@@ -732,7 +735,9 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen> {
                                 ),
                               ),
                               child: Text(
-                                '₹${sub.visitingCharge.toInt()} Visit',
+                                sub.bookNowEnabled
+                                    ? '₹${sub.visitingCharge.toInt()} Visiting'
+                                    : '₹${sub.visitingCharge.toInt()} Visit',
                                 style: const TextStyle(
                                   color: Color(0xFF1D4ED8),
                                   fontSize: 11.5,
@@ -871,7 +876,7 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen> {
                           elevation: 0,
                         ),
                         child: Text(
-                          'Instant Book (₹${sub.visitingCharge.toInt()})',
+                          '${AppTranslations.translate('Book Now')} (₹${sub.visitingCharge.toInt()} Visiting)',
                           style: const TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w700,
@@ -902,9 +907,9 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen> {
                             borderRadius: BorderRadius.circular(10),
                           ),
                         ),
-                        child: const Text(
-                          'Inspection',
-                          style: TextStyle(
+                        child: Text(
+                          AppTranslations.translate('Get a Quote'),
+                          style: const TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w700,
                           ),
@@ -913,6 +918,42 @@ class _ServiceDetailsScreenState extends State<ServiceDetailsScreen> {
                     ),
                 ],
               ),
+              if (sub.bookNowEnabled) ...[
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    const Icon(Icons.info_outline_rounded, size: 13, color: Color(0xFF1864E8)),
+                    const SizedBox(width: 5),
+                    Expanded(
+                      child: Text(
+                        AppTranslations.translate('Pay visiting charge now — additional work cost will be shared after expert visit'),
+                        style: const TextStyle(
+                          color: Color(0xFF1864E8),
+                          fontSize: 11,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Row(
+                  children: [
+                    const Icon(Icons.cancel_outlined, size: 12, color: Color(0xFFEF4444)),
+                    const SizedBox(width: 4),
+                    Expanded(
+                      child: Text(
+                        '${AppTranslations.translate('Visiting charge is non-refundable if you cancel after expert is assigned.')} (${AppTranslations.translate('Non-refundable')})',
+                        style: const TextStyle(
+                          color: Color(0xFFDC2626),
+                          fontSize: 10,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ],
           ),
         ),

@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'config/constants/app_constants.dart';
 import 'config/theme/app_theme.dart';
+import 'core/i18n/app_translations.dart';
 import 'core/network/api_client.dart';
 import 'core/services/pending_payment_recovery.dart';
 import 'core/services/pending_payment_store.dart';
@@ -27,8 +29,13 @@ void main() async {
   // Only the local session is needed to choose the first screen. This is a
   // small disk read and avoids keeping the native splash up for Firebase.
   try {
-    await UserSession.init();
-    await FibAuthService.instance.ensureLoaded();
+    // Independent disk reads: run concurrently instead of serially so the
+    // native splash is dismissed as early as possible.
+    await Future.wait<void>([
+      UserSession.init(),
+      FibAuthService.instance.ensureLoaded(),
+      AppTranslations.init(), // Initialize language preference
+    ]);
   } catch (e) {
     debugPrint('Session init error: $e');
   }
@@ -42,12 +49,11 @@ void main() async {
   // Firebase and push notifications are not needed to render the first frame.
   // Start them only after Flutter has painted so they can never delay startup.
   WidgetsBinding.instance.addPostFrameCallback((_) {
-    PushNotificationService().initialize(
-      navigatorKey: navigatorKey,
-      appState: appState,
-    ).catchError((e) {
-      debugPrint('PushNotificationService init error: $e');
-    });
+    PushNotificationService()
+        .initialize(navigatorKey: navigatorKey, appState: appState)
+        .catchError((e) {
+          debugPrint('PushNotificationService init error: $e');
+        });
     _offerPendingPaymentRecovery();
   });
 }
@@ -87,8 +93,10 @@ Future<void> _offerPendingPaymentRecovery() async {
           Icon(Icons.receipt_long_rounded, color: Color(0xFF1864E8), size: 28),
           SizedBox(width: 8),
           Expanded(
-            child: Text('Payment Pending',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
+            child: Text(
+              'Payment Pending',
+              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+            ),
           ),
         ],
       ),
@@ -107,16 +115,20 @@ Future<void> _offerPendingPaymentRecovery() async {
               color: const Color(0xFFF3F4F6),
               borderRadius: BorderRadius.circular(8),
             ),
-            child: Text('Payment ID: ${pending.paymentId}',
-                style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12)),
+            child: Text(
+              'Payment ID: ${pending.paymentId}',
+              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12),
+            ),
           ),
         ],
       ),
       actions: [
         TextButton(
           onPressed: () => Navigator.of(ctx).pop('dismiss'),
-          child: const Text('Contact Support',
-              style: TextStyle(fontWeight: FontWeight.bold)),
+          child: const Text(
+            'Contact Support',
+            style: TextStyle(fontWeight: FontWeight.bold),
+          ),
         ),
         ElevatedButton(
           onPressed: () => Navigator.of(ctx).pop('retry'),
@@ -131,13 +143,53 @@ Future<void> _offerPendingPaymentRecovery() async {
   );
 
   if (action == 'dismiss') {
+    final phoneDigits = AppConstants.supportPhone.replaceAll(RegExp(r'\D'), '');
+    final msg = Uri.encodeComponent(
+      'Hi Hipro Support, my payment of ₹${pending.amount.toInt()} was captured '
+      '(Payment ID: ${pending.paymentId}) but my $kindLabel is pending confirmation.',
+    );
+    final waUri = Uri.parse('https://wa.me/$phoneDigits?text=$msg');
+    try {
+      await launchUrl(waUri, mode: LaunchMode.externalApplication);
+    } catch (_) {}
     await PendingPaymentStore.clear();
     return;
   }
   if (action != 'retry') return;
 
+  if (!navigator.mounted) return;
+  showDialog<void>(
+    context: navigator.context,
+    barrierDismissible: false,
+    builder: (_) => const AlertDialog(
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.all(Radius.circular(16)),
+      ),
+      content: Row(
+        children: [
+          SizedBox(
+            width: 22,
+            height: 22,
+            child: CircularProgressIndicator(
+              strokeWidth: 2.5,
+              color: Color(0xFF1864E8),
+            ),
+          ),
+          SizedBox(width: 14),
+          Expanded(
+            child: Text(
+              'Confirming your payment...',
+              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+
   final result = await PendingPaymentRecovery.resubmit(pending);
   if (!navigator.mounted) return;
+  Navigator.of(navigator.context, rootNavigator: true).pop();
 
   await showDialog(
     context: navigator.context,
@@ -152,7 +204,10 @@ Future<void> _offerPendingPaymentRecovery() async {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(ctx).pop(),
-          child: const Text('Close', style: TextStyle(fontWeight: FontWeight.bold)),
+          child: const Text(
+            'Close',
+            style: TextStyle(fontWeight: FontWeight.bold),
+          ),
         ),
       ],
     ),

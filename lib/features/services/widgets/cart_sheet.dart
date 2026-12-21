@@ -402,7 +402,7 @@ class CartSheet extends StatelessWidget {
                               elevation: 0,
                             ),
                             child: Text(
-                              'Proceed to Instant Booking (₹${cart.totalAmount.toInt()}) →',
+                              'Proceed to Book Now (₹${cart.totalAmount.toInt()}) →',
                               style: const TextStyle(
                                 fontSize: 14,
                                 fontWeight: FontWeight.w700,

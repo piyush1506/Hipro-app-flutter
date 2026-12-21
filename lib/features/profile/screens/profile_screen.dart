@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
+import '../../../core/i18n/app_translations.dart';
 import '../../../core/session/user_session.dart';
 import '../../auth/screens/login_screen.dart';
 import '../../favorites/screens/favorites_screen.dart';
 import '../../notifications/screens/notifications_screen.dart';
 import '../../quotations/screens/quotation_screen.dart';
 
-class ProfileScreen extends StatelessWidget {
+class ProfileScreen extends StatefulWidget {
   const ProfileScreen({
     super.key,
     this.onSwitchTab,
@@ -14,6 +15,12 @@ class ProfileScreen extends StatelessWidget {
 
   final ValueChanged<int>? onSwitchTab;
   final VoidCallback? onOpenDrawer;
+
+  @override
+  State<ProfileScreen> createState() => _ProfileScreenState();
+}
+
+class _ProfileScreenState extends State<ProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
@@ -32,11 +39,11 @@ class ProfileScreen extends StatelessWidget {
         backgroundColor: Colors.white,
         elevation: 0,
         scrolledUnderElevation: 0,
-        leading: onOpenDrawer != null
+        leading: widget.onOpenDrawer != null
             ? IconButton(
                 icon: const Icon(Icons.menu_rounded, size: 24),
                 color: const Color(0xFF0F172A),
-                onPressed: onOpenDrawer,
+                onPressed: widget.onOpenDrawer,
               )
             : (Navigator.of(context).canPop()
                 ? IconButton(
@@ -227,8 +234,8 @@ class ProfileScreen extends StatelessWidget {
                     iconBgColor: accentBg,
                     label: 'My Bookings',
                     onTap: () {
-                      if (onSwitchTab != null) {
-                        onSwitchTab!(2);
+                      if (widget.onSwitchTab != null) {
+                        widget.onSwitchTab!(2);
                       } else {
                         Navigator.of(context).push(
                           MaterialPageRoute(
@@ -271,10 +278,26 @@ class ProfileScreen extends StatelessWidget {
                   const Divider(color: Color(0xFFF8FAFC), height: 1),
                   _buildMenuItem(
                     context: context,
+                    icon: Icons.language_rounded,
+                    iconColor: const Color(0xFF1864E8),
+                    iconBgColor: const Color(0xFFEFF6FF),
+                    label: AppTranslations.translate('Language'),
+                    trailing: Text(
+                      AppTranslations.isHindi ? 'हिंदी' : 'English',
+                      style: const TextStyle(
+                        color: Color(0xFF64748B),
+                        fontSize: 12,
+                      ),
+                    ),
+                    onTap: () => _showLanguageSelector(context),
+                  ),
+                  const Divider(color: Color(0xFFF8FAFC), height: 1),
+                  _buildMenuItem(
+                    context: context,
                     icon: Icons.help_outline_rounded,
                     iconColor: const Color(0xFF475569),
                     iconBgColor: const Color(0xFFF1F5F9),
-                    label: 'Help & Support',
+                    label: AppTranslations.translate('Help & Support'),
                     onTap: () {
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(
@@ -342,6 +365,76 @@ class ProfileScreen extends StatelessWidget {
                 ),
               ),
             ),
+
+            const SizedBox(height: 16),
+
+            // Need Help? Card (mockup screen #8)
+            Container(
+              decoration: BoxDecoration(
+                color: const Color(0xFFEFF6FF),
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: const Color(0xFFBFDBFE)),
+              ),
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(18),
+                  onTap: () {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Support helpline: 1800-HIPRO-HELP'),
+                      ),
+                    );
+                  },
+                  child: const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                    child: Row(
+                      children: [
+                        CircleAvatar(
+                          radius: 20,
+                          backgroundColor: Colors.white,
+                          child: Icon(
+                            Icons.support_agent_rounded,
+                            color: Color(0xFF1864E8),
+                            size: 22,
+                          ),
+                        ),
+                        SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Need Help?',
+                                style: TextStyle(
+                                  color: Color(0xFF0F172A),
+                                  fontSize: 14.5,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                              SizedBox(height: 2),
+                              Text(
+                                'Chat with our experts',
+                                style: TextStyle(
+                                  color: Color(0xFF1D4ED8),
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Icon(
+                          Icons.arrow_forward_rounded,
+                          color: Color(0xFF1864E8),
+                          size: 20,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
           ],
         ),
       ),
@@ -355,6 +448,7 @@ class ProfileScreen extends StatelessWidget {
     required VoidCallback onTap,
     Color iconColor = const Color(0xFF334155),
     Color iconBgColor = const Color(0xFFF8FAFC),
+    Widget? trailing,
   }) {
     return Material(
       color: Colors.transparent,
@@ -383,13 +477,75 @@ class ProfileScreen extends StatelessWidget {
                   ),
                 ),
               ),
-              const Icon(
-                Icons.chevron_right_rounded,
-                color: Color(0xFFCBD5E1),
-                size: 20,
-              ),
+              if (trailing != null) trailing,
+              if (trailing == null)
+                const Icon(
+                  Icons.chevron_right_rounded,
+                  color: Color(0xFFCBD5E1),
+                  size: 20,
+                ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+
+  void _showLanguageSelector(BuildContext context) {
+    showModalBottomSheet(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const SizedBox(height: 8),
+            Container(
+              width: 40,
+              height: 4,
+              decoration: BoxDecoration(
+                color: const Color(0xFFE2E8F0),
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            const SizedBox(height: 16),
+            const Text(
+              'Select Language',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+                color: Color(0xFF0F172A),
+              ),
+            ),
+            const SizedBox(height: 16),
+            ListTile(
+              leading: const Text('🇺🇸', style: TextStyle(fontSize: 24)),
+              title: const Text('English'),
+              trailing: !AppTranslations.isHindi
+                  ? const Icon(Icons.check, color: Color(0xFF1864E8))
+                  : null,
+              onTap: () async {
+                await AppTranslations.setLocale(const Locale('en'));
+                if (ctx.mounted) Navigator.pop(ctx);
+                if (context.mounted) setState(() {});
+              },
+            ),
+            ListTile(
+              leading: const Text('🇮🇳', style: TextStyle(fontSize: 24)),
+              title: const Text('हिंदी'),
+              trailing: AppTranslations.isHindi
+                  ? const Icon(Icons.check, color: Color(0xFF1864E8))
+                  : null,
+              onTap: () async {
+                await AppTranslations.setLocale(const Locale('hi'));
+                if (ctx.mounted) Navigator.pop(ctx);
+                if (context.mounted) setState(() {});
+              },
+            ),
+            const SizedBox(height: 16),
+          ],
         ),
       ),
     );

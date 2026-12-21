@@ -602,7 +602,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     const SizedBox(height: 6),
                     Text(
                       _isSignUp
-                          ? 'Join Hipro to book inspections & track orders'
+                          ? 'Join Hipro to book services & track orders'
                           : 'Sign in to access your services & active orders',
                       style: const TextStyle(
                         color: Color(0xFF64748B),

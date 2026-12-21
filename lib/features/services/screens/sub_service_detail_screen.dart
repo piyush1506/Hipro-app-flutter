@@ -143,7 +143,7 @@ class _SubServiceDetailScreenState extends State<SubServiceDetailScreen> {
                                       size: 18,
                                       color: Color.fromARGB(255, 65, 63, 68),
                                     ),
-                                    tooltip: 'Chat with Lead Engineer',
+                                    tooltip: 'Chat with Support',
                                     onPressed: () {
                                       ChatSheet.show(
                                         context,
@@ -313,8 +313,8 @@ class _SubServiceDetailScreenState extends State<SubServiceDetailScreen> {
                         padding: const EdgeInsets.all(16),
                         decoration: BoxDecoration(
                           color: const Color(0xFFEFF6FF),
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: const Color(0xFFDBEAFE)),
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(color: const Color(0xFFBFDBFE)),
                         ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -322,46 +322,47 @@ class _SubServiceDetailScreenState extends State<SubServiceDetailScreen> {
                             Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                const Row(
+                                Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Icon(Icons.monetization_on_outlined, color: Color(0xFF1D4ED8), size: 20),
-                                    SizedBox(width: 8),
-                                    Text(
-                                      'Visiting Charge',
+                                    const Text(
+                                      'Service Price',
                                       style: TextStyle(
-                                        color: Color(0xFF1E40AF),
-                                        fontSize: 14,
-                                        fontWeight: FontWeight.w700,
+                                        color: Color(0xFF1E3A8A),
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      'From ₹${subService.visitingCharge.toInt()}',
+                                      style: const TextStyle(
+                                        color: Color(0xFF0F172A),
+                                        fontSize: 22,
+                                        fontWeight: FontWeight.w900,
                                       ),
                                     ),
                                   ],
                                 ),
-                                Text(
-                                  '₹${subService.visitingCharge.toInt()}',
-                                  style: const TextStyle(
-                                    color: Color(0xFF1864E8),
-                                    fontSize: 19,
-                                    fontWeight: FontWeight.w900,
+                                Container(
+                                  padding: const EdgeInsets.all(8),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white,
+                                    shape: BoxShape.circle,
+                                    border: Border.all(color: const Color(0xFFDBEAFE)),
                                   ),
+                                  child: const Icon(Icons.info_outline_rounded, color: Color(0xFF1D4ED8), size: 18),
                                 ),
                               ],
                             ),
-                            const SizedBox(height: 10),
-                            const Row(
-                              children: [
-                                Icon(Icons.info_outline_rounded, color: Color(0xFFDC2626), size: 14),
-                                SizedBox(width: 6),
-                                Expanded(
-                                  child: Text(
-                                    'visiting charge is not refundale',
-                                    style: TextStyle(
-                                      color: Color(0xFFDC2626),
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ),
-                              ],
+                            const SizedBox(height: 8),
+                            const Text(
+                              'Visiting charge is non-refundable once confirmed.',
+                              style: TextStyle(
+                                color: Color(0xFF475569),
+                                fontSize: 12,
+                                fontWeight: FontWeight.w500,
+                              ),
                             ),
                           ],
                         ),
@@ -411,7 +412,7 @@ class _SubServiceDetailScreenState extends State<SubServiceDetailScreen> {
                       if (subService.checklist.isNotEmpty) ...[
                         const SizedBox(height: 22),
                         const Text(
-                          "What's Included in Inspection",
+                          "What's Included",
                           style: TextStyle(
                             color: Color(0xFF0F172A),
                             fontSize: 16,
@@ -540,7 +541,7 @@ class _SubServiceDetailScreenState extends State<SubServiceDetailScreen> {
                                     crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
                                       Text(
-                                        'Instant Booking',
+                                        'Book Now',
                                         style: TextStyle(
                                           color: Color(0xFF0F172A),
                                           fontSize: 14,
@@ -548,7 +549,7 @@ class _SubServiceDetailScreenState extends State<SubServiceDetailScreen> {
                                         ),
                                       ),
                                       Text(
-                                        'Select multiple services • Add to cart • Pay upfront visit fee',
+                                        'Choose one or more services • Pay the full price upfront',
                                         style: TextStyle(color: Color(0xFF64748B), fontSize: 11.5),
                                       ),
                                     ],
@@ -629,10 +630,11 @@ class _SubServiceDetailScreenState extends State<SubServiceDetailScreen> {
                         ),
                       ),
 
-                      const SizedBox(height: 12),
+                      if (!subService.bookNowEnabled) ...[
+                        const SizedBox(height: 12),
 
-                      // Option 2: Inspection Request Card
-                      Container(
+                        // Option 2: Inspection Request Card (shown only for quote-only services)
+                        Container(
                         padding: const EdgeInsets.all(14),
                         decoration: BoxDecoration(
                           color: const Color(0xFFF0FDF4),
@@ -658,7 +660,7 @@ class _SubServiceDetailScreenState extends State<SubServiceDetailScreen> {
                                     crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
                                       Text(
-                                        'Inspection Request',
+                                        'Get a Quote',
                                         style: TextStyle(
                                           color: Color(0xFF14532D),
                                           fontSize: 14,
@@ -666,7 +668,7 @@ class _SubServiceDetailScreenState extends State<SubServiceDetailScreen> {
                                         ),
                                       ),
                                       Text(
-                                        '1 engineer site visit • Assesses scope & BOM • Pay after quote',
+                                        '1 engineer visit • Checks the site and measures the work • Pay the work price after the quote',
                                         style: TextStyle(color: Color(0xFF15803D), fontSize: 11.5),
                                       ),
                                     ],
@@ -689,9 +691,9 @@ class _SubServiceDetailScreenState extends State<SubServiceDetailScreen> {
                                   );
                                 },
                                 icon: const Icon(Icons.calendar_month_outlined, size: 16),
-                                label: const Text(
-                                  'Request Engineer Inspection (Free)',
-                                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                                label: Text(
+                                  'Request a Quote (₹${subService.totalAmount.toInt()} visit fee)',
+                                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
                                 ),
                                 style: OutlinedButton.styleFrom(
                                   foregroundColor: const Color(0xFF16A34A),
@@ -705,6 +707,7 @@ class _SubServiceDetailScreenState extends State<SubServiceDetailScreen> {
                           ],
                         ),
                       ),
+                      ],
                     ],
                   ),
                 ),
@@ -742,7 +745,7 @@ class _SubServiceDetailScreenState extends State<SubServiceDetailScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           const Text(
-                            'Visiting Fee',
+                            'Price',
                             style: TextStyle(
                               color: Color(0xFF64748B),
                               fontSize: 10.5,
@@ -750,7 +753,7 @@ class _SubServiceDetailScreenState extends State<SubServiceDetailScreen> {
                             ),
                           ),
                           Text(
-                            '₹${subService.visitingCharge.toInt()}',
+                            '₹${subService.totalAmount.toInt()}',
                             style: const TextStyle(
                               color: Color(0xFF1864E8),
                               fontSize: 19,
@@ -844,7 +847,7 @@ class _SubServiceDetailScreenState extends State<SubServiceDetailScreen> {
                                 Icon(Icons.flash_on_rounded, size: 15),
                                 SizedBox(width: 3),
                                 Text(
-                                  'Instant Book',
+                                  'Book Now',
                                   style: TextStyle(
                                     fontSize: 13,
                                     fontWeight: FontWeight.w800,
@@ -855,10 +858,12 @@ class _SubServiceDetailScreenState extends State<SubServiceDetailScreen> {
                             ),
                           ),
                         ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          flex: 5,
-                          child: OutlinedButton(
+                        // Instant booking mode: show only Book Now details (no Get a Quote button)
+                        if (false) ...[
+                          const SizedBox(width: 8),
+                          Expanded(
+                            flex: 5,
+                            child: OutlinedButton(
                             onPressed: () {
                               Navigator.of(context).push(
                                 MaterialPageRoute(
@@ -885,7 +890,7 @@ class _SubServiceDetailScreenState extends State<SubServiceDetailScreen> {
                                 Icon(Icons.engineering_outlined, size: 15),
                                 SizedBox(width: 3),
                                 Text(
-                                  'Inspection',
+                                  'Get a Quote',
                                   style: TextStyle(
                                     fontSize: 13,
                                     fontWeight: FontWeight.w800,
@@ -896,6 +901,7 @@ class _SubServiceDetailScreenState extends State<SubServiceDetailScreen> {
                             ),
                           ),
                         ),
+                        ],
                       ] else ...[
                         if (subService.bookNowEnabled) const SizedBox(width: 8),
                         Expanded(
@@ -939,7 +945,7 @@ class _SubServiceDetailScreenState extends State<SubServiceDetailScreen> {
                                   subService.bookNowEnabled
                                       ? 'Book Service'
                                       : subService.getQuoteEnabled
-                                          ? 'Request Inspection'
+                                          ? 'Get a Quote'
                                           : 'Unavailable',
                                   style: const TextStyle(
                                     fontSize: 13.5,

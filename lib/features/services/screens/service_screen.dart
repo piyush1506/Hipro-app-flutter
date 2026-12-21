@@ -126,7 +126,7 @@ class _ServicesScreenState extends State<ServicesScreen>
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Emergency Instant Booking',
+                        'Book a Service Now',
                         style: TextStyle(
                           fontSize: 16.5,
                           fontWeight: FontWeight.w800,
@@ -134,7 +134,7 @@ class _ServicesScreenState extends State<ServicesScreen>
                         ),
                       ),
                       Text(
-                        'Select a service for priority on-demand visit',
+                        'Pick a service and book a visit',
                         style: TextStyle(
                           fontSize: 12,
                           color: Color(0xFF64748B),

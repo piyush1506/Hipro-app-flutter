@@ -48,9 +48,7 @@ class MainNavScreen extends StatefulWidget {
   static void switchToAdventure(BuildContext context, {int tabIndex = 0}) {
     if (tabIndex == 2) {
       Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => const EntMyBookingsScreen(),
-        ),
+        MaterialPageRoute<void>(builder: (_) => const EntMyBookingsScreen()),
       );
       return;
     }
@@ -88,10 +86,16 @@ class _MainNavScreenState extends State<MainNavScreen> {
 
   String _activePlatformMode = 'hipro';
 
+  /// Tabs that have been opened at least once. IndexedStack builds every
+  /// child eagerly, so without this the Services/Bookings/Profile screens
+  /// (and their API calls) all load at app open instead of on first tap.
+  final Set<int> _visitedTabs = <int>{};
+
   @override
   void initState() {
     super.initState();
     _currentIndex = widget.initialTab.clamp(0, 3);
+    _visitedTabs.add(_currentIndex);
     _bookingsSectionNotifier = ValueNotifier<int>(
       widget.initialSection.clamp(0, 2),
     );
@@ -113,10 +117,7 @@ class _MainNavScreenState extends State<MainNavScreen> {
         sectionNotifier: _bookingsSectionNotifier,
         onOpenDrawer: openDrawer,
       ),
-      ProfileScreen(
-        onSwitchTab: setTab,
-        onOpenDrawer: openDrawer,
-      ),
+      ProfileScreen(onSwitchTab: setTab, onOpenDrawer: openDrawer),
     ];
 
     _freshSecondaryScreens = [
@@ -140,25 +141,22 @@ class _MainNavScreenState extends State<MainNavScreen> {
     ];
 
     _adventureSecondaryScreens = [
-      DistrictHubScreen(
-        isRootTab: true,
-        onOpenDrawer: openDrawer,
-      ),
-      EntMyBookingsScreen(
-        isRootTab: true,
-        onOpenDrawer: openDrawer,
-      ),
-      ProfileScreen(
-        onSwitchTab: setTab,
-        onOpenDrawer: openDrawer,
-      ),
+      DistrictHubScreen(isRootTab: true, onOpenDrawer: openDrawer),
+      EntMyBookingsScreen(isRootTab: true, onOpenDrawer: openDrawer),
+      ProfileScreen(onSwitchTab: setTab, onOpenDrawer: openDrawer),
     ];
   }
 
   void _onPlatformModeUpdated() {
     final next = _platformModeNotifier.value;
     if (mounted && next != _activePlatformMode) {
-      setState(() => _activePlatformMode = next);
+      setState(() {
+        _activePlatformMode = next;
+        // Secondary screens belong to the previous mode: rebuild lazily again.
+        _visitedTabs
+          ..clear()
+          ..add(_currentIndex.clamp(0, 3));
+      });
     }
   }
 
@@ -175,6 +173,9 @@ class _MainNavScreenState extends State<MainNavScreen> {
     setState(() {
       _activePlatformMode = mode;
       _currentIndex = 0;
+      _visitedTabs
+        ..clear()
+        ..add(0);
     });
   }
 
@@ -229,7 +230,10 @@ class _MainNavScreenState extends State<MainNavScreen> {
       _bookingsSectionNotifier.value = section.clamp(0, 2);
     }
     if (_currentIndex == targetIndex) return;
-    setState(() => _currentIndex = targetIndex);
+    setState(() {
+      _currentIndex = targetIndex;
+      _visitedTabs.add(targetIndex);
+    });
   }
 
   static const List<_NavigationItem> _hiproItems = [
@@ -320,7 +324,13 @@ class _MainNavScreenState extends State<MainNavScreen> {
         drawer: AppDrawer(onSelectTab: setTab),
         body: IndexedStack(
           index: _currentIndex.clamp(0, screens.length - 1),
-          children: screens,
+          // Only tabs the user has actually opened are built; once visited a
+          // tab stays alive in the stack, so its state is preserved.
+          children: List<Widget>.generate(
+            screens.length,
+            (i) =>
+                _visitedTabs.contains(i) ? screens[i] : const SizedBox.shrink(),
+          ),
         ),
         backgroundColor: const Color(0xFFF8FAFC),
         bottomNavigationBar: Container(
@@ -392,9 +402,10 @@ class _ModernNavigationItemState extends State<_ModernNavigationItem>
       duration: const Duration(milliseconds: 150),
       reverseDuration: const Duration(milliseconds: 200),
     );
-    _scaleAnim = Tween<double>(begin: 1.0, end: 0.85).animate(
-      CurvedAnimation(parent: _controller, curve: Curves.easeOut),
-    );
+    _scaleAnim = Tween<double>(
+      begin: 1.0,
+      end: 0.85,
+    ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOut));
   }
 
   @override
@@ -425,10 +436,7 @@ class _ModernNavigationItemState extends State<_ModernNavigationItem>
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 200),
               curve: Curves.easeOutCubic,
-              padding: const EdgeInsets.symmetric(
-                horizontal: 14,
-                vertical: 6,
-              ),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
               decoration: BoxDecoration(
                 color: widget.selected
                     ? widget.activeColor.withValues(alpha: 0.10)
@@ -447,7 +455,9 @@ class _ModernNavigationItemState extends State<_ModernNavigationItem>
                           : widget.item.icon,
                       key: ValueKey(widget.selected),
                       size: 21,
-                      color: widget.selected ? widget.activeColor : inactiveColor,
+                      color: widget.selected
+                          ? widget.activeColor
+                          : inactiveColor,
                     ),
                   ),
                   const SizedBox(height: 3),
@@ -456,10 +466,13 @@ class _ModernNavigationItemState extends State<_ModernNavigationItem>
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      color: widget.selected ? widget.activeColor : inactiveColor,
+                      color: widget.selected
+                          ? widget.activeColor
+                          : inactiveColor,
                       fontSize: 10.5,
-                      fontWeight:
-                          widget.selected ? FontWeight.w700 : FontWeight.w500,
+                      fontWeight: widget.selected
+                          ? FontWeight.w700
+                          : FontWeight.w500,
                       letterSpacing: -0.1,
                     ),
                   ),

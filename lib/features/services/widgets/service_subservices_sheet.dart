@@ -2,6 +2,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:shimmer/shimmer.dart';
 
+import '../../../core/i18n/app_translations.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/session/user_session.dart';
 import '../../../core/services/activity_tracker.dart';
@@ -17,18 +18,22 @@ enum BookingMode { instant, quotable }
 
 class ServiceSubservicesSheet extends StatefulWidget {
   final ServiceItem service;
-  final BookingMode initialMode;
+
+  /// The flow the caller wants to open on. It is a hint: when the service
+  /// does not support that flow the sheet falls back to one it does, so the
+  /// list is never empty on open.
+  final BookingMode? initialMode;
 
   const ServiceSubservicesSheet({
     super.key,
     required this.service,
-    this.initialMode = BookingMode.quotable,
+    this.initialMode,
   });
 
   static Future<void> show(
     BuildContext context, {
     required ServiceItem service,
-    BookingMode initialMode = BookingMode.quotable,
+    BookingMode? initialMode,
   }) {
     return showModalBottomSheet<void>(
       context: context,
@@ -48,21 +53,46 @@ class ServiceSubservicesSheet extends StatefulWidget {
 }
 
 class _ServiceSubservicesSheetState extends State<ServiceSubservicesSheet> {
-  // Default flow: engineer inspection request. Instant booking is opt-in
-  // through the emergency banner shown at the top of the sheet.
-  BookingMode _mode = BookingMode.quotable;
+  BookingMode? _modeOverride;
   late ServiceItem _currentService;
   bool _isLoadingSubs = false;
+
+  /// The flow currently shown. A choice made in the chooser always wins, even
+  /// when the service does not support it, so the user can see why the list
+  /// is empty and switch back. Otherwise the flow is the one this service
+  /// supports best.
+  BookingMode get _mode {
+    final subs = _currentService.subServices.where((s) => s.isActive).toList();
+    final supportsInstant = subs.any((s) => s.bookNowEnabled);
+    final supportsQuote = subs.any((s) => s.getQuoteEnabled);
+
+    if (_modeOverride != null) return _modeOverride!;
+
+    final hint = widget.initialMode;
+    if (hint != null) {
+      if (hint == BookingMode.instant && supportsInstant) return hint;
+      if (hint == BookingMode.quotable && supportsQuote) return hint;
+    }
+
+    if (!supportsInstant && supportsQuote) return BookingMode.quotable;
+    if (!supportsQuote && supportsInstant) return BookingMode.instant;
+
+    final instantCount = subs.where((s) => s.bookNowEnabled).length;
+    final quoteCount = subs.where((s) => s.getQuoteEnabled).length;
+    return instantCount >= quoteCount ? BookingMode.instant : BookingMode.quotable;
+  }
 
   @override
   void initState() {
     super.initState();
-    _mode = widget.initialMode;
     _currentService = widget.service;
     ActivityTracker.instance.trackServiceExploration(
       serviceId: widget.service.id,
       serviceName: widget.service.name,
-      metadata: {'sheet': 'ServiceSubservicesSheet', 'mode': _mode.toString()},
+      metadata: {
+        'sheet': 'ServiceSubservicesSheet',
+        'mode': _mode.toString()
+      },
     );
 
     if (_currentService.subServices.isEmpty) {
@@ -205,8 +235,8 @@ class _ServiceSubservicesSheetState extends State<ServiceSubservicesSheet> {
                         _currentService.shortDescription.isNotEmpty
                             ? _currentService.shortDescription
                             : _mode == BookingMode.instant
-                                ? 'Select a sub-service for instant booking'
-                                : 'Select a sub-service to request an engineer inspection',
+                                ? 'Pick a service to book now — a specialist does the work and you pay in full upfront'
+                                : 'Pick a service to get a quote — an engineer visits first to check the work needed',
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
@@ -265,8 +295,9 @@ class _ServiceSubservicesSheetState extends State<ServiceSubservicesSheet> {
             ),
           ),
 
-          // Emergency shortcut: opt-in instant booking
-          _buildEmergencyBanner(),
+          // The two ways a customer can get the work done. The choice is
+          // always on screen, so the list below never changes behind their back.
+          _buildBookingModeChooser(),
 
           const SizedBox(height: 12),
 
@@ -359,7 +390,7 @@ class _ServiceSubservicesSheetState extends State<ServiceSubservicesSheet> {
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              '₹${cart.totalAmount.toInt()} Total Fee',
+                              '₹${cart.totalAmount.toInt()} Total Price',
                               style: const TextStyle(
                                 color: Color(0xFF0F172A),
                                 fontSize: 17,
@@ -398,107 +429,122 @@ class _ServiceSubservicesSheetState extends State<ServiceSubservicesSheet> {
     );
   }
 
-  // Emergency shortcut banner. Default flow stays on inspection request;
-  // tapping the banner opts the user into instant booking.
-  Widget _buildEmergencyBanner() {
-    final isInstant = _mode == BookingMode.instant;
+  // The two ways a customer can get a service done. Book Now sends the
+  // tradesperson and is paid in full upfront. Get a Quote sends an engineer to
+  // assess the work first, and only the visit fee is paid upfront.
+  Widget _buildBookingModeChooser() {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(16),
-          onTap: () {
-            setState(() {
-              _mode = isInstant ? BookingMode.quotable : BookingMode.instant;
-            });
-          },
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 220),
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            decoration: BoxDecoration(
-              color: isInstant ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(
-                color: isInstant ? const Color(0xFF0F172A) : const Color(0xFFE2E8F0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'How do you want to get this done?',
+            style: TextStyle(
+              color: Color(0xFF0F172A),
+              fontSize: 13.5,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: _buildModeTile(
+                  mode: BookingMode.instant,
+                  title: AppTranslations.tr('Book Now'),
+                  subtitle: AppTranslations.isHindi
+                      ? 'विशेषज्ञ आकर काम करते हैं। आप अभी पूरा भुगतान करते हैं।'
+                      : 'A specialist comes and does the work. You pay the full price now.',
+                  icon: Icons.bolt_rounded,
+                ),
               ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _buildModeTile(
+                  mode: BookingMode.quotable,
+                  title: AppTranslations.tr('Get a Quote'),
+                  subtitle: AppTranslations.isHindi
+                      ? 'इंजीनियर विज़िट कर काम देखते हैं और आपको कोट भेजते हैं।'
+                      : 'An engineer visits, checks the work needed and sends you a quote.',
+                  icon: Icons.engineering_outlined,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildModeTile({
+    required BookingMode mode,
+    required String title,
+    required String subtitle,
+    required IconData icon,
+  }) {
+    final selected = _mode == mode;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: () {
+          if (selected) return;
+          setState(() => _modeOverride = mode);
+        },
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+          decoration: BoxDecoration(
+            color: selected ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: selected ? const Color(0xFF0F172A) : const Color(0xFFE2E8F0),
+              width: selected ? 1.5 : 1,
             ),
-            child: Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: isInstant
-                        ? Colors.white.withValues(alpha: 0.15)
-                        : const Color(0xFFF1F5F9),
-                    borderRadius: BorderRadius.circular(10),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(
+                    icon,
+                    size: 16,
+                    color: selected ? Colors.white : const Color(0xFF0F172A),
                   ),
-                  child: Icon(
-                    isInstant ? Icons.bolt_rounded : Icons.flash_on_rounded,
-                    size: 20,
-                    color: isInstant ? Colors.white : const Color(0xFF0F172A),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      title,
+                      style: TextStyle(
+                        color: selected ? Colors.white : const Color(0xFF0F172A),
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
                   ),
+                  if (selected)
+                    const Icon(
+                      Icons.check_circle_rounded,
+                      size: 15,
+                      color: Colors.white,
+                    ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                subtitle,
+                style: TextStyle(
+                  color: selected
+                      ? Colors.white.withValues(alpha: 0.85)
+                      : const Color(0xFF64748B),
+                  fontSize: 11.5,
+                  height: 1.3,
                 ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        isInstant ? 'Instant Booking Mode' : 'Have an emergency?',
-                        style: TextStyle(
-                          color: isInstant ? Colors.white : const Color(0xFF0F172A),
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        isInstant
-                            ? 'Tap here to switch back to inspection request'
-                            : 'Skip the wait — book an instant service now',
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: isInstant
-                              ? Colors.white.withValues(alpha: 0.8)
-                              : const Color(0xFF64748B),
-                          fontSize: 11.5,
-                          height: 1.25,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: isInstant ? Colors.white : const Color(0xFFE11D48),
-                    borderRadius: BorderRadius.circular(9),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        isInstant ? 'Switch' : 'Book Instant',
-                        style: TextStyle(
-                          color: isInstant ? const Color(0xFF0F172A) : Colors.white,
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const SizedBox(width: 3),
-                      Icon(
-                        isInstant ? Icons.swap_horiz_rounded : Icons.arrow_forward_rounded,
-                        size: 14,
-                        color: isInstant ? const Color(0xFF0F172A) : Colors.white,
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),
@@ -523,7 +569,7 @@ class _ServiceSubservicesSheetState extends State<ServiceSubservicesSheet> {
             if (!sub.bookNowEnabled) {
               AppToast.show(
                 context,
-                message: '${sub.name} is only available for Inspection Request.',
+                message: '${sub.name} is only available for Get a Quote.',
               );
               return;
             }
@@ -540,7 +586,7 @@ class _ServiceSubservicesSheetState extends State<ServiceSubservicesSheet> {
             if (!sub.getQuoteEnabled) {
               AppToast.show(
                 context,
-                message: '${sub.name} is only available for Instant Booking.',
+                message: '${sub.name} is only available for Book Now.',
               );
               return;
             }
@@ -628,7 +674,7 @@ class _ServiceSubservicesSheetState extends State<ServiceSubservicesSheet> {
                   children: [
                     // Subservice Title (Full width available, never hidden by button!)
                     Text(
-                      sub.name,
+                      AppTranslations.serviceTitle(sub.name, sub.titleHi),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
@@ -659,8 +705,8 @@ class _ServiceSubservicesSheetState extends State<ServiceSubservicesSheet> {
                           ),
                           child: Text(
                             _mode == BookingMode.instant
-                                ? '₹${sub.visitingCharge.toInt()} Visit Fee'
-                                : 'Site Inspection',
+                                ? '₹${sub.visitingCharge.toInt()} Work Price'
+                                : 'Engineer Visit',
                             style: const TextStyle(
                               color: Color(0xFF475569),
                               fontSize: 11,
@@ -677,7 +723,7 @@ class _ServiceSubservicesSheetState extends State<ServiceSubservicesSheet> {
                               if (!sub.bookNowEnabled) {
                                 AppToast.show(
                                   context,
-                                  message: '${sub.name} is not available for instant booking.',
+                                  message: '${sub.name} is not available to book now.',
                                 );
                                 return;
                               }
@@ -773,7 +819,7 @@ class _ServiceSubservicesSheetState extends State<ServiceSubservicesSheet> {
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 Text(
-                                  'Request',
+                                  'Get Quote',
                                   style: TextStyle(
                                     color: Colors.white,
                                     fontSize: 12,
@@ -826,8 +872,8 @@ class _ServiceSubservicesSheetState extends State<ServiceSubservicesSheet> {
             const SizedBox(height: 16),
             Text(
               isInstant
-                  ? 'No Instant Booking Available'
-                  : 'No Inspection Request Available',
+                  ? 'Book Now Not Available Here'
+                  : 'Get a Quote Not Available Here',
               style: const TextStyle(
                 fontSize: 16,
                 fontWeight: FontWeight.w700,
@@ -837,8 +883,8 @@ class _ServiceSubservicesSheetState extends State<ServiceSubservicesSheet> {
             const SizedBox(height: 6),
             Text(
               isInstant
-                  ? 'Sub-services in this category require an on-site engineer inspection.'
-                  : 'Sub-services in this category are available for instant on-demand visits.',
+                  ? 'Services in this category need an engineer visit first, so a specialist can confirm the work and the price.'
+                  : 'Services in this category can be booked directly — a specialist comes and does the work.',
               textAlign: TextAlign.center,
               style: const TextStyle(
                 fontSize: 13,
@@ -850,7 +896,8 @@ class _ServiceSubservicesSheetState extends State<ServiceSubservicesSheet> {
             TextButton.icon(
               onPressed: () {
                 setState(() {
-                  _mode = isInstant ? BookingMode.quotable : BookingMode.instant;
+                  _modeOverride =
+                      isInstant ? BookingMode.quotable : BookingMode.instant;
                 });
               },
               icon: Icon(
@@ -858,7 +905,7 @@ class _ServiceSubservicesSheetState extends State<ServiceSubservicesSheet> {
                 size: 16,
               ),
               label: Text(
-                isInstant ? 'Switch to Inspection Request' : 'Switch to Instant Booking',
+                isInstant ? 'Switch to Get a Quote' : 'Switch to Book Now',
                 style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
               ),
               style: TextButton.styleFrom(
@@ -881,7 +928,7 @@ class _ServiceSubservicesSheetState extends State<ServiceSubservicesSheet> {
             const Icon(Icons.build_circle_outlined, size: 44, color: Color(0xFF94A3B8)),
             const SizedBox(height: 12),
             const Text(
-              'Standard Site Inspection',
+              'Standard Engineer Visit',
               style: TextStyle(
                 fontSize: 16,
                 fontWeight: FontWeight.w700,
@@ -890,7 +937,7 @@ class _ServiceSubservicesSheetState extends State<ServiceSubservicesSheet> {
             ),
             const SizedBox(height: 6),
             const Text(
-              'A senior engineer will visit your property for complete on-site inspection.',
+              'A senior engineer will visit your property to check the work needed and prepare a quote.',
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 12.5, color: Color(0xFF64748B)),
             ),
@@ -910,7 +957,7 @@ class _ServiceSubservicesSheetState extends State<ServiceSubservicesSheet> {
                 foregroundColor: Colors.white,
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
               ),
-              child: const Text('Book Standard Inspection →'),
+              child: const Text('Request a Site Visit →'),
             ),
           ],
         ),

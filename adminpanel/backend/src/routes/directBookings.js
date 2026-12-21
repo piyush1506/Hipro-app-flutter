@@ -276,6 +276,22 @@ router.post('/', authenticate, async (req, res) => {
       });
     }
 
+    // Idempotency: if a booking was already created for this payment ID, return it
+    // instead of creating duplicates or failing on retries.
+    const existingBookings = await prisma.directBooking.findMany({
+      where: { razorpayPaymentId },
+      include: { service: true, subService: true }
+    });
+    if (existingBookings.length > 0) {
+      return res.status(200).json({
+        success: true,
+        message: 'Direct booking already confirmed',
+        booking: existingBookings[0],
+        bookings: existingBookings,
+        bookingNumber: existingBookings.map(b => b.bookingNumber).join(', ')
+      });
+    }
+
     // Verify Razorpay payment signature strictly on the server
     const keySecret = process.env.RAZORPAY_KEY_SECRET;
     let paymentVerified = false;

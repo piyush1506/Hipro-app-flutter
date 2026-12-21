@@ -203,6 +203,7 @@ class HiproPaymentService {
     String? bookingNumber,
     String? paymentOption,
     String? couponCode,
+    String? subServiceId,
   }) async {
     try {
       final res = await ApiClient().dio.post(
@@ -215,6 +216,7 @@ class HiproPaymentService {
           if (bookingNumber != null && bookingNumber.isNotEmpty) 'bookingNumber': bookingNumber,
           if (paymentOption != null && paymentOption.isNotEmpty) 'paymentOption': paymentOption,
           if (couponCode != null && couponCode.isNotEmpty) 'couponCode': couponCode,
+          if (subServiceId != null && subServiceId.isNotEmpty) 'subServiceId': subServiceId,
         },
       );
 

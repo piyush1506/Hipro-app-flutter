@@ -3,6 +3,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:intl/intl.dart';
 import 'package:razorpay_flutter/razorpay_flutter.dart';
 
+import '../../../core/i18n/app_translations.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/services/hipro_payment_service.dart';
 import '../../../core/services/pending_payment_store.dart';
@@ -49,8 +50,9 @@ class DirectBookingSheet extends StatefulWidget {
       if (!subService.bookNowEnabled) {
         AppToast.show(
           context,
-          title: 'Instant Booking Unavailable',
-          message: '${subService.name} is not available for Instant Booking. Please request a quote.',
+          title: 'Not Available for Book Now',
+          message:
+              '${subService.name} is not available for Book Now. You can request a quote instead and an engineer will assess the work first.',
           actionLabel: 'Get Quote',
           onAction: () {
             Navigator.of(context).push(
@@ -552,8 +554,8 @@ class _DirectBookingSheetState extends State<DirectBookingSheet> {
       city: bookingCity,
       merchantName: 'Hipro',
       description: _isCart
-          ? '${_items.length} Services Instant Booking'
-          : '${_subService?.name ?? "Service"} - Visiting Charge',
+          ? '${_items.length} Services - Book Now'
+          : '${_subService?.name ?? "Service"} - Work Price',
       prefillName: name,
       prefillPhone: phone,
       prefillEmail: email,
@@ -635,6 +637,10 @@ class _DirectBookingSheetState extends State<DirectBookingSheet> {
             })
         .toList();
 
+    final resolvedCity = _cityController.text.trim().isNotEmpty
+        ? _cityController.text.trim()
+        : UserSession().selectedCity;
+
     return {
       'subServiceId': subId,
       'subServiceIds': subIds,
@@ -643,7 +649,7 @@ class _DirectBookingSheetState extends State<DirectBookingSheet> {
       'customerName': _nameController.text.trim(),
       'customerPhone': _phoneController.text.trim(),
       'customerAddress': _addressController.text.trim(),
-      'city': _cityController.text.trim(),
+      'city': resolvedCity,
       'pincode': '',
       'landmark': _landmarkController.text.trim(),
       'latitude': _latitude,
@@ -652,8 +658,8 @@ class _DirectBookingSheetState extends State<DirectBookingSheet> {
       'scheduledSlot': _selectedSlot,
       'customFieldAnswers': _customAnswers,
       'notes': _isCart
-          ? 'Multi-service instant booking via Cart'
-          : 'Instant Booking via Hipro Mobile App',
+          ? 'Multi-service booking via Cart'
+          : 'Book Now via Hipro Mobile App',
       'razorpayPaymentId': paymentId,
       'razorpayOrderId': orderId,
       'razorpaySignature': signature,
@@ -682,11 +688,21 @@ class _DirectBookingSheetState extends State<DirectBookingSheet> {
       });
 
       String bookingNum = '';
+      String specialistName = '';
+      String specialistRole = '';
+      double? specialistRating;
       if (res.data != null) {
+        final booking = res.data['booking'];
         if (res.data['bookingNumber'] != null) {
           bookingNum = res.data['bookingNumber'].toString();
-        } else if (res.data['booking'] != null) {
-          bookingNum = res.data['booking']['bookingNumber'] ?? bookingNum;
+        } else if (booking != null) {
+          bookingNum = booking['bookingNumber'] ?? bookingNum;
+        }
+        if (booking != null) {
+          specialistName = (booking['technicianName'] ?? '').toString().trim();
+          specialistRole = (booking['technicianRole'] ?? '').toString().trim();
+          final rating = booking['technicianRating'];
+          if (rating is num) specialistRating = rating.toDouble();
         }
       }
 
@@ -708,6 +724,9 @@ class _DirectBookingSheetState extends State<DirectBookingSheet> {
             scheduledDate: DateFormat('EEE, dd MMM yyyy').format(_selectedDate),
             scheduledSlot: _selectedSlot,
             address: '${_addressController.text.trim()}, ${_cityController.text.trim()}',
+            specialistName: specialistName,
+            specialistRole: specialistRole,
+            specialistRating: specialistRating,
           ),
         ),
       );
@@ -882,19 +901,23 @@ class _DirectBookingSheetState extends State<DirectBookingSheet> {
   String _getStepTitle() {
     switch (_currentStep) {
       case 0:
-        return 'Date & Time Slot';
+        return AppTranslations.translate('Date & Time Slot');
       case 1:
-        return 'Service Address';
+        return AppTranslations.translate('Service Address');
       case 2:
-        return 'Review & Confirm';
+        return AppTranslations.translate('Review & Confirm');
       default:
-        return 'Instant Booking';
+        return AppTranslations.translate('Book Now');
     }
   }
 
   // --- Visual Step Progress Bar ---
   Widget _buildStepProgressBar() {
-    final steps = ['Schedule', 'Address', 'Confirm'];
+    final steps = [
+      AppTranslations.translate('Date & Time'),
+      AppTranslations.translate('Address'),
+      AppTranslations.translate('Review & Pay'),
+    ];
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
@@ -1098,7 +1121,9 @@ class _DirectBookingSheetState extends State<DirectBookingSheet> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        sub.name,
+                        AppTranslations.isHindi && sub.titleHi != null && sub.titleHi!.isNotEmpty
+                            ? sub.titleHi!
+                            : sub.name,
                         style: const TextStyle(
                           color: Color(0xFF0F172A),
                           fontSize: 16,
@@ -1125,7 +1150,7 @@ class _DirectBookingSheetState extends State<DirectBookingSheet> {
                     border: Border.all(color: const Color(0xFFDBEAFE)),
                   ),
                   child: Text(
-                    '₹${_visitingCharge.toInt()} Visit Fee',
+                    '₹${_visitingCharge.toInt()} Work Price',
                     style: const TextStyle(
                       color: Color(0xFF1D4ED8),
                       fontSize: 12,
@@ -1148,14 +1173,14 @@ class _DirectBookingSheetState extends State<DirectBookingSheet> {
             borderRadius: BorderRadius.circular(10),
             border: Border.all(color: const Color(0xFFDBEAFE)),
           ),
-          child: const Row(
+          child: Row(
             children: [
-              Icon(Icons.verified_outlined, size: 16, color: Color(0xFF1D4ED8)),
-              SizedBox(width: 8),
+              const Icon(Icons.info_outline_rounded, size: 16, color: Color(0xFF1D4ED8)),
+              const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  'Pre-paid visit fee covers technician inspection & diagnosis.',
-                  style: TextStyle(
+                  AppTranslations.translate('You pay the visiting charge now. Any additional work cost will be shared after expert assessment.'),
+                  style: const TextStyle(
                     color: Color(0xFF1D4ED8),
                     fontSize: 11.5,
                     fontWeight: FontWeight.w600,
@@ -1169,7 +1194,7 @@ class _DirectBookingSheetState extends State<DirectBookingSheet> {
         const SizedBox(height: 22),
 
         // Date Selection
-        _buildSectionHeader('Select Inspection Date', 'Choose preferred date for technician visit'),
+        _buildSectionHeader('Choose Visit Date', 'Pick the date that works for you'),
         const SizedBox(height: 10),
         _buildDatePicker(),
 
@@ -1183,7 +1208,7 @@ class _DirectBookingSheetState extends State<DirectBookingSheet> {
         // Dynamic Questions (if any configured for this subservice)
         if (!_isCart && sub != null && sub.requiredFields.isNotEmpty) ...[
           const SizedBox(height: 24),
-          _buildSectionHeader('Service Details', 'Please answer these questions for accurate diagnosis'),
+          _buildSectionHeader('Work Details', 'Tell us what needs to be done so the specialist arrives prepared'),
           const SizedBox(height: 10),
           ..._buildDynamicFields(),
         ],
@@ -1478,7 +1503,7 @@ class _DirectBookingSheetState extends State<DirectBookingSheet> {
         const SizedBox(height: 22),
 
         // Contact Information
-        _buildSectionHeader('Contact Information', 'Technician will call this number before arrival'),
+        _buildSectionHeader('Contact Information', 'The specialist will call this number before arrival'),
         const SizedBox(height: 10),
         Row(
           children: [
@@ -1504,7 +1529,7 @@ class _DirectBookingSheetState extends State<DirectBookingSheet> {
         const SizedBox(height: 22),
 
         // Service Address Details
-        _buildSectionHeader('Inspection Location Address', 'Where does the technician need to visit?'),
+        _buildSectionHeader('Visit Address', 'Where should the specialist do the work?'),
         const SizedBox(height: 10),
         TextField(
           controller: _addressController,
@@ -1903,7 +1928,7 @@ class _DirectBookingSheetState extends State<DirectBookingSheet> {
                     children: [
                       Expanded(
                         child: Text(
-                          '${it.name} Visiting Fee',
+                          '${it.name} Price',
                           style: const TextStyle(color: Color(0xFF475569), fontSize: 13, fontWeight: FontWeight.w600),
                         ),
                       ),
@@ -1921,7 +1946,7 @@ class _DirectBookingSheetState extends State<DirectBookingSheet> {
                   children: [
                     Expanded(
                       child: Text(
-                        '${_subService?.name ?? "Service"} Visiting Fee',
+                        '${_subService?.name ?? "Service"} Price',
                         style: const TextStyle(color: Color(0xFF475569), fontSize: 13, fontWeight: FontWeight.w600),
                       ),
                     ),
@@ -1995,7 +2020,7 @@ class _DirectBookingSheetState extends State<DirectBookingSheet> {
                 children: [
                   const Expanded(
                     child: Text(
-                      'Total Amount Payable',
+                      'Total Payable Now',
                       style: TextStyle(
                         color: Color(0xFF0F172A),
                         fontSize: 15,
@@ -2021,6 +2046,24 @@ class _DirectBookingSheetState extends State<DirectBookingSheet> {
                       color: Color(0xFF1864E8),
                       fontSize: 19,
                       fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              const Row(
+                children: [
+                  Icon(Icons.check_circle_rounded, size: 14, color: Color(0xFF059669)),
+                  SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      'Visiting charge paid now. Final cost depends on work scope — expert will share details after assessment.',
+                      style: TextStyle(
+                        color: Color(0xFF065F46),
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        height: 1.3,
+                      ),
                     ),
                   ),
                 ],
@@ -2137,11 +2180,11 @@ class _DirectBookingSheetState extends State<DirectBookingSheet> {
     }
     switch (_currentStep) {
       case 0:
-        return 'Continue to Address →';
+        return '${AppTranslations.translate('Continue to Address →')}';
       case 1:
-        return 'Review Booking Summary →';
+        return '${AppTranslations.translate('Review & Pay →')}';
       case 2:
-        return 'Pay & Book Now (₹${_totalPayableAmount.toInt()}) →';
+        return '${AppTranslations.translate('Pay')} ₹${_totalPayableAmount.toInt()} ${AppTranslations.translate('& Book Now →')}';
       default:
         return 'Continue →';
     }

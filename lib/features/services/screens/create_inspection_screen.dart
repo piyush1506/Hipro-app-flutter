@@ -56,6 +56,7 @@ class _CreateInspectionScreenState extends State<CreateInspectionScreen> {
   final TextEditingController _addressController = TextEditingController();
   late final TextEditingController _cityController;
   String _preferredTime = 'Morning (09:00 AM - 12:00 PM)';
+  DateTime _preferredDate = DateTime.now().add(const Duration(days: 1));
 
   // Inspection payment state
   final HiproPaymentService _paymentService = HiproPaymentService();
@@ -737,7 +738,7 @@ class _CreateInspectionScreenState extends State<CreateInspectionScreen> {
                     ),
                     const SizedBox(height: 8),
                     const Text(
-                      'Technicians need your contact number to coordinate site inspection.',
+                      'The engineer needs your contact number to arrange the site visit.',
                       style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
                     ),
                     const SizedBox(height: 16),
@@ -802,7 +803,7 @@ class _CreateInspectionScreenState extends State<CreateInspectionScreen> {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
         title: const Text('Sign in to continue'),
         content: const Text(
-          'Please sign in to pay the inspection visit fee and confirm your booking.',
+          'Please sign in to pay the engineer visit fee and confirm your booking.',
         ),
         actions: [
           TextButton(
@@ -855,7 +856,7 @@ class _CreateInspectionScreenState extends State<CreateInspectionScreen> {
     if (city == null) {
       _showPaymentError(
         _supportedCities.isEmpty
-            ? 'Please enter the city where the inspection is required.'
+            ? 'Please enter the city where the visit is required.'
             : 'Please enter a serviceable city (${_supportedCities.join(', ')}).',
       );
       return;
@@ -895,7 +896,7 @@ class _CreateInspectionScreenState extends State<CreateInspectionScreen> {
       paymentType: 'INSPECTION',
       subServiceId: _selectedSubServiceId,
       merchantName: 'Hipro',
-      description: '${_selectedSubService ?? 'Inspection'} - Inspection Visit Fee',
+      description: '${_selectedSubService ?? 'Service Visit'} - Engineer Visit Fee',
       prefillName: session.name ?? '',
       prefillPhone: phone,
       prefillEmail: email,
@@ -985,6 +986,7 @@ class _CreateInspectionScreenState extends State<CreateInspectionScreen> {
       paymentId: paymentId,
       orderId: response.orderId,
       signature: response.signature,
+      subServiceId: _selectedSubServiceId,
     );
 
     if (!verifyResult.verified) {
@@ -1026,7 +1028,7 @@ class _CreateInspectionScreenState extends State<CreateInspectionScreen> {
       'address': fullAddress,
       'location': cityText.isNotEmpty ? cityText : fullAddress,
       'city': cityText.isNotEmpty ? cityText : UserSession().selectedCity,
-      'preferredDate': DateTime.now().toIso8601String().split('T')[0],
+      'preferredDate': _preferredDate.toIso8601String().split('T')[0],
       'preferredTime': _preferredTime,
       'customerName': UserSession().name,
       'customerPhone': UserSession().phone,
@@ -1066,6 +1068,7 @@ class _CreateInspectionScreenState extends State<CreateInspectionScreen> {
       paymentId: pending.paymentId,
       orderId: pending.orderId,
       signature: pending.signature,
+      subServiceId: _selectedSubServiceId,
     );
 
     if (!verifyResult.verified) {
@@ -1166,7 +1169,7 @@ class _CreateInspectionScreenState extends State<CreateInspectionScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text(
-              'Your payment was processed, but the inspection request could not be recorded by the server.',
+              'Your payment was processed, but the site visit request could not be recorded by the server.',
               style: TextStyle(fontSize: 14, height: 1.4),
             ),
             const SizedBox(height: 12),
@@ -1192,7 +1195,7 @@ class _CreateInspectionScreenState extends State<CreateInspectionScreen> {
             ),
             const SizedBox(height: 12),
             const Text(
-              'Retry now to submit your inspection request using the payment you already made. If it still fails, please contact Hipro support with this Payment ID.',
+              'Retry now to submit your site visit request using the payment you already made. If it still fails, please contact Hipro support with this Payment ID.',
               style: TextStyle(fontSize: 12, color: Color(0xFF6B7280)),
             ),
           ],
@@ -1258,11 +1261,11 @@ class _CreateInspectionScreenState extends State<CreateInspectionScreen> {
             },
           ),
         title: const Text(
-          'Create Inspection',
+          'Inspection & Quote',
           style: TextStyle(
             color: Color(0xFF0F172A),
             fontSize: 18,
-            fontWeight: FontWeight.w700,
+            fontWeight: FontWeight.w800,
           ),
         ),
         centerTitle: false,
@@ -1346,7 +1349,7 @@ class _CreateInspectionScreenState extends State<CreateInspectionScreen> {
 }
 
   Widget _buildStepper() {
-    final steps = ['Service', 'Details', 'Photos', 'Location', 'Payment'];
+    final steps = ['Service', 'Details', 'Photos', 'Location', 'Review & Pay'];
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
@@ -1760,7 +1763,7 @@ class _CreateInspectionScreenState extends State<CreateInspectionScreen> {
                   const SizedBox(width: 10),
                   const Expanded(
                     child: Text(
-                      'Site Inspection & Quotation Workflow',
+                      'How a Site Visit Works',
                       style: TextStyle(
                         color: Color(0xFF14532D),
                         fontSize: 14.5,
@@ -1773,20 +1776,20 @@ class _CreateInspectionScreenState extends State<CreateInspectionScreen> {
               const SizedBox(height: 12),
               _buildInspectionWorkflowBullet(
                 icon: Icons.person_pin_circle_outlined,
-                title: 'Single Engineer Visit',
-                desc: 'One certified engineer will come to your site to inspect and measure.',
+                title: 'An Engineer Visits Your Site',
+                desc: 'One certified engineer comes to your site to inspect and measure the work.',
               ),
               const SizedBox(height: 8),
               _buildInspectionWorkflowBullet(
                 icon: Icons.assignment_outlined,
-                title: 'Requirement Analysis & Quotation',
-                desc: 'Our engineer will come, analyze your working requirement, and give the quotation.',
+                title: 'You Get a Written Quote',
+                desc: 'After the visit the engineer sends you the work details and the price for the job.',
               ),
               const SizedBox(height: 8),
               _buildInspectionWorkflowBullet(
                 icon: Icons.payments_outlined,
-                title: 'Pay Inspection Fee Online',
-                desc: 'Pay the inspection visit fee securely to confirm your booking slot.',
+                title: 'Pay Only the Visit Fee Now',
+                desc: 'The visit fee confirms your slot. The work is charged only after you approve the quote.',
               ),
             ],
           ),
@@ -2320,6 +2323,10 @@ class _CreateInspectionScreenState extends State<CreateInspectionScreen> {
                 'Site Address',
                 address.isNotEmpty ? address : '-',
               ),
+              _buildPaymentSummaryRow(
+                'Visit Date',
+                '${_preferredDate.day.toString().padLeft(2, '0')} ${_monthLabel(_preferredDate.month)} ${_preferredDate.year}',
+              ),
               _buildPaymentSummaryRow('Preferred Slot', _preferredTime),
             ],
           ),
@@ -2368,7 +2375,7 @@ class _CreateInspectionScreenState extends State<CreateInspectionScreen> {
                   const SizedBox(width: 10),
                   const Expanded(
                     child: Text(
-                      'Inspection Visit Fee',
+                      'Engineer Visit Fee',
                       style: TextStyle(
                         color: Color(0xFF334155),
                         fontSize: 13.5,
@@ -2416,7 +2423,7 @@ class _CreateInspectionScreenState extends State<CreateInspectionScreen> {
               const Align(
                 alignment: Alignment.centerLeft,
                 child: Text(
-                  'One-time inspection visit fee. Final work quotation is shared after the engineer visit.',
+                  'This is the one-time fee for the engineer visit. The work price is sent to you as a quote after the visit, and you pay it only after you approve it.',
                   style: TextStyle(
                     color: Color(0xFF94A3B8),
                     fontSize: 11,
@@ -2477,7 +2484,7 @@ class _CreateInspectionScreenState extends State<CreateInspectionScreen> {
                 const SizedBox(width: 8),
                 const Expanded(
                   child: Text(
-                    'Please sign in to pay the inspection fee and confirm your booking.',
+                    'Please sign in to pay the engineer visit fee and confirm your booking.',
                     style: TextStyle(
                       color: Color(0xFF92400E),
                       fontSize: 11.5,
@@ -2547,6 +2554,17 @@ class _CreateInspectionScreenState extends State<CreateInspectionScreen> {
           ),
         ),
         const SizedBox(height: 20),
+        const Text(
+          'Visit Date',
+          style: TextStyle(
+            color: Color(0xFF334155),
+            fontSize: 13.5,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const SizedBox(height: 8),
+        _buildVisitDatePicker(),
+        const SizedBox(height: 20),
         _buildProfessionalDropdown(
           label: 'Preferred Slot',
           value: _preferredTime,
@@ -2562,5 +2580,83 @@ class _CreateInspectionScreenState extends State<CreateInspectionScreen> {
         ),
       ],
     );
+  }
+
+  /// The customer picks the day the engineer should visit. It cannot be in the
+  /// past, because the engineer has to be scheduled.
+  Widget _buildVisitDatePicker() {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final picked = _preferredDate;
+    final label =
+        '${picked.day.toString().padLeft(2, '0')} ${_monthLabel(picked.month)} ${picked.year}';
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: () async {
+          final pickedDate = await showDatePicker(
+            context: context,
+            initialDate: _preferredDate.isBefore(today) ? today : _preferredDate,
+            firstDate: today,
+            lastDate: today.add(const Duration(days: 90)),
+            builder: (context, child) => Theme(
+              data: Theme.of(context).copyWith(
+                colorScheme: const ColorScheme.light(primary: Color(0xFF2563EB)),
+              ),
+              child: child!,
+            ),
+          );
+          if (pickedDate != null && mounted) {
+            setState(() => _preferredDate = pickedDate);
+          }
+        },
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          decoration: BoxDecoration(
+            color: const Color(0xFFF8FAFC),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: const Color(0xFFE2E8F0)),
+          ),
+          child: Row(
+            children: [
+              const Icon(Icons.event_rounded, size: 18, color: Color(0xFF64748B)),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  label,
+                  style: const TextStyle(
+                    color: Color(0xFF0F172A),
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              const Icon(Icons.calendar_today_rounded,
+                  size: 16, color: Color(0xFF64748B)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  String _monthLabel(int month) {
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+    return months[month - 1];
   }
 }

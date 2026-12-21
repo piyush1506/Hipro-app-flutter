@@ -5,7 +5,7 @@ class AppConstants {
   static const String supportPhone = '+91 94628 77757';
   static const String baseUrl = String.fromEnvironment(
     'API_BASE_URL',
-    defaultValue: 'https://hipro-app-7.onrender.com/api/v1',
+    defaultValue: 'https://hipro-app-8.onrender.com/api/v1',
   );
   /// Razorpay key id. Supply the production key at build time, e.g.
   /// `flutter build apk --dart-define=RAZORPAY_KEY_ID=rzp_live_xxxx`.

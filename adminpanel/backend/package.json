@@ -4,9 +4,9 @@
   "description": "Hipro Backend API Service",
   "main": "src/server.js",
   "scripts": {
-    "start": "node src/server.js",
+    "start": "npx prisma db push --skip-generate && node src/server.js",
     "dev": "nodemon src/server.js",
-    "build": "prisma generate",
+    "build": "prisma generate && prisma db push",
     "postinstall": "prisma generate",
     "prisma:migrate": "prisma migrate deploy",
     "prisma:studio": "prisma studio"

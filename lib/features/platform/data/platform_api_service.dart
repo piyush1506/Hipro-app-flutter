@@ -25,6 +25,23 @@ class PlatformFeedResponse {
   });
 }
 
+/// One category inside a FreshInBasket home section, with its products.
+class FibHomeCategory {
+  final String name;
+  final List<EcommerceProduct> products;
+
+  const FibHomeCategory({required this.name, required this.products});
+}
+
+/// A dynamic FreshInBasket home section (e.g. "FarmFresh") grouping
+/// categories; every product belongs to one of these categories.
+class FibHomeSection {
+  final String name;
+  final List<FibHomeCategory> categories;
+
+  const FibHomeSection({required this.name, required this.categories});
+}
+
 class PlatformApiService {
   static const String freshInBasketBaseUrl = FibConfig.baseUrl;
 
@@ -288,6 +305,64 @@ class PlatformApiService {
       final res = await dio.get('/api/v1/home/');
       if (res.data is Map && res.data['slides'] is List) {
         return List<Map<String, dynamic>>.from(res.data['slides']);
+      }
+    } catch (_) {}
+    return [];
+  }
+
+  /// Fetches the dynamic home sections from FreshInBasket: each section
+  /// groups categories, and every product is connected to one category.
+  /// GET /api/v1/home/ -> { slides: [...], sections: [{ name, categories:
+  /// [{ name, products: [...] }] }] }
+  Future<List<FibHomeSection>> fetchFreshInBasketHomeSections() async {
+    try {
+      final dio = Dio(
+        BaseOptions(
+          baseUrl: freshInBasketBaseUrl,
+          connectTimeout: const Duration(seconds: 12),
+          receiveTimeout: const Duration(seconds: 12),
+          headers: {'Accept': 'application/json'},
+        ),
+      );
+      final res = await dio.get('/api/v1/home/');
+      if (res.data is Map && res.data['sections'] is List) {
+        final sections = <FibHomeSection>[];
+        for (final rawSection in res.data['sections'] as List) {
+          if (rawSection is! Map) continue;
+          final categories = <FibHomeCategory>[];
+          final rawCategories = rawSection['categories'];
+          if (rawCategories is List) {
+            for (final rawCategory in rawCategories) {
+              if (rawCategory is! Map) continue;
+              final products = <EcommerceProduct>[];
+              final rawProducts = rawCategory['products'];
+              if (rawProducts is List) {
+                for (final rawProduct in rawProducts) {
+                  if (rawProduct is Map) {
+                    products.add(
+                      EcommerceProduct.fromJson(
+                        Map<String, dynamic>.from(rawProduct),
+                      ),
+                    );
+                  }
+                }
+              }
+              categories.add(
+                FibHomeCategory(
+                  name: rawCategory['name']?.toString() ?? '',
+                  products: products,
+                ),
+              );
+            }
+          }
+          sections.add(
+            FibHomeSection(
+              name: rawSection['name']?.toString() ?? '',
+              categories: categories,
+            ),
+          );
+        }
+        return sections;
       }
     } catch (_) {}
     return [];

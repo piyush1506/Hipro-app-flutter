@@ -18,6 +18,9 @@ class PaymentSuccessScreen extends StatelessWidget {
     this.scheduledDate,
     this.scheduledSlot,
     this.address,
+    this.specialistName,
+    this.specialistRole,
+    this.specialistRating,
     this.primaryButtonLabel,
     this.onPrimaryPressed,
   });
@@ -31,6 +34,9 @@ class PaymentSuccessScreen extends StatelessWidget {
   final String? scheduledDate;
   final String? scheduledSlot;
   final String? address;
+  final String? specialistName;
+  final String? specialistRole;
+  final double? specialistRating;
   final String? primaryButtonLabel;
   final VoidCallback? onPrimaryPressed;
 
@@ -255,7 +261,47 @@ class PaymentSuccessScreen extends StatelessWidget {
                         ),
                       ],
 
-                      // 4. Advance Fee Paid
+                      // 4. Assigned Specialist
+                      if (specialistName != null && specialistName!.isNotEmpty) ...[
+                        const Divider(height: 22, color: Color(0xFFE2E8F0)),
+                        _buildRow(
+                          label: 'Specialist',
+                          valueWidget: Column(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              Text(
+                                specialistName!,
+                                textAlign: TextAlign.end,
+                                style: const TextStyle(
+                                  color: Color(0xFF0F172A),
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              if ((specialistRole ?? '').isNotEmpty ||
+                                  specialistRating != null) ...[
+                                const SizedBox(height: 2),
+                                Text(
+                                  [
+                                    if ((specialistRole ?? '').isNotEmpty)
+                                      specialistRole!,
+                                    if (specialistRating != null)
+                                      '${specialistRating!.toStringAsFixed(1)}★',
+                                  ].join(' • '),
+                                  textAlign: TextAlign.end,
+                                  style: const TextStyle(
+                                    color: Color(0xFF64748B),
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ],
+
+                      // 5. Advance Fee Paid
                       const Divider(height: 22, color: Color(0xFFE2E8F0)),
                       _buildRow(
                         label: isDirectBooking ? 'Advance Paid' : 'Amount Paid',

@@ -826,7 +826,7 @@ class _MyDirectBookingsScreenState extends State<MyDirectBookingsScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Emergency Instant Booking',
+                        'Book Now',
                         style: TextStyle(
                           fontSize: 16.5,
                           fontWeight: FontWeight.w800,
@@ -1143,7 +1143,7 @@ class _MyDirectBookingsScreenState extends State<MyDirectBookingsScreen> {
                                 ),
                                 const SizedBox(height: 18),
                                 const Text(
-                                  'No On-Demand Bookings',
+                                  'No Bookings Yet',
                                   textAlign: TextAlign.center,
                                   style: TextStyle(
                                     fontSize: 17,
@@ -1153,7 +1153,7 @@ class _MyDirectBookingsScreenState extends State<MyDirectBookingsScreen> {
                                 ),
                                 const SizedBox(height: 8),
                                 const Text(
-                                  'Instant & emergency home maintenance visits booked via services will appear here.',
+                                  'Visits you book through services will appear here.',
                                   textAlign: TextAlign.center,
                                   style: TextStyle(
                                     fontSize: 13,
@@ -1250,7 +1250,7 @@ class _MyDirectBookingsScreenState extends State<MyDirectBookingsScreen> {
                                                     ),
                                                   ),
                                                   child: const Text(
-                                                    'EMERGENCY',
+                                                    'BOOKED',
                                                     style: TextStyle(
                                                       fontSize: 9,
                                                       fontWeight: FontWeight.w800,
@@ -1275,7 +1275,7 @@ class _MyDirectBookingsScreenState extends State<MyDirectBookingsScreen> {
                                                     ),
                                                   ),
                                                   child: const Text(
-                                                    'INSTANT',
+                                                    'BOOKED',
                                                     style: TextStyle(
                                                       fontSize: 9,
                                                       fontWeight: FontWeight.w800,
@@ -1547,12 +1547,16 @@ class _MyDirectBookingsScreenState extends State<MyDirectBookingsScreen> {
             elevation: 0,
             scrolledUnderElevation: 0,
             title: const Text(
-              'My On-Demand Visits',
+              'My Bookings',
               style: TextStyle(
                 color: Color(0xFF0F172A),
-                fontSize: 18,
+                fontSize: 19,
                 fontWeight: FontWeight.w800,
               ),
+            ),
+            bottom: PreferredSize(
+              preferredSize: const Size.fromHeight(1),
+              child: Container(color: const Color(0xFFF1F5F9), height: 1),
             ),
             actions: [
               IconButton(

@@ -445,14 +445,14 @@ class _QuotationScreenState extends State<QuotationScreen> {
                     children: [
                       _buildSegmentTab(
                         index: 0,
-                        label: 'Services',
+                        label: 'Bookings',
                         icon: Icons.bolt_rounded,
                         activeColor: const Color(0xFF2563EB),
                         count: appState.directBookings.length,
                       ),
                       _buildSegmentTab(
                         index: 1,
-                        label: 'Inspections',
+                        label: 'Site Visits',
                         icon: Icons.assignment_outlined,
                         activeColor: const Color(0xFF2563EB),
                         count: requests.length,
@@ -504,6 +504,62 @@ class _QuotationScreenState extends State<QuotationScreen> {
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.fromLTRB(28, 48, 28, 120),
               children: [
+                if (appState.requestsError != null) ...[
+                  Center(
+                    child: Container(
+                      width: 76,
+                      height: 76,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFEE2E2),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.cloud_off_rounded,
+                        size: 38,
+                        color: Color(0xFFB91C1C),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  Text(
+                    'Could not load your site visits',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      color: Color(0xFF0F172A),
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    appState.requestsError!,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      color: Color(0xFF64748B),
+                      fontSize: 13.5,
+                      height: 1.4,
+                    ),
+                  ),
+                  const SizedBox(height: 24),
+                  Center(
+                    child: ElevatedButton.icon(
+                      onPressed: () => appState.fetchRequests(),
+                      icon: const Icon(Icons.refresh_rounded, size: 18),
+                      label: const Text('Try Again'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF2563EB),
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 22,
+                          vertical: 12,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                    ),
+                  ),
+                ] else ...[
                 Center(
                   child: Container(
                     width: 76,
@@ -521,7 +577,7 @@ class _QuotationScreenState extends State<QuotationScreen> {
                 ),
                 const SizedBox(height: 18),
                 const Text(
-                  'No Inspection Requests Found',
+                  'No Site Visits Yet',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     color: Color(0xFF0F172A),
@@ -531,7 +587,7 @@ class _QuotationScreenState extends State<QuotationScreen> {
                 ),
                 const SizedBox(height: 8),
                 const Text(
-                  'Book a leakage or civil audit and track engineer visits in real-time.',
+                  'Request a quote and an engineer will visit your site to check the work and prepare the price.',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     color: Color(0xFF64748B),
@@ -550,7 +606,7 @@ class _QuotationScreenState extends State<QuotationScreen> {
                       );
                     },
                     icon: const Icon(Icons.add_rounded, size: 18),
-                    label: const Text('Book New Inspection'),
+                    label: const Text('Get a Quote'),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: const Color(0xFF2563EB),
                       foregroundColor: Colors.white,
@@ -564,6 +620,7 @@ class _QuotationScreenState extends State<QuotationScreen> {
                     ),
                   ),
                 ),
+                ],
               ],
             )
           : ListView.separated(
@@ -621,7 +678,7 @@ class _QuotationScreenState extends State<QuotationScreen> {
                             Text(
                               req.categoryName.isNotEmpty
                                   ? req.categoryName
-                                  : 'Inspection Request',
+                                  : 'Site Visit Request',
                               style: const TextStyle(
                                 color: Color(0xFF0F172A),
                                 fontSize: 15.5,

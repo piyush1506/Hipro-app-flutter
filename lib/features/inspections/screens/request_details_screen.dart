@@ -329,7 +329,7 @@ class _RequestDetailsScreenState extends State<RequestDetailsScreen> {
                   Text(
                     _request.categoryName.isNotEmpty
                         ? _request.categoryName
-                        : 'Service Inspection',
+                        : 'Site Visit',
                     style: const TextStyle(
                       color: Color(0xFF0F172A),
                       fontSize: 19,

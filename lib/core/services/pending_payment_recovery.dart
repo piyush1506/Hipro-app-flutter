@@ -68,8 +68,20 @@ class PendingPaymentRecovery {
         await PendingPaymentStore.clear();
         return PendingPaymentRecoveryResult(
           success: true,
-          message: 'Your inspection request has been recorded.',
+          message: 'Your site visit request has been recorded.',
           reference: request.requestNumber,
+        );
+      }
+
+      // Check if the booking was already recorded on the server (e.g. timeout
+      // after server write) before attempting another POST.
+      final existingBooking = await _findExistingBooking(pending.paymentId);
+      if (existingBooking != null) {
+        await PendingPaymentStore.clear();
+        return PendingPaymentRecoveryResult(
+          success: true,
+          message: 'Your booking has been confirmed.',
+          reference: existingBooking,
         );
       }
 
@@ -99,12 +111,49 @@ class PendingPaymentRecovery {
             ? data['message'].toString()
             : 'The server rejected the request (status ${res.statusCode}).',
       );
+    } on DioException catch (e) {
+      final serverMessage = e.response?.data is Map
+          ? e.response?.data['message']?.toString()
+          : null;
+      final status = e.response?.statusCode;
+      if (status != null && status >= 400 && status < 500) {
+        final verification = await _verifyPayment(pending);
+        if (!verification.success) {
+          await PendingPaymentStore.clear();
+        }
+      }
+      return PendingPaymentRecoveryResult(
+        success: false,
+        message: (serverMessage != null && serverMessage.trim().isNotEmpty)
+            ? serverMessage.trim()
+            : 'Unable to confirm booking right now. Please try again.',
+      );
     } catch (e) {
       return PendingPaymentRecoveryResult(
         success: false,
         message: e.toString().replaceFirst('Exception: ', ''),
       );
     }
+  }
+
+  static Future<String?> _findExistingBooking(String paymentId) async {
+    if (paymentId.trim().isEmpty) return null;
+    try {
+      final res = await ApiClient().dio.get('/direct-bookings');
+      final data = res.data;
+      final list = data is Map ? (data['bookings'] ?? data['data']) : data;
+      if (list is List) {
+        for (final item in list) {
+          if (item is Map &&
+              item['razorpayPaymentId']?.toString() == paymentId) {
+            return item['bookingNumber']?.toString();
+          }
+        }
+      }
+    } catch (_) {
+      // Non-fatal: fall through to POST /direct-bookings
+    }
+    return null;
   }
 
   /// Asks the backend to confirm the captured payment. The check is

@@ -183,7 +183,7 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
                             children: [
                               if (service.subServices.isNotEmpty)
                                 Text(
-                                  '₹${service.subServices.first.visitingCharge.toInt()} Visit',
+                                  '₹${service.subServices.first.visitingCharge.toInt()} Price',
                                   style: const TextStyle(
                                     fontSize: 13,
                                     fontWeight: FontWeight.w800,
@@ -192,7 +192,7 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
                                 )
                               else
                                 const Text(
-                                  'Free Inspection',
+                                  'Engineer Visit',
                                   style: TextStyle(
                                     fontSize: 12,
                                     fontWeight: FontWeight.w700,
@@ -204,6 +204,9 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
                                   ServiceSubservicesSheet.show(
                                     context,
                                     service: service,
+                                    initialMode: service.subServices.isNotEmpty
+                                        ? BookingMode.instant
+                                        : BookingMode.quotable,
                                   );
                                 },
                                 style: ElevatedButton.styleFrom(
@@ -219,9 +222,11 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
                                     borderRadius: BorderRadius.circular(8),
                                   ),
                                 ),
-                                child: const Text(
-                                  'Book Now',
-                                  style: TextStyle(
+                                child: Text(
+                                  service.subServices.isNotEmpty
+                                      ? 'Book Now'
+                                      : 'Get a Quote',
+                                  style: const TextStyle(
                                     fontSize: 11.5,
                                     fontWeight: FontWeight.w700,
                                   ),
