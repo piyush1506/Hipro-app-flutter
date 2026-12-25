@@ -138,15 +138,7 @@ class _ServiceSubservicesSheetState extends State<ServiceSubservicesSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final allSubs = _currentService.subServices;
-    final subServices = allSubs.where((s) {
-      if (!s.isActive) return false;
-      if (_mode == BookingMode.instant) {
-        return s.bookNowEnabled;
-      } else {
-        return s.getQuoteEnabled;
-      }
-    }).toList();
+    final allSubs = _currentService.subServices.where((s) => s.isActive).toList();
     final cart = CartService.instance;
 
     return Container(
@@ -222,7 +214,10 @@ class _ServiceSubservicesSheetState extends State<ServiceSubservicesSheet> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        _currentService.name,
+                        AppTranslations.serviceTitle(
+                          _currentService.name,
+                          _currentService.titleHi,
+                        ),
                         style: const TextStyle(
                           color: Color(0xFF0F172A),
                           fontSize: 18,
@@ -233,10 +228,13 @@ class _ServiceSubservicesSheetState extends State<ServiceSubservicesSheet> {
                       const SizedBox(height: 3),
                       Text(
                         _currentService.shortDescription.isNotEmpty
-                            ? _currentService.shortDescription
-                            : _mode == BookingMode.instant
-                                ? 'Pick a service to book now — a specialist does the work and you pay in full upfront'
-                                : 'Pick a service to get a quote — an engineer visits first to check the work needed',
+                            ? AppTranslations.serviceDescription(
+                                _currentService.shortDescription,
+                                _currentService.descriptionHi,
+                              )
+                            : AppTranslations.tr(
+                                'Select a service below to Book Now or Get a Quote',
+                              ),
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
@@ -295,33 +293,30 @@ class _ServiceSubservicesSheetState extends State<ServiceSubservicesSheet> {
             ),
           ),
 
-          // The two ways a customer can get the work done. The choice is
-          // always on screen, so the list below never changes behind their back.
-          _buildBookingModeChooser(),
-
-          const SizedBox(height: 12),
+          const SizedBox(height: 4),
 
           // Subservices List with Images
           Expanded(
             child: _isLoadingSubs
-                ? const Center(
+                ? Center(
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        CircularProgressIndicator(strokeWidth: 2.5),
-                        SizedBox(height: 12),
+                        const CircularProgressIndicator(strokeWidth: 2.5),
+                        const SizedBox(height: 12),
                         Text(
-                          'Loading sub-services...',
-                          style: TextStyle(color: Color.fromARGB(255, 66, 72, 82), fontSize: 13),
+                          AppTranslations.tr('Loading sub-services...'),
+                          style: const TextStyle(
+                            color: Color.fromARGB(255, 66, 72, 82),
+                            fontSize: 13,
+                          ),
                         ),
                       ],
                     ),
                   )
                 : allSubs.isEmpty
                     ? _buildFallbackEmptyState()
-                    : subServices.isEmpty
-                        ? _buildNoSubServicesForModeState()
-                        : ListenableBuilder(
+                    : ListenableBuilder(
                         listenable: cart,
                         builder: (context, _) => ListView.separated(
                           padding: EdgeInsets.fromLTRB(
@@ -330,10 +325,10 @@ class _ServiceSubservicesSheetState extends State<ServiceSubservicesSheet> {
                             20,
                             cart.isEmpty ? (20 + MediaQuery.of(context).padding.bottom) : 16,
                           ),
-                          itemCount: subServices.length,
-                          separatorBuilder: (_, _) => const SizedBox(height: 10),
+                          itemCount: allSubs.length,
+                          separatorBuilder: (_, _) => const SizedBox(height: 12),
                           itemBuilder: (context, index) {
-                            final sub = subServices[index];
+                            final sub = allSubs[index];
                             return _buildSubServiceBox(sub, cart);
                           },
                         ),
@@ -429,127 +424,6 @@ class _ServiceSubservicesSheetState extends State<ServiceSubservicesSheet> {
     );
   }
 
-  // The two ways a customer can get a service done. Book Now sends the
-  // tradesperson and is paid in full upfront. Get a Quote sends an engineer to
-  // assess the work first, and only the visit fee is paid upfront.
-  Widget _buildBookingModeChooser() {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text(
-            'How do you want to get this done?',
-            style: TextStyle(
-              color: Color(0xFF0F172A),
-              fontSize: 13.5,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: _buildModeTile(
-                  mode: BookingMode.instant,
-                  title: AppTranslations.tr('Book Now'),
-                  subtitle: AppTranslations.isHindi
-                      ? 'विशेषज्ञ आकर काम करते हैं। आप अभी पूरा भुगतान करते हैं।'
-                      : 'A specialist comes and does the work. You pay the full price now.',
-                  icon: Icons.bolt_rounded,
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: _buildModeTile(
-                  mode: BookingMode.quotable,
-                  title: AppTranslations.tr('Get a Quote'),
-                  subtitle: AppTranslations.isHindi
-                      ? 'इंजीनियर विज़िट कर काम देखते हैं और आपको कोट भेजते हैं।'
-                      : 'An engineer visits, checks the work needed and sends you a quote.',
-                  icon: Icons.engineering_outlined,
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildModeTile({
-    required BookingMode mode,
-    required String title,
-    required String subtitle,
-    required IconData icon,
-  }) {
-    final selected = _mode == mode;
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(14),
-        onTap: () {
-          if (selected) return;
-          setState(() => _modeOverride = mode);
-        },
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-          decoration: BoxDecoration(
-            color: selected ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(
-              color: selected ? const Color(0xFF0F172A) : const Color(0xFFE2E8F0),
-              width: selected ? 1.5 : 1,
-            ),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Icon(
-                    icon,
-                    size: 16,
-                    color: selected ? Colors.white : const Color(0xFF0F172A),
-                  ),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      title,
-                      style: TextStyle(
-                        color: selected ? Colors.white : const Color(0xFF0F172A),
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ),
-                  if (selected)
-                    const Icon(
-                      Icons.check_circle_rounded,
-                      size: 15,
-                      color: Colors.white,
-                    ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              Text(
-                subtitle,
-                style: TextStyle(
-                  color: selected
-                      ? Colors.white.withValues(alpha: 0.85)
-                      : const Color(0xFF64748B),
-                  fontSize: 11.5,
-                  height: 1.3,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
 
   // Minimalist SubService Box
   Widget _buildSubServiceBox(SubService sub, CartService cart) {
@@ -561,9 +435,9 @@ class _ServiceSubservicesSheetState extends State<ServiceSubservicesSheet> {
 
         return Material(
           color: Colors.white,
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(16),
           child: InkWell(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(16),
         onTap: () {
           if (_mode == BookingMode.instant) {
             if (!sub.bookNowEnabled) {
@@ -605,24 +479,35 @@ class _ServiceSubservicesSheetState extends State<ServiceSubservicesSheet> {
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
             color: Colors.white,
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(16),
             border: Border.all(
-              color: inCart ? const Color(0xFFCBD5E1) : const Color(0xFFE2E8F0),
-              width: inCart ? 1.5 : 1,
+              color: inCart ? const Color(0xFF007AFF) : const Color(0xFFE6EDF7),
+              width: inCart ? 1.3 : 1,
             ),
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x0A0F172A),
+                blurRadius: 10,
+                offset: Offset(0, 3),
+              ),
+            ],
           ),
-          child: Row(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Clean Prominent Subservice Image (Enlarged to 104x104 with zero inner padding)
-              ClipRRect(
-                borderRadius: BorderRadius.circular(10),
-                child: Container(
-                  width: 104,
-                  height: 104,
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Subservice Image (88x88)
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: Container(
+                      width: 78,
+                      height: 78,
                   decoration: BoxDecoration(
                     color: const Color(0xFFF8FAFC),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: const Color(0xFFE6EDF7)),
                   ),
                   child: imageUrl.isNotEmpty
                       ? CachedNetworkImage(
@@ -684,237 +569,141 @@ class _ServiceSubservicesSheetState extends State<ServiceSubservicesSheet> {
                         height: 1.25,
                       ),
                     ),
+                    if (sub.desc.trim().isNotEmpty) ...[
+                      const SizedBox(height: 3),
+                      Text(
+                        AppTranslations.serviceDescription(sub.desc.trim()),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Color(0xFF64748B),
+                          fontSize: 11.5,
+                          height: 1.25,
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 8),
 
-                    // Bottom Row: Visit Fee on Left, Add / Quote on Right
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        // Visit Fee Tag or Site Inspection Tag (Clean Neutral Pill)
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 9,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFF1F5F9),
-                            borderRadius: BorderRadius.circular(6),
-                            border: Border.all(
-                              color: const Color(0xFFE2E8F0),
-                            ),
-                          ),
-                          child: Text(
-                            _mode == BookingMode.instant
-                                ? '₹${sub.visitingCharge.toInt()} Work Price'
-                                : 'Engineer Visit',
-                            style: const TextStyle(
-                              color: Color(0xFF475569),
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
+                    // Price pill
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4.5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFEBF4FF),
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Text(
+                        AppTranslations.fromPrice('${sub.visitingCharge.toInt()}'),
+                        style: const TextStyle(
+                          color: Color(0xFF007AFF),
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w800,
                         ),
-
-                        // Action Button (Add / Added / Inspect)
-                        if (_mode == BookingMode.instant)
-                          GestureDetector(
-                            behavior: HitTestBehavior.opaque,
-                            onTap: () {
-                              if (!sub.bookNowEnabled) {
-                                AppToast.show(
-                                  context,
-                                  message: '${sub.name} is not available to book now.',
-                                );
-                                return;
-                              }
-                              final added = cart.toggleItem(
-                                sub,
-                                _currentService,
-                                city: UserSession().selectedCity,
-                              );
-                              setState(() {});
-                              AppToast.show(
-                                context,
-                                message: added
-                                    ? 'Added ${sub.name} to Cart!'
-                                    : 'Removed from Cart.',
-                                actionLabel: added ? 'View Cart' : null,
-                                onAction: added
-                                    ? () => CartSheet.show(context)
-                                    : null,
-                              );
-                            },
-                            child: AnimatedContainer(
-                              duration: const Duration(milliseconds: 200),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                                vertical: 6,
-                              ),
-                              decoration: BoxDecoration(
-                                color: inCart
-                                    ? const Color(0xFF0F172A)
-                                    : Colors.white,
-                                borderRadius: BorderRadius.circular(8),
-                                border: Border.all(
-                                  color: inCart
-                                      ? const Color(0xFF0F172A)
-                                      : const Color(0xFFCBD5E1),
-                                  width: 1.2,
-                                ),
-                                boxShadow: inCart
-                                    ? [
-                                        BoxShadow(
-                                          color: Colors.black.withValues(alpha: 0.12),
-                                          blurRadius: 4,
-                                          offset: const Offset(0, 2),
-                                        ),
-                                      ]
-                                    : [],
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    inCart
-                                        ? Icons.check_rounded
-                                        : Icons.add_rounded,
-                                    size: 14,
-                                    color: inCart
-                                        ? Colors.white
-                                        : const Color(0xFF0F172A),
-                                  ),
-                                  const SizedBox(width: 3),
-                                  Text(
-                                    inCart ? 'Added' : 'Add',
-                                    style: TextStyle(
-                                      color: inCart
-                                          ? Colors.white
-                                          : const Color(0xFF0F172A),
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          )
-                        else
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 13,
-                              vertical: 6.5,
-                            ),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF2563EB),
-                              borderRadius: BorderRadius.circular(8),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: Colors.black.withValues(alpha: 0.1),
-                                  blurRadius: 4,
-                                  offset: const Offset(0, 1.5),
-                                ),
-                              ],
-                            ),
-                            child: const Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  'Get Quote',
-                                  style: TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                                SizedBox(width: 4),
-                                Icon(
-                                  Icons.arrow_forward_rounded,
-                                  size: 13,
-                                  color: Colors.white,
-                                ),
-                              ],
-                            ),
-                          ),
-                      ],
+                      ),
                     ),
                   ],
                 ),
               ),
             ],
           ),
+          if (sub.supportsQuotable || sub.supportsInstant) ...[
+            const SizedBox(height: 10),
+            // Full-width inline Get Quote & Book Now buttons (never clipped or hidden)
+            Row(
+              children: [
+                if (sub.supportsQuotable)
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (context) => CreateInspectionScreen(
+                              preselectedService: _currentService,
+                              preselectedSubService: sub,
+                            ),
+                          ),
+                        );
+                      },
+                      style: OutlinedButton.styleFrom(
+                        backgroundColor: const Color(0xFFF4F8FF),
+                        foregroundColor: const Color(0xFF007AFF),
+                        side: const BorderSide(
+                          color: Color(0xFFCBE2FF),
+                          width: 1.2,
+                        ),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 9,
+                        ),
+                        minimumSize: const Size(0, 40),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                      ),
+                      icon: const Icon(
+                        Icons.assignment_outlined,
+                        size: 16,
+                      ),
+                      label: Text(
+                        AppTranslations.tr('Get Quote'),
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ),
+                if (sub.supportsQuotable && sub.supportsInstant)
+                  const SizedBox(width: 10),
+                if (sub.supportsInstant)
+                  Expanded(
+                    child: ElevatedButton.icon(
+                      onPressed: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (context) => SubServiceDetailScreen(
+                              service: _currentService,
+                              subService: sub,
+                            ),
+                          ),
+                        );
+                      },
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF007AFF),
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 9,
+                        ),
+                        minimumSize: const Size(0, 40),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                      ),
+                      icon: const Icon(Icons.bolt_rounded, size: 16),
+                      label: Text(
+                        AppTranslations.tr('Book Now'),
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        ],
+      ),
         ),
       ),
     );
       },
-    );
-  }
-
-  Widget _buildNoSubServicesForModeState() {
-    final isInstant = _mode == BookingMode.instant;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
-      child: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: const BoxDecoration(
-                color: Color(0xFFF1F5F9),
-                shape: BoxShape.circle,
-              ),
-              child: Icon(
-                isInstant ? Icons.bolt_outlined : Icons.engineering_outlined,
-                size: 32,
-                color: const Color(0xFF0F172A),
-              ),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              isInstant
-                  ? 'Book Now Not Available Here'
-                  : 'Get a Quote Not Available Here',
-              style: const TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w700,
-                color: Color(0xFF0F172A),
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              isInstant
-                  ? 'Services in this category need an engineer visit first, so a specialist can confirm the work and the price.'
-                  : 'Services in this category can be booked directly — a specialist comes and does the work.',
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontSize: 13,
-                color: Color(0xFF64748B),
-                height: 1.4,
-              ),
-            ),
-            const SizedBox(height: 14),
-            TextButton.icon(
-              onPressed: () {
-                setState(() {
-                  _modeOverride =
-                      isInstant ? BookingMode.quotable : BookingMode.instant;
-                });
-              },
-              icon: Icon(
-                isInstant ? Icons.engineering_outlined : Icons.bolt_rounded,
-                size: 16,
-              ),
-              label: Text(
-                isInstant ? 'Switch to Get a Quote' : 'Switch to Book Now',
-                style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
-              ),
-              style: TextButton.styleFrom(
-                foregroundColor: const Color(0xFF0F172A),
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 

@@ -49,6 +49,9 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _obscureConfirmPassword = true;
   bool _rememberMe = true;
 
+  static const String _prefSavedEmail = 'saved_login_email';
+  static const String _prefRememberMe = 'saved_login_remember_me';
+
   @override
   void initState() {
     super.initState();
@@ -57,6 +60,47 @@ class _LoginScreenState extends State<LoginScreen> {
     _emailFocusNode.addListener(_onFocusChange);
     _passwordFocusNode.addListener(_onFocusChange);
     _confirmPasswordFocusNode.addListener(_onFocusChange);
+
+    final prefs = UserSession.prefs;
+    final remember = prefs?.getBool(_prefRememberMe) ?? true;
+    _rememberMe = remember;
+    final savedEmail = prefs?.getString(_prefSavedEmail) ?? '';
+    if (remember && savedEmail.isNotEmpty) {
+      _emailController.text = savedEmail;
+    } else if ((UserSession().email ?? '').isNotEmpty) {
+      _emailController.text = UserSession().email!;
+    }
+  }
+
+  Future<void> _saveLoginAccountDetails({
+    required Map? userData,
+    required String fallbackEmail,
+    String? fallbackName,
+    String? fallbackPhone,
+    String? fallbackPhotoUrl,
+    String? token,
+  }) async {
+    final resolvedEmail =
+        userData?['email']?.toString() ?? fallbackEmail;
+    await UserSession().setUser(
+      id: userData?['id']?.toString(),
+      name: userData?['name']?.toString() ?? fallbackName,
+      email: resolvedEmail,
+      phone: userData?['phoneNumber']?.toString() ?? fallbackPhone,
+      photoUrl: userData?['photoUrl']?.toString() ?? fallbackPhotoUrl,
+      token: token,
+    );
+
+    final prefs = UserSession.prefs;
+    await prefs?.setBool(_prefRememberMe, _rememberMe);
+    if (_rememberMe && resolvedEmail.trim().isNotEmpty) {
+      await prefs?.setString(_prefSavedEmail, resolvedEmail.trim());
+    } else {
+      await prefs?.remove(_prefSavedEmail);
+    }
+
+    // Trigger platform Autofill / Google Password Manager to save credentials.
+    TextInput.finishAutofillContext(shouldSave: _rememberMe);
   }
 
   void _onFocusChange() {
@@ -181,32 +225,44 @@ class _LoginScreenState extends State<LoginScreen> {
       final account = await _googleAuthService.signWithGoogle(context);
 
       if (account != null && mounted) {
+        final auth = account.authentication;
+        final idToken = auth.idToken;
+        if (idToken == null || idToken.trim().isEmpty) {
+          throw Exception(
+            'Google did not return an ID token. Verify serverClientId and SHA-1 in Firebase Console.',
+          );
+        }
+
         final syncRes = await _authApiService.syncGoogleUser(
           name: account.displayName ?? 'Google User',
           email: account.email,
           googleId: account.id,
+          idToken: idToken,
           photoUrl: account.photoUrl,
         );
         final dynamic syncData = syncRes?.data;
         final String? token =
             syncData is Map ? syncData['token']?.toString() : null;
-        final dynamic userData = syncData is Map ? syncData['user'] : null;
-        final String? phoneNumber =
-            userData is Map ? userData['phoneNumber']?.toString() : null;
+        final Map? userData =
+            syncData is Map && syncData['user'] is Map ? syncData['user'] as Map : null;
 
-        await UserSession().setUser(
-          name: userData is Map
-              ? userData['name']?.toString() ?? account.displayName
-              : account.displayName,
-          email: userData is Map
-              ? userData['email']?.toString() ?? account.email
-              : account.email,
-          phone: userData is Map
-              ? userData['phoneNumber']?.toString() ?? phoneNumber
-              : phoneNumber,
-          photoUrl: userData is Map
-              ? userData['photoUrl']?.toString() ?? account.photoUrl
-              : account.photoUrl,
+        if (token == null || token.trim().isEmpty) {
+          final serverMsg = syncData is Map
+              ? syncData['message']?.toString()
+              : null;
+          throw Exception(
+            serverMsg ?? 'Backend did not return a valid login token.',
+          );
+        }
+
+        final String? phoneNumber = userData?['phoneNumber']?.toString();
+
+        await _saveLoginAccountDetails(
+          userData: userData,
+          fallbackName: account.displayName,
+          fallbackEmail: account.email,
+          fallbackPhone: phoneNumber,
+          fallbackPhotoUrl: account.photoUrl,
           token: token,
         );
 
@@ -252,7 +308,7 @@ class _LoginScreenState extends State<LoginScreen> {
     final email = _emailController.text.trim();
     final password = _passwordController.text.trim();
 
-    final emailRegex = RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$');
+    final emailRegex = RegExp(r'^[\w+%-]+(?:\.[\w+%-]+)*@(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?\.)+[a-zA-Z]{2,63}$');
 
     if (email.isEmpty) {
       _showErrorSnackBar('Please enter your email address');
@@ -272,8 +328,12 @@ class _LoginScreenState extends State<LoginScreen> {
       return;
     }
 
-    if (password.length < 6) {
-      _showErrorSnackBar('Password must be at least 6 characters long');
+    if (_isSignUp ? password.length < 8 : password.length < 6) {
+      _showErrorSnackBar(
+        _isSignUp
+            ? 'Password must be at least 8 characters long'
+            : 'Password must be at least 6 characters long',
+      );
       _passwordFocusNode.requestFocus();
       return;
     }
@@ -295,14 +355,14 @@ class _LoginScreenState extends State<LoginScreen> {
         return;
       }
 
-      if (phone.isNotEmpty) {
-        final cleanPhone = phone.replaceAll(RegExp(r'[^0-9]'), '');
-        if (cleanPhone.length < 10) {
-          _showErrorSnackBar('Please enter a valid 10-digit mobile number');
-          _phoneFocusNode.requestFocus();
-          return;
-        }
+      final cleanPhone = phone.replaceAll(RegExp(r'[^0-9]'), '');
+      if (cleanPhone.length < 10) {
+        _showErrorSnackBar('Please enter a valid 10-digit mobile number');
+        _phoneFocusNode.requestFocus();
+        return;
       }
+      final normalizedPhone =
+          cleanPhone.length > 10 ? cleanPhone.substring(cleanPhone.length - 10) : cleanPhone;
 
       if (confirmPassword.isEmpty) {
         _showErrorSnackBar('Please confirm your password');
@@ -323,7 +383,7 @@ class _LoginScreenState extends State<LoginScreen> {
           name: name,
           email: email,
           password: password,
-          phoneNumber: phone.isNotEmpty ? phone : null,
+          phoneNumber: normalizedPhone,
         );
 
         if (res != null && res.data != null) {
@@ -331,11 +391,11 @@ class _LoginScreenState extends State<LoginScreen> {
           final userData = resData['user'] as Map<dynamic, dynamic>?;
           final token = resData['token']?.toString();
 
-          await UserSession().setUser(
-            name: userData?['name']?.toString() ?? name,
-            email: userData?['email']?.toString() ?? email,
-            phone: userData?['phoneNumber']?.toString() ??
-                (phone.isNotEmpty ? phone : null),
+          await _saveLoginAccountDetails(
+            userData: userData,
+            fallbackName: name,
+            fallbackEmail: email,
+            fallbackPhone: normalizedPhone,
             token: token,
           );
 
@@ -343,7 +403,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
           if (mounted) {
             _showSuccessSnackBar(
-              resData['message']?.toString() ?? 'Account created successfully!',
+              resData['message']?.toString() ?? 'Account created & details saved!',
             );
             Navigator.of(context).pushReplacement(
               MaterialPageRoute(builder: (context) => _getNextScreen()),
@@ -372,11 +432,9 @@ class _LoginScreenState extends State<LoginScreen> {
           final userData = resData['user'] as Map<dynamic, dynamic>?;
           final token = resData['token']?.toString();
 
-          await UserSession().setUser(
-            name: userData?['name']?.toString(),
-            email: userData?['email']?.toString() ?? email,
-            photoUrl: userData?['photoUrl']?.toString(),
-            phone: userData?['phoneNumber']?.toString(),
+          await _saveLoginAccountDetails(
+            userData: userData,
+            fallbackEmail: email,
             token: token,
           );
 
@@ -508,82 +566,155 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.white,
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          child: AutofillGroup(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Top Header Bar: Logo & Guest Navigation
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const HiproLogo(size: 38, fontSize: 22),
-                    TextButton.icon(
-                      onPressed: () {
-                        Navigator.of(context).pushReplacement(
-                          MaterialPageRoute(
-                            builder: (context) => _getNextScreen(),
-                          ),
-                        );
-                      },
-                      style: TextButton.styleFrom(
-                        foregroundColor: const Color(0xFF475569),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 6,
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(20),
-                          side: const BorderSide(color: Color(0xFFE2E8F0)),
-                        ),
-                      ),
-                      icon: const Icon(Icons.arrow_forward_rounded, size: 14),
-                      label: const Text(
-                        'Explore as Guest',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
+      backgroundColor: const Color(0xFFF6F9FF),
+      body: Stack(
+        children: [
+          // Soft light hero gradient backdrop at top
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            height: 290,
+            child: Container(
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    Color(0xFFEAF3FF),
+                    Color(0xFFF4F8FF),
+                    Color(0xFFF6F9FF),
                   ],
                 ),
+              ),
+              child: Stack(
+                children: [
+                  Positioned(
+                    top: -40,
+                    right: -30,
+                    child: Container(
+                      width: 160,
+                      height: 160,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: const Color(0xFF007AFF).withValues(alpha: 0.08),
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    top: 60,
+                    left: -45,
+                    child: Container(
+                      width: 130,
+                      height: 130,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: const Color(0xFF7C3AED).withValues(alpha: 0.06),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
 
-                const SizedBox(height: 28),
-
-                // Greeting & Trust Badge
-                Column(
+          SafeArea(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 14, 20, 36),
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              child: AutofillGroup(
+                child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    // Top Header Bar: Logo & Guest Pill
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        const HiproLogo(size: 34, fontSize: 20),
+                        const SizedBox(width: 12),
+                        Flexible(
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerRight,
+                            child: Material(
+                              color: Colors.white.withValues(alpha: 0.9),
+                              borderRadius: BorderRadius.circular(24),
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(24),
+                                onTap: () {
+                                  Navigator.of(context).pushReplacement(
+                                    MaterialPageRoute(
+                                      builder: (context) => _getNextScreen(),
+                                    ),
+                                  );
+                                },
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 7,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(24),
+                                    border: Border.all(
+                                      color: const Color(0xFFD8E4F8),
+                                    ),
+                                  ),
+                                  child: const Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        'Explore as Guest',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w600,
+                                          color: Color(0xFF334155),
+                                        ),
+                                      ),
+                                      SizedBox(width: 4),
+                                      Icon(
+                                        Icons.arrow_forward_rounded,
+                                        size: 14,
+                                        color: Color(0xFF007AFF),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+
+                    const SizedBox(height: 22),
+
+                    // Hero Title & Pill
                     Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 10,
-                        vertical: 4,
+                        vertical: 5,
                       ),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFF1F5F9),
+                        color: Colors.white.withValues(alpha: 0.9),
                         borderRadius: BorderRadius.circular(20),
-                        border: Border.all(color: const Color(0xFFE2E8F0)),
+                        border: Border.all(color: const Color(0xFFD6E6FF)),
                       ),
                       child: const Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Icon(
                             Icons.verified_rounded,
-                            size: 13,
-                            color: Color(0xFF0F172A),
+                            size: 14,
+                            color: Color(0xFF007AFF),
                           ),
                           SizedBox(width: 5),
                           Text(
-                            'Certified Structural & Civil Platform',
+                            'Trusted Home & Civil Services',
                             style: TextStyle(
                               fontSize: 11,
-                              fontWeight: FontWeight.w600,
-                              color: Color(0xFF475569),
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFF1E3A8A),
                             ),
                           ),
                         ],
@@ -594,486 +725,527 @@ class _LoginScreenState extends State<LoginScreen> {
                       _isSignUp ? 'Create account' : 'Welcome back',
                       style: const TextStyle(
                         color: Color(0xFF0F172A),
-                        fontSize: 27,
+                        fontSize: 28,
                         fontWeight: FontWeight.w800,
                         letterSpacing: -0.6,
+                        height: 1.15,
                       ),
                     ),
                     const SizedBox(height: 6),
                     Text(
                       _isSignUp
-                          ? 'Join Hipro to book services & track orders'
-                          : 'Sign in to access your services & active orders',
+                          ? 'Book verified experts, track work & OTP safely'
+                          : 'Sign in to manage bookings, quotes & visits',
                       style: const TextStyle(
-                        color: Color(0xFF64748B),
+                        color: Color(0xFF475569),
                         fontSize: 13.5,
-                        fontWeight: FontWeight.w400,
+                        fontWeight: FontWeight.w500,
                       ),
                     ),
-                  ],
-                ),
 
-                const SizedBox(height: 22),
+                    const SizedBox(height: 20),
 
-                // Segmented Toggle Pill (Sign In vs Register)
-                Container(
-                  height: 46,
-                  padding: const EdgeInsets.all(4),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF1F5F9),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: GestureDetector(
-                          onTap: () {
-                            if (_isSignUp) {
-                              HapticFeedback.selectionClick();
-                              setState(() => _isSignUp = false);
-                            }
-                          },
-                          child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 180),
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              color:
-                                  !_isSignUp ? Colors.white : Colors.transparent,
-                              borderRadius: BorderRadius.circular(9),
-                              boxShadow: !_isSignUp
-                                  ? [
-                                      BoxShadow(
-                                        color:
-                                            Colors.black.withValues(alpha: 0.05),
-                                        blurRadius: 4,
-                                        offset: const Offset(0, 2),
-                                      ),
-                                    ]
-                                  : null,
-                            ),
-                            child: Text(
-                              'Sign In',
-                              style: TextStyle(
-                                color: !_isSignUp
-                                    ? const Color(0xFF0F172A)
-                                    : const Color(0xFF64748B),
-                                fontWeight: !_isSignUp
-                                    ? FontWeight.w700
-                                    : FontWeight.w600,
-                                fontSize: 13.5,
-                              ),
-                            ),
+                    // Main Elevated Auth Card
+                    Container(
+                      padding: const EdgeInsets.fromLTRB(18, 18, 18, 20),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(24),
+                        border: Border.all(color: const Color(0xFFE3ECFA)),
+                        boxShadow: const [
+                          BoxShadow(
+                            color: Color(0x120F172A),
+                            blurRadius: 24,
+                            offset: Offset(0, 10),
                           ),
-                        ),
+                        ],
                       ),
-                      Expanded(
-                        child: GestureDetector(
-                          onTap: () {
-                            if (!_isSignUp) {
-                              HapticFeedback.selectionClick();
-                              setState(() => _isSignUp = true);
-                            }
-                          },
-                          child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 180),
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              color:
-                                  _isSignUp ? Colors.white : Colors.transparent,
-                              borderRadius: BorderRadius.circular(9),
-                              boxShadow: _isSignUp
-                                  ? [
-                                      BoxShadow(
-                                        color:
-                                            Colors.black.withValues(alpha: 0.05),
-                                        blurRadius: 4,
-                                        offset: const Offset(0, 2),
-                                      ),
-                                    ]
-                                  : null,
-                            ),
-                            child: Text(
-                              'Register',
-                              style: TextStyle(
-                                color: _isSignUp
-                                    ? const Color(0xFF0F172A)
-                                    : const Color(0xFF64748B),
-                                fontWeight: _isSignUp
-                                    ? FontWeight.w700
-                                    : FontWeight.w600,
-                                fontSize: 13.5,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-
-                const SizedBox(height: 22),
-
-                // Full Name Field (Sign Up only)
-                if (_isSignUp) ...[
-                  _buildFieldLabel('Full Name', isRequired: true),
-                  const SizedBox(height: 7),
-                  _buildTextField(
-                    controller: _nameController,
-                    focusNode: _nameFocusNode,
-                    hintText: 'Enter your full name',
-                    prefixIcon: Icons.person_outline_rounded,
-                    keyboardType: TextInputType.name,
-                    textInputAction: TextInputAction.next,
-                    autofillHints: const [AutofillHints.name],
-                  ),
-                  const SizedBox(height: 16),
-
-                  // Mobile Number (Sign Up only)
-                  _buildFieldLabel('Mobile Number', isRequired: false),
-                  const SizedBox(height: 7),
-                  _buildTextField(
-                    controller: _phoneController,
-                    focusNode: _phoneFocusNode,
-                    hintText: '98765 43210',
-                    prefixIcon: Icons.phone_outlined,
-                    prefixWidget: Container(
-                      padding: const EdgeInsets.only(left: 12, right: 8),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
-                            '🇮🇳 +91',
-                            style: TextStyle(
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w700,
-                              color: Color(0xFF0F172A),
+                          // Segmented Toggle Pill (Sign In vs Register)
+                          Container(
+                            height: 46,
+                            padding: const EdgeInsets.all(4),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFF1F5FB),
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: GestureDetector(
+                                    onTap: () {
+                                      if (_isSignUp) {
+                                        HapticFeedback.selectionClick();
+                                        setState(() => _isSignUp = false);
+                                      }
+                                    },
+                                    child: AnimatedContainer(
+                                      duration:
+                                          const Duration(milliseconds: 180),
+                                      alignment: Alignment.center,
+                                      decoration: BoxDecoration(
+                                        color: !_isSignUp
+                                            ? Colors.white
+                                            : Colors.transparent,
+                                        borderRadius: BorderRadius.circular(10),
+                                        boxShadow: !_isSignUp
+                                            ? const [
+                                                BoxShadow(
+                                                  color: Color(0x14007AFF),
+                                                  blurRadius: 6,
+                                                  offset: Offset(0, 2),
+                                                ),
+                                              ]
+                                            : null,
+                                      ),
+                                      child: Text(
+                                        'Sign In',
+                                        style: TextStyle(
+                                          color: !_isSignUp
+                                              ? const Color(0xFF007AFF)
+                                              : const Color(0xFF64748B),
+                                          fontWeight: !_isSignUp
+                                              ? FontWeight.w700
+                                              : FontWeight.w600,
+                                          fontSize: 13.5,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                Expanded(
+                                  child: GestureDetector(
+                                    onTap: () {
+                                      if (!_isSignUp) {
+                                        HapticFeedback.selectionClick();
+                                        setState(() => _isSignUp = true);
+                                      }
+                                    },
+                                    child: AnimatedContainer(
+                                      duration:
+                                          const Duration(milliseconds: 180),
+                                      alignment: Alignment.center,
+                                      decoration: BoxDecoration(
+                                        color: _isSignUp
+                                            ? Colors.white
+                                            : Colors.transparent,
+                                        borderRadius: BorderRadius.circular(10),
+                                        boxShadow: _isSignUp
+                                            ? const [
+                                                BoxShadow(
+                                                  color: Color(0x14007AFF),
+                                                  blurRadius: 6,
+                                                  offset: Offset(0, 2),
+                                                ),
+                                              ]
+                                            : null,
+                                      ),
+                                      child: Text(
+                                        'Register',
+                                        style: TextStyle(
+                                          color: _isSignUp
+                                              ? const Color(0xFF007AFF)
+                                              : const Color(0xFF64748B),
+                                          fontWeight: _isSignUp
+                                              ? FontWeight.w700
+                                              : FontWeight.w600,
+                                          fontSize: 13.5,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
-                          const SizedBox(width: 8),
-                          Container(
-                            width: 1,
-                            height: 18,
-                            color: const Color(0xFFCBD5E1),
+
+                          const SizedBox(height: 18),
+
+                          if (_isSignUp) ...[
+                            _buildFieldLabel('Full Name', isRequired: true),
+                            const SizedBox(height: 6),
+                            _buildTextField(
+                              controller: _nameController,
+                              focusNode: _nameFocusNode,
+                              hintText: 'Enter your full name',
+                              prefixIcon: Icons.person_outline_rounded,
+                              keyboardType: TextInputType.name,
+                              textInputAction: TextInputAction.next,
+                              autofillHints: const [AutofillHints.name],
+                            ),
+                            const SizedBox(height: 14),
+                            _buildFieldLabel('Mobile Number', isRequired: true),
+                            const SizedBox(height: 6),
+                            _buildTextField(
+                              controller: _phoneController,
+                              focusNode: _phoneFocusNode,
+                              hintText: '98765 43210',
+                              prefixIcon: Icons.phone_outlined,
+                              prefixWidget: Container(
+                                padding:
+                                    const EdgeInsets.only(left: 12, right: 8),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const Text(
+                                      '+91',
+                                      style: TextStyle(
+                                        fontSize: 13.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: Color(0xFF0F172A),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Container(
+                                      width: 1,
+                                      height: 18,
+                                      color: const Color(0xFFCBD5E1),
+                                    ),
+                                    const SizedBox(width: 4),
+                                  ],
+                                ),
+                              ),
+                              keyboardType: TextInputType.phone,
+                              textInputAction: TextInputAction.next,
+                              autofillHints: const [
+                                AutofillHints.telephoneNumber
+                              ],
+                            ),
+                            const SizedBox(height: 14),
+                          ],
+
+                          _buildFieldLabel('Email Address', isRequired: true),
+                          const SizedBox(height: 6),
+                          _buildTextField(
+                            controller: _emailController,
+                            focusNode: _emailFocusNode,
+                            hintText: 'name@example.com',
+                            prefixIcon: Icons.mail_outline_rounded,
+                            keyboardType: TextInputType.emailAddress,
+                            textInputAction: TextInputAction.next,
+                            autofillHints: const [AutofillHints.email],
                           ),
-                          const SizedBox(width: 6),
+
+                          const SizedBox(height: 14),
+
+                          _buildFieldLabel('Password', isRequired: true),
+                          const SizedBox(height: 6),
+                          _buildTextField(
+                            controller: _passwordController,
+                            focusNode: _passwordFocusNode,
+                            hintText: _isSignUp
+                                ? 'Min. 8 characters'
+                                : 'Enter your password',
+                            prefixIcon: Icons.lock_outline_rounded,
+                            obscureText: _obscurePassword,
+                            textInputAction: _isSignUp
+                                ? TextInputAction.next
+                                : TextInputAction.done,
+                            autofillHints: [
+                              _isSignUp
+                                  ? AutofillHints.newPassword
+                                  : AutofillHints.password
+                            ],
+                            onSubmitted:
+                                _isSignUp ? null : () => _handleAuthSubmit(),
+                            suffixIcon: IconButton(
+                              icon: Icon(
+                                _obscurePassword
+                                    ? Icons.visibility_off_outlined
+                                    : Icons.visibility_outlined,
+                                color: const Color(0xFF94A3B8),
+                                size: 20,
+                              ),
+                              onPressed: () => setState(
+                                  () => _obscurePassword = !_obscurePassword),
+                            ),
+                          ),
+
+                          if (_isSignUp) ...[
+                            const SizedBox(height: 14),
+                            _buildFieldLabel('Confirm Password',
+                                isRequired: true),
+                            const SizedBox(height: 6),
+                            _buildTextField(
+                              controller: _confirmPasswordController,
+                              focusNode: _confirmPasswordFocusNode,
+                              hintText: 'Re-enter your password',
+                              prefixIcon: Icons.lock_outline_rounded,
+                              obscureText: _obscureConfirmPassword,
+                              textInputAction: TextInputAction.done,
+                              autofillHints: const [AutofillHints.newPassword],
+                              onSubmitted: () => _handleAuthSubmit(),
+                              suffixIcon: IconButton(
+                                icon: Icon(
+                                  _obscureConfirmPassword
+                                      ? Icons.visibility_off_outlined
+                                      : Icons.visibility_outlined,
+                                  color: const Color(0xFF94A3B8),
+                                  size: 20,
+                                ),
+                                onPressed: () => setState(() =>
+                                    _obscureConfirmPassword =
+                                        !_obscureConfirmPassword),
+                              ),
+                            ),
+                          ],
+
+                          const SizedBox(height: 12),
+
+                          if (!_isSignUp) ...[
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Flexible(
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      SizedBox(
+                                        width: 22,
+                                        height: 22,
+                                        child: Checkbox(
+                                          value: _rememberMe,
+                                          onChanged: (val) {
+                                            setState(() =>
+                                                _rememberMe = val ?? true);
+                                          },
+                                          shape: RoundedRectangleBorder(
+                                            borderRadius:
+                                                BorderRadius.circular(5),
+                                          ),
+                                          activeColor: const Color(0xFF007AFF),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      const Flexible(
+                                        child: Text(
+                                          'Remember me',
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            color: Color(0xFF475569),
+                                            fontSize: 12.5,
+                                            fontWeight: FontWeight.w500,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                TextButton(
+                                  onPressed: () =>
+                                      _showForgotPasswordSheet(context),
+                                  style: TextButton.styleFrom(
+                                    padding: EdgeInsets.zero,
+                                    minimumSize: Size.zero,
+                                    tapTargetSize:
+                                        MaterialTapTargetSize.shrinkWrap,
+                                  ),
+                                  child: const Text(
+                                    'Forgot Password?',
+                                    style: TextStyle(
+                                      color: Color(0xFF007AFF),
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 18),
+                          ] else ...[
+                            const SizedBox(height: 6),
+                          ],
+
+                          Container(
+                            width: double.infinity,
+                            height: 52,
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(16),
+                              boxShadow: const [
+                                BoxShadow(
+                                  color: Color(0x28007AFF),
+                                  blurRadius: 14,
+                                  offset: Offset(0, 6),
+                                ),
+                              ],
+                            ),
+                            child: ElevatedButton(
+                              onPressed: _isLoading ? null : _handleAuthSubmit,
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: const Color(0xFF007AFF),
+                                foregroundColor: Colors.white,
+                                disabledBackgroundColor: const Color(0xFF007AFF)
+                                    .withValues(alpha: 0.6),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(16),
+                                ),
+                                elevation: 0,
+                              ),
+                              child: _isLoading
+                                  ? const SizedBox(
+                                      height: 20,
+                                      width: 20,
+                                      child: CircularProgressIndicator(
+                                        color: Colors.white,
+                                        strokeWidth: 2,
+                                      ),
+                                    )
+                                  : Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      children: [
+                                        Text(
+                                          _isSignUp
+                                              ? 'Create Account'
+                                              : 'Sign In',
+                                          style: const TextStyle(
+                                            fontSize: 15.5,
+                                            fontWeight: FontWeight.w700,
+                                            letterSpacing: 0.1,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 6),
+                                        const Icon(
+                                          Icons.arrow_forward_rounded,
+                                          size: 17,
+                                          color: Colors.white,
+                                        ),
+                                      ],
+                                    ),
+                            ),
+                          ),
+
+                          const SizedBox(height: 18),
+
+                          const Row(
+                            children: [
+                              Expanded(
+                                child: Divider(color: Color(0xFFE2E8F0)),
+                              ),
+                              Padding(
+                                padding: EdgeInsets.symmetric(horizontal: 12),
+                                child: Text(
+                                  'OR',
+                                  style: TextStyle(
+                                    color: Color(0xFF94A3B8),
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: 0.6,
+                                  ),
+                                ),
+                              ),
+                              Expanded(
+                                child: Divider(color: Color(0xFFE2E8F0)),
+                              ),
+                            ],
+                          ),
+
+                          const SizedBox(height: 16),
+
+                          SizedBox(
+                            width: double.infinity,
+                            height: 50,
+                            child: OutlinedButton(
+                              onPressed:
+                                  _isLoading ? null : _handleGoogleSignIn,
+                              style: OutlinedButton.styleFrom(
+                                side:
+                                    const BorderSide(color: Color(0xFFDCE6F4)),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                                backgroundColor: const Color(0xFFFAFCFF),
+                              ),
+                              child: const Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  _GoogleGLogo(size: 20),
+                                  SizedBox(width: 10),
+                                  Flexible(
+                                    child: Text(
+                                      'Continue with Google',
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: Color(0xFF0F172A),
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
                         ],
                       ),
                     ),
-                    keyboardType: TextInputType.phone,
-                    textInputAction: TextInputAction.next,
-                    autofillHints: const [AutofillHints.telephoneNumber],
-                  ),
-                  const SizedBox(height: 16),
-                ],
 
-                // Email Input Field
-                _buildFieldLabel('Email Address', isRequired: true),
-                const SizedBox(height: 7),
-                _buildTextField(
-                  controller: _emailController,
-                  focusNode: _emailFocusNode,
-                  hintText: 'name@example.com',
-                  prefixIcon: Icons.mail_outline_rounded,
-                  keyboardType: TextInputType.emailAddress,
-                  textInputAction: TextInputAction.next,
-                  autofillHints: const [AutofillHints.email],
-                ),
+                    const SizedBox(height: 20),
 
-                const SizedBox(height: 16),
-
-                // Password Input Field
-                _buildFieldLabel('Password', isRequired: true),
-                const SizedBox(height: 7),
-                _buildTextField(
-                  controller: _passwordController,
-                  focusNode: _passwordFocusNode,
-                  hintText: _isSignUp
-                      ? 'Min. 6 characters'
-                      : 'Enter your password',
-                  prefixIcon: Icons.lock_outline_rounded,
-                  obscureText: _obscurePassword,
-                  textInputAction:
-                      _isSignUp ? TextInputAction.next : TextInputAction.done,
-                  autofillHints: [
-                    _isSignUp
-                        ? AutofillHints.newPassword
-                        : AutofillHints.password
-                  ],
-                  onSubmitted:
-                      _isSignUp ? null : () => _handleAuthSubmit(),
-                  suffixIcon: IconButton(
-                    icon: Icon(
-                      _obscurePassword
-                          ? Icons.visibility_off_outlined
-                          : Icons.visibility_outlined,
-                      color: const Color(0xFF94A3B8),
-                      size: 20,
-                    ),
-                    onPressed: () =>
-                        setState(() => _obscurePassword = !_obscurePassword),
-                  ),
-                ),
-
-                // Confirm Password Input Field (Sign Up only)
-                if (_isSignUp) ...[
-                  const SizedBox(height: 16),
-                  _buildFieldLabel('Confirm Password', isRequired: true),
-                  const SizedBox(height: 7),
-                  _buildTextField(
-                    controller: _confirmPasswordController,
-                    focusNode: _confirmPasswordFocusNode,
-                    hintText: 'Re-enter your password',
-                    prefixIcon: Icons.lock_outline_rounded,
-                    obscureText: _obscureConfirmPassword,
-                    textInputAction: TextInputAction.done,
-                    autofillHints: const [AutofillHints.newPassword],
-                    onSubmitted: () => _handleAuthSubmit(),
-                    suffixIcon: IconButton(
-                      icon: Icon(
-                        _obscureConfirmPassword
-                            ? Icons.visibility_off_outlined
-                            : Icons.visibility_outlined,
-                        color: const Color(0xFF94A3B8),
-                        size: 20,
-                      ),
-                      onPressed: () => setState(() =>
-                          _obscureConfirmPassword = !_obscureConfirmPassword),
-                    ),
-                  ),
-                ],
-
-                const SizedBox(height: 12),
-
-                // Remember me & Forgot Password (Sign In only)
-                if (!_isSignUp) ...[
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Flexible(
+                    Center(
+                      child: FittedBox(
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            SizedBox(
-                              width: 22,
-                              height: 22,
-                              child: Checkbox(
-                                value: _rememberMe,
-                                onChanged: (val) {
-                                  setState(() => _rememberMe = val ?? true);
-                                },
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(4),
-                                ),
-                                activeColor: const Color(0xFF0F172A),
+                            Text(
+                              _isSignUp
+                                  ? 'Already have an account? '
+                                  : "Don't have an account? ",
+                              style: const TextStyle(
+                                color: Color(0xFF64748B),
+                                fontSize: 13,
                               ),
                             ),
-                            const SizedBox(width: 8),
-                            const Flexible(
+                            GestureDetector(
+                              onTap: () {
+                                HapticFeedback.selectionClick();
+                                setState(() => _isSignUp = !_isSignUp);
+                              },
                               child: Text(
-                                'Remember me',
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: Color(0xFF64748B),
+                                _isSignUp ? 'Sign In' : 'Create Account',
+                                style: const TextStyle(
+                                  color: Color(0xFF007AFF),
                                   fontSize: 13,
-                                  fontWeight: FontWeight.w500,
+                                  fontWeight: FontWeight.w700,
                                 ),
                               ),
                             ),
                           ],
                         ),
                       ),
-                      TextButton(
-                        onPressed: () => _showForgotPasswordSheet(context),
-                        style: TextButton.styleFrom(
-                          padding: EdgeInsets.zero,
-                          minimumSize: Size.zero,
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        ),
-                        child: const Text(
-                          'Forgot Password?',
-                          style: TextStyle(
-                            color: Color(0xFF0F172A),
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 20),
-                ] else ...[
-                  const SizedBox(height: 8),
-                ],
-
-                // Submit Button (Login or Create Account)
-                SizedBox(
-                  width: double.infinity,
-                  height: 50,
-                  child: ElevatedButton(
-                    onPressed: _isLoading ? null : _handleAuthSubmit,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF2563EB),
-                      foregroundColor: Colors.white,
-                      disabledBackgroundColor:
-                          const Color(0xFF2563EB).withValues(alpha: 0.6),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      elevation: 0,
                     ),
-                    child: _isLoading
-                        ? const SizedBox(
-                            height: 20,
-                            width: 20,
-                            child: CircularProgressIndicator(
-                              color: Colors.white,
-                              strokeWidth: 2,
+
+                    const SizedBox(height: 18),
+
+                    const Center(
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.shield_outlined,
+                            size: 13,
+                            color: Color(0xFF94A3B8),
+                          ),
+                          SizedBox(width: 5),
+                          Text(
+                            '256-bit encrypted • Safe & secure',
+                            style: TextStyle(
+                              color: Color(0xFF94A3B8),
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w500,
                             ),
-                          )
-                        : Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Text(
-                                _isSignUp ? 'Create Account' : 'Sign In',
-                                style: const TextStyle(
-                                  fontSize: 15.5,
-                                  fontWeight: FontWeight.w700,
-                                  letterSpacing: 0.2,
-                                ),
-                              ),
-                              const SizedBox(width: 6),
-                              const Icon(
-                                Icons.arrow_forward_rounded,
-                                size: 16,
-                                color: Colors.white,
-                              ),
-                            ],
                           ),
-                  ),
-                ),
-
-                const SizedBox(height: 20),
-
-                // OR Divider
-                Row(
-                  children: const [
-                    Expanded(child: Divider(color: Color(0xFFE2E8F0))),
-                    Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 14),
-                      child: Text(
-                        'OR',
-                        style: TextStyle(
-                          color: Color(0xFF94A3B8),
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                        ),
+                        ],
                       ),
                     ),
-                    Expanded(child: Divider(color: Color(0xFFE2E8F0))),
                   ],
                 ),
-
-                const SizedBox(height: 20),
-
-                // Continue with Google Button with authentic 4-color Google G icon
-                SizedBox(
-                  width: double.infinity,
-                  height: 50,
-                  child: OutlinedButton(
-                    onPressed: _isLoading ? null : _handleGoogleSignIn,
-                    style: OutlinedButton.styleFrom(
-                      side: const BorderSide(color: Color(0xFFE2E8F0)),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      backgroundColor: Colors.white,
-                    ),
-                    child: const Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        _GoogleGLogo(size: 20),
-                        SizedBox(width: 10),
-                        Flexible(
-                          child: Text(
-                            'Continue with Google',
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: Color(0xFF0F172A),
-                              fontSize: 14.5,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-
-                const SizedBox(height: 24),
-
-                // Toggle Sign In / Sign Up Link
-                Center(
-                  child: FittedBox(
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          _isSignUp
-                              ? 'Already have an account? '
-                              : "Don't have an account? ",
-                          style: const TextStyle(
-                            color: Color(0xFF64748B),
-                            fontSize: 13,
-                          ),
-                        ),
-                        GestureDetector(
-                          onTap: () {
-                            HapticFeedback.selectionClick();
-                            setState(() => _isSignUp = !_isSignUp);
-                          },
-                          child: Text(
-                            _isSignUp ? 'Sign In' : 'Sign Up',
-                            style: const TextStyle(
-                              color: Color(0xFF0F172A),
-                              fontSize: 13,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-
-                const SizedBox(height: 28),
-
-                // Security & Privacy Footer
-                const Center(
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.shield_outlined,
-                        size: 13,
-                        color: Color(0xFF94A3B8),
-                      ),
-                      SizedBox(width: 5),
-                      Text(
-                        '256-bit encrypted • Safe & secure',
-                        style: TextStyle(
-                          color: Color(0xFF94A3B8),
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 8),
-              ],
+              ),
             ),
           ),
-        ),
+        ],
       ),
     );
   }
@@ -1085,8 +1257,8 @@ class _LoginScreenState extends State<LoginScreen> {
           label,
           style: const TextStyle(
             color: Color(0xFF334155),
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
+            fontSize: 12.5,
+            fontWeight: FontWeight.w700,
           ),
         ),
         if (isRequired)
@@ -1094,7 +1266,7 @@ class _LoginScreenState extends State<LoginScreen> {
             ' *',
             style: TextStyle(
               color: AppColors.error,
-              fontSize: 13,
+              fontSize: 12.5,
               fontWeight: FontWeight.bold,
             ),
           ),
@@ -1118,19 +1290,19 @@ class _LoginScreenState extends State<LoginScreen> {
     final isFocused = focusNode.hasFocus;
 
     return AnimatedContainer(
-      duration: const Duration(milliseconds: 180),
+      duration: const Duration(milliseconds: 160),
       decoration: BoxDecoration(
-        color: isFocused ? Colors.white : const Color(0xFFF8FAFC),
+        color: isFocused ? Colors.white : const Color(0xFFF6F8FC),
         borderRadius: BorderRadius.circular(14),
         border: Border.all(
           color:
-              isFocused ? const Color(0xFF0F172A) : const Color(0xFFE2E8F0),
+              isFocused ? const Color(0xFF007AFF) : const Color(0xFFE2E8F0),
           width: isFocused ? 1.5 : 1.0,
         ),
         boxShadow: isFocused
             ? [
                 BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.05),
+                  color: const Color(0xFF007AFF).withValues(alpha: 0.12),
                   blurRadius: 10,
                   offset: const Offset(0, 3),
                 ),
@@ -1156,7 +1328,7 @@ class _LoginScreenState extends State<LoginScreen> {
               Icon(
                 prefixIcon,
                 color: isFocused
-                    ? const Color(0xFF0F172A)
+                    ? const Color(0xFF007AFF)
                     : const Color(0xFF94A3B8),
                 size: 20,
               ),
@@ -1167,9 +1339,15 @@ class _LoginScreenState extends State<LoginScreen> {
             fontSize: 13.5,
             fontWeight: FontWeight.w400,
           ),
+          filled: false,
           border: InputBorder.none,
+          enabledBorder: InputBorder.none,
+          focusedBorder: InputBorder.none,
+          disabledBorder: InputBorder.none,
+          errorBorder: InputBorder.none,
+          focusedErrorBorder: InputBorder.none,
           contentPadding: const EdgeInsets.symmetric(
-            horizontal: 16,
+            horizontal: 14,
             vertical: 14,
           ),
         ),

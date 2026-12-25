@@ -39,7 +39,7 @@ class DirectBookingDetailsScreen extends StatelessWidget {
         if (isEmergency) {
           return const [Color(0xFFE11D48), Color(0xFFBE123C)];
         }
-        return const [Color(0xFF3B82F6), Color(0xFF2563EB)];
+        return const [Color(0xFF3B82F6), Color(0xFF007AFF)];
     }
   }
 
@@ -241,6 +241,13 @@ class DirectBookingDetailsScreen extends StatelessWidget {
                   const SizedBox(height: 14),
                 ],
 
+                // 1b. Completion OTP Card (shown only while work is IN_PROGRESS)
+                if (booking.status == 'IN_PROGRESS' &&
+                    (booking.completionOtp ?? '').trim().isNotEmpty) ...[
+                  _buildCompletionOtpCard(booking.completionOtp!.trim()),
+                  const SizedBox(height: 14),
+                ],
+
                 // 2. Assigned Specialist or Assigning Banner
                 if (booking.isAssigned)
                   _buildSpecialistCard(context)
@@ -438,7 +445,7 @@ class DirectBookingDetailsScreen extends StatelessWidget {
                           onReschedule!();
                         },
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF2563EB),
+                          backgroundColor: const Color(0xFF007AFF),
                           foregroundColor: Colors.white,
                           elevation: 0,
                           padding: const EdgeInsets.symmetric(vertical: 13),
@@ -524,7 +531,7 @@ class DirectBookingDetailsScreen extends StatelessWidget {
                             color: idx == 0
                                 ? Colors.transparent
                                 : (done
-                                    ? const Color(0xFF2563EB)
+                                    ? const Color(0xFF007AFF)
                                     : const Color(0xFFE2E8F0)),
                           ),
                         ),
@@ -533,12 +540,12 @@ class DirectBookingDetailsScreen extends StatelessWidget {
                           height: 22,
                           decoration: BoxDecoration(
                             color: done
-                                ? const Color(0xFF2563EB)
+                                ? const Color(0xFF007AFF)
                                 : const Color(0xFFF1F5F9),
                             shape: BoxShape.circle,
                             border: Border.all(
                               color: done
-                                  ? const Color(0xFF2563EB)
+                                  ? const Color(0xFF007AFF)
                                   : const Color(0xFFCBD5E1),
                             ),
                           ),
@@ -555,7 +562,7 @@ class DirectBookingDetailsScreen extends StatelessWidget {
                             color: isLast
                                 ? Colors.transparent
                                 : (idx < activeStep
-                                    ? const Color(0xFF2563EB)
+                                    ? const Color(0xFF007AFF)
                                     : const Color(0xFFE2E8F0)),
                           ),
                         ),
@@ -603,21 +610,38 @@ class DirectBookingDetailsScreen extends StatelessWidget {
         children: [
           Row(
             children: [
-              CircleAvatar(
-                radius: 22,
-                backgroundColor: const Color(0xFF2563EB),
-                backgroundImage: (booking.technicianPhoto ?? '').isNotEmpty
-                    ? NetworkImage(booking.technicianPhoto!)
-                    : null,
-                child: (booking.technicianPhoto ?? '').isEmpty
-                    ? Text(
-                        booking.technicianName!.substring(0, 1).toUpperCase(),
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w800,
+              Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: const Color(0xFFEBF4FF),
+                  border: Border.all(color: Colors.white, width: 2),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Color(0x140F172A),
+                      blurRadius: 8,
+                      offset: Offset(0, 2),
+                    ),
+                  ],
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: (booking.technicianPhoto ?? '').trim().isNotEmpty
+                    ? Image.network(
+                        booking.technicianPhoto!.trim(),
+                        fit: BoxFit.cover,
+                        alignment: Alignment.topCenter,
+                        errorBuilder: (_, _, _) => Image.asset(
+                          'assets/images/worker_card.jpg',
+                          fit: BoxFit.cover,
+                          alignment: Alignment.topCenter,
                         ),
                       )
-                    : null,
+                    : Image.asset(
+                        'assets/images/worker_card.jpg',
+                        fit: BoxFit.cover,
+                        alignment: Alignment.topCenter,
+                      ),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -673,7 +697,7 @@ class DirectBookingDetailsScreen extends StatelessWidget {
                     icon: const Icon(Icons.phone_in_talk_rounded, size: 15),
                     label: const Text('Call Specialist'),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF2563EB),
+                      backgroundColor: const Color(0xFF007AFF),
                       foregroundColor: Colors.white,
                       elevation: 0,
                       padding: const EdgeInsets.symmetric(vertical: 10),
@@ -697,7 +721,7 @@ class DirectBookingDetailsScreen extends StatelessWidget {
                   icon: const Icon(Icons.chat_bubble_outline_rounded, size: 15),
                   label: const Text('Direct Chat'),
                   style: OutlinedButton.styleFrom(
-                    foregroundColor: const Color(0xFF2563EB),
+                    foregroundColor: const Color(0xFF007AFF),
                     side: const BorderSide(color: Color(0xFFBFDBFE)),
                     padding: const EdgeInsets.symmetric(vertical: 10),
                     shape: RoundedRectangleBorder(
@@ -707,6 +731,77 @@ class DirectBookingDetailsScreen extends StatelessWidget {
                 ),
               ),
             ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCompletionOtpCard(String otp) {
+    final digits = otp.split('');
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: const Color(0xFFEFF6FF),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xFFBFDBFE)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Row(
+            children: [
+              Icon(Icons.verified_user_rounded,
+                  color: Color(0xFF1D4ED8), size: 20),
+              SizedBox(width: 8),
+              Text(
+                'Completion OTP',
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800,
+                  color: Color(0xFF1E3A8A),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            'Share this OTP with the specialist only after your work is completely done.',
+            style: TextStyle(
+              fontSize: 12.5,
+              color: Color(0xFF1E40AF),
+              height: 1.35,
+            ),
+          ),
+          const SizedBox(height: 14),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: digits
+                .map(
+                  (d) => Container(
+                    width: 48,
+                    height: 52,
+                    margin: const EdgeInsets.symmetric(horizontal: 6),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: const Color(0xFF93C5FD),
+                        width: 1.4,
+                      ),
+                    ),
+                    child: Text(
+                      d,
+                      style: const TextStyle(
+                        fontSize: 22,
+                        fontWeight: FontWeight.w800,
+                        color: Color(0xFF0F172A),
+                      ),
+                    ),
+                  ),
+                )
+                .toList(),
           ),
         ],
       ),
@@ -731,7 +826,7 @@ class DirectBookingDetailsScreen extends StatelessWidget {
             ),
             child: const Icon(
               Icons.engineering_outlined,
-              color: Color(0xFF2563EB),
+              color: Color(0xFF007AFF),
               size: 20,
             ),
           ),
@@ -778,7 +873,7 @@ class DirectBookingDetailsScreen extends StatelessWidget {
         children: [
           Row(
             children: [
-              Icon(icon, size: 17, color: const Color(0xFF2563EB)),
+              Icon(icon, size: 17, color: const Color(0xFF007AFF)),
               const SizedBox(width: 8),
               Text(
                 title,

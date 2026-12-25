@@ -291,50 +291,6 @@ class _FreshInBasketProductDetailScreenState
                               ),
                             ),
                           ),
-                        const Spacer(),
-                        if (product.rating > 0)
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 4,
-                            ),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFF8FAFC),
-                              borderRadius: BorderRadius.circular(8),
-                              border: Border.all(
-                                color: const Color(0xFFE2E8F0),
-                              ),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  Icons.star_rounded,
-                                  size: 14,
-                                  color: widget.themeColor,
-                                ),
-                                const SizedBox(width: 3),
-                                Text(
-                                  product.rating.toStringAsFixed(1),
-                                  style: const TextStyle(
-                                    fontSize: 11.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: Color(0xFF0F172A),
-                                  ),
-                                ),
-                                if (product.reviewsCount > 0) ...[
-                                  const SizedBox(width: 4),
-                                  Text(
-                                    '(${product.reviewsCount})',
-                                    style: const TextStyle(
-                                      fontSize: 11,
-                                      color: Color(0xFF64748B),
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ),
                       ],
                     ),
                     const SizedBox(height: 10),

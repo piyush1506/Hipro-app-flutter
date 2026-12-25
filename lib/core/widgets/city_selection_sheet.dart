@@ -137,12 +137,12 @@ class _CitySelectionSheetState extends State<CitySelectionSheet> {
                 Container(
                   padding: const EdgeInsets.all(9),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFEFF6FF),
+                    color: const Color(0xFFEBF4FF),
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: const Icon(
                     Icons.location_on_rounded,
-                    color: Color(0xFF1864E8),
+                    color: Color(0xFF007AFF),
                     size: 22,
                   ),
                 ),
@@ -207,7 +207,13 @@ class _CitySelectionSheetState extends State<CitySelectionSheet> {
                           },
                         )
                       : null,
+                  filled: false,
                   border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  disabledBorder: InputBorder.none,
+                  errorBorder: InputBorder.none,
+                  focusedErrorBorder: InputBorder.none,
                   contentPadding: const EdgeInsets.symmetric(vertical: 12),
                 ),
               ),
@@ -278,10 +284,10 @@ class _CitySelectionSheetState extends State<CitySelectionSheet> {
                       return Container(
                         margin: const EdgeInsets.only(bottom: 12),
                         decoration: BoxDecoration(
-                          color: isSelected ? const Color(0xFFEFF6FF) : Colors.white,
+                          color: isSelected ? const Color(0xFFEBF4FF) : Colors.white,
                           borderRadius: BorderRadius.circular(16),
                           border: Border.all(
-                            color: isSelected ? const Color(0xFF1864E8) : const Color(0xFFE2E8F0),
+                            color: isSelected ? const Color(0xFF007AFF) : const Color(0xFFE2E8F0),
                             width: isSelected ? 1.8 : 1,
                           ),
                           boxShadow: [
@@ -427,9 +433,9 @@ class _CitySelectionSheetState extends State<CitySelectionSheet> {
                                   height: 26,
                                   decoration: BoxDecoration(
                                     shape: BoxShape.circle,
-                                    color: isSelected ? const Color(0xFF1864E8) : Colors.transparent,
+                                    color: isSelected ? const Color(0xFF007AFF) : Colors.transparent,
                                     border: Border.all(
-                                      color: isSelected ? const Color(0xFF1864E8) : const Color(0xFFCBD5E1),
+                                      color: isSelected ? const Color(0xFF007AFF) : const Color(0xFFCBD5E1),
                                       width: 1.5,
                                     ),
                                   ),

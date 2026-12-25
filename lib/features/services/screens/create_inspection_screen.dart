@@ -7,6 +7,7 @@ import 'package:hipro_app/core/network/api_client.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:permission_handler/permission_handler.dart';
 
+import '../../../config/constants/app_constants.dart';
 import '../../../core/services/hipro_payment_service.dart';
 import '../../../core/services/pending_payment_store.dart';
 import '../../../core/session/user_session.dart';
@@ -14,6 +15,7 @@ import '../../../main.dart';
 import '../../auth/screens/login_screen.dart';
 import '../../navigation/main_nav_screen.dart';
 import '../models/service_model.dart';
+import '../widgets/inspection_intro.dart';
 import 'inspection_success_screen.dart';
 
 class CreateInspectionScreen extends StatefulWidget {
@@ -30,6 +32,20 @@ class CreateInspectionScreen extends StatefulWidget {
 
 class _CreateInspectionScreenState extends State<CreateInspectionScreen> {
   int _currentStep = 1;
+  final _issueKey = GlobalKey();
+
+  void _startInspection() {
+    final target = _issueKey.currentContext;
+    if (target != null) {
+      Scrollable.ensureVisible(target, duration: const Duration(milliseconds: 320), curve: Curves.easeOut);
+    }
+  }
+
+  void _signInForInspection() {
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute(builder: (_) => const LoginScreen()),
+    );
+  }
   bool _isLoadingData = true;
 
   // ImageKit upload state
@@ -350,10 +366,20 @@ class _CreateInspectionScreenState extends State<CreateInspectionScreen> {
           ? file.name 
           : 'inspection_${DateTime.now().millisecondsSinceEpoch}.jpg';
 
+      final lowerName = fileName.toLowerCase();
+      final subType = lowerName.endsWith('.png')
+          ? 'png'
+          : lowerName.endsWith('.webp')
+              ? 'webp'
+              : lowerName.endsWith('.gif')
+                  ? 'gif'
+                  : 'jpeg';
+
       final formData = FormData.fromMap({
         'file': await MultipartFile.fromFile(
           file.path,
           filename: fileName,
+          contentType: DioMediaType('image', subType),
         ),
         'folder': '/inspections',
       });
@@ -383,7 +409,9 @@ class _CreateInspectionScreenState extends State<CreateInspectionScreen> {
       debugPrint('Image upload error: $e');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Upload Failed: $e')),
+          const SnackBar(
+            content: Text('Photo upload failed. Please try another photo or check your connection.'),
+          ),
         );
       }
       return false;
@@ -677,14 +705,8 @@ class _CreateInspectionScreenState extends State<CreateInspectionScreen> {
   double? _serverInspectionFee;
 
   void _onNext() async {
-    if (_currentStep < 5) {
-      if (_currentStep == 3 && (_isUploadingImage || _isUploadingVideo)) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Please wait for photos/videos to finish uploading.')),
-        );
-        return;
-      }
-      if (_currentStep == 4) {
+    if (_currentStep < 4) {
+      if (_currentStep == 2) {
         if (_addressController.text.trim().isEmpty) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(content: Text('Please enter your site address to continue.')),
@@ -697,6 +719,12 @@ class _CreateInspectionScreenState extends State<CreateInspectionScreen> {
           );
           return;
         }
+      }
+      if (_currentStep == 3 && (_isUploadingImage || _isUploadingVideo)) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Please wait for photos/videos to finish uploading.')),
+        );
+        return;
       }
       setState(() => _currentStep++);
       return;
@@ -1223,6 +1251,99 @@ class _CreateInspectionScreenState extends State<CreateInspectionScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (!UserSession().isLoggedIn) {
+      return Scaffold(
+        backgroundColor: const Color(0xFFF8FAFC),
+        appBar: AppBar(
+          backgroundColor: Colors.white,
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
+          title: const Text(
+            'Book Inspection',
+            style: TextStyle(
+              color: Color(0xFF0F172A),
+              fontSize: 18,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          iconTheme: const IconThemeData(color: Color(0xFF0F172A)),
+        ),
+        body: SingleChildScrollView(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                InspectionIntro(
+                  onBook: _signInForInspection,
+                  onPhoto: _signInForInspection,
+                ),
+                const SizedBox(height: 24),
+                const Text(
+                  'Sign in to book an inspection',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF0F172A),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'Please sign in first so we can save your details, upload site photos, and assign a site engineer.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 14,
+                    color: Color(0xFF64748B),
+                    height: 1.45,
+                  ),
+                ),
+                const SizedBox(height: 24),
+                SizedBox(
+                  width: double.infinity,
+                  height: 50,
+                  child: ElevatedButton(
+                    onPressed: _signInForInspection,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF2563EB),
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                    child: const Text(
+                      'Sign In / Register',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextButton(
+                  onPressed: () {
+                    if (Navigator.of(context).canPop()) {
+                      Navigator.of(context).pop();
+                    }
+                  },
+                  child: const Text(
+                    'Go Back',
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFF64748B),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
     return PopScope(
       canPop: _currentStep == 1 && Navigator.of(context).canPop(),
       onPopInvokedWithResult: (didPop, result) {
@@ -1281,6 +1402,7 @@ class _CreateInspectionScreenState extends State<CreateInspectionScreen> {
             // Form Content per Step
             Expanded(
               child: SingleChildScrollView(
+                key: ValueKey(_currentStep),
                 padding: const EdgeInsets.symmetric(
                   horizontal: 24,
                   vertical: 20,
@@ -1302,7 +1424,7 @@ class _CreateInspectionScreenState extends State<CreateInspectionScreen> {
                 width: double.infinity,
                 height: 52,
                 child: ElevatedButton(
-                  onPressed: (_isLoadingData || _isSubmitting)
+                  onPressed: (_isLoadingData || _isSubmitting || _isUploadingImage)
                       ? null
                       : (_paymentCaptured && _pendingPayment != null)
                           // The payment is already captured: only the record
@@ -1310,12 +1432,10 @@ class _CreateInspectionScreenState extends State<CreateInspectionScreen> {
                           ? () => _retryInspectionSubmission(_pendingPayment!)
                           : _onNext,
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: _currentStep == 5
-                        ? const Color(0xFF249653)
-                        : const Color(0xFF0866F5),
+                    backgroundColor: const Color(0xFF7C3AED),
                     foregroundColor: Colors.white,
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(14),
                     ),
                     elevation: 0,
                   ),
@@ -1331,12 +1451,12 @@ class _CreateInspectionScreenState extends State<CreateInspectionScreen> {
                       : Text(
                           _paymentCaptured
                               ? 'Retry Request Submission'
-                              : _currentStep == 5
-                                  ? 'Schedule Engineer Visit • ₹${(_serverInspectionFee ?? _selectedInspectionFee).toInt()} →'
+                              : _currentStep == 4
+                                  ? 'Schedule Engineer Visit (₹${(_serverInspectionFee ?? _selectedInspectionFee).toInt()}) →'
                                   : 'Next →',
                           textAlign: TextAlign.center,
                           style: const TextStyle(
-                            fontSize: 16,
+                            fontSize: 15.5,
                             fontWeight: FontWeight.w700,
                           ),
                         ),
@@ -1351,7 +1471,7 @@ class _CreateInspectionScreenState extends State<CreateInspectionScreen> {
 }
 
   Widget _buildStepper() {
-    final steps = ['Service', 'Details', 'Photos', 'Location', 'Review & Pay'];
+    final steps = ['Issue', 'Details', 'Photos', 'Confirm'];
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
@@ -1432,12 +1552,17 @@ class _CreateInspectionScreenState extends State<CreateInspectionScreen> {
       case 1:
         return _buildStep1Service();
       case 2:
-        return _buildStep2Details();
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _buildStep2Details(),
+            const SizedBox(height: 24),
+            _buildStep4Location(),
+          ],
+        );
       case 3:
         return _buildStep3Photos();
       case 4:
-        return _buildStep4Location();
-      case 5:
         return _buildStep5Payment();
       default:
         return const SizedBox.shrink();
@@ -1712,58 +1837,112 @@ class _CreateInspectionScreenState extends State<CreateInspectionScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Soft green "Get an Inspection & Quote" banner matching inspection.html
-        Container(
-          margin: const EdgeInsets.only(bottom: 18),
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: const Color(0xFFE6F6EA),
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: const Color(0xFFCDEBD5)),
+        InspectionIntro(
+          onBook: _startInspection,
+          photoCount: _uploadPhotoUrls.length,
+          uploadStatus: _isUploadingImage ? _uploadStatusText : null,
+          onPhoto: _isUploadingImage || _uploadPhotoUrls.length >= _maxPhotos
+              ? null
+              : () => _showMediaSourceSheet(isVideo: false),
+        ),
+        const SizedBox(height: 20),
+        Text(
+          "What's the Issue?",
+          key: _issueKey,
+          style: const TextStyle(
+            color: Color(0xFF0F172A),
+            fontSize: 14,
+            fontWeight: FontWeight.w800,
           ),
-          child: Row(
-            children: [
-              Container(
-                width: 64,
-                height: 64,
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: ['Roof Leakage', 'Wall Cracks', 'Waterproofing', 'Other']
+              .map((issue) {
+            final selected = _descriptionController.text.contains(issue);
+            return InkWell(
+              borderRadius: BorderRadius.circular(8),
+              onTap: () {
+                setState(() {
+                  if (_descriptionController.text.trim().isEmpty) {
+                    _descriptionController.text = issue;
+                  } else if (!selected) {
+                    _descriptionController.text =
+                        '${_descriptionController.text.trim()}, $issue';
+                  }
+                });
+              },
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
                 decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [Color(0xFFBBF7D0), Color(0xFF22C55E)],
+                  color: selected
+                      ? const Color(0xFFEFF6FF)
+                      : Colors.white,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(
+                    color: selected
+                        ? const Color(0xFF0866F5)
+                        : const Color(0xFFDBE5F7),
                   ),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: Colors.white, width: 2),
                 ),
-                child: const Icon(
-                  Icons.engineering_rounded,
-                  color: Color(0xFF14532D),
-                  size: 34,
+                child: Text(
+                  issue,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                    color: selected
+                        ? const Color(0xFF0866F5)
+                        : const Color(0xFF0F172A),
+                  ),
                 ),
               ),
-              const SizedBox(width: 14),
-              const Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Get an Inspection & Quote',
-                      style: TextStyle(
-                        color: Color(0xFF0B1740),
-                        fontSize: 15,
-                        fontWeight: FontWeight.w800,
-                      ),
+            );
+          }).toList(),
+        ),
+        const SizedBox(height: 14),
+        // Visit Fee Summary Card
+        Container(
+          margin: const EdgeInsets.only(bottom: 18),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: const Color(0xFFE2E8F0)),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Expanded(child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Engineer Visit Fee',
+                    style: TextStyle(
+                      color: Color(0xFF0F172A),
+                      fontSize: 13,
+                      fontWeight: FontWeight.w800,
                     ),
-                    SizedBox(height: 4),
-                    Text(
-                      'Our engineer will inspect your site and provide a detailed quotation.',
-                      style: TextStyle(
-                        color: Color(0xFF334155),
-                        fontSize: 12,
-                        height: 1.35,
-                      ),
+                  ),
+                  SizedBox(height: 2),
+                  Text(
+                    'Pay work cost only after you approve the quote',
+                    style: TextStyle(
+                      color: Color(0xFF64748B),
+                      fontSize: 11,
+                      fontWeight: FontWeight.w500,
                     ),
-                  ],
+                  ),
+                ],
+              )),
+              Text(
+                '₹${(_serverInspectionFee ?? _selectedInspectionFee).toInt()}',
+                style: const TextStyle(
+                  color: Color(0xFF0866F5),
+                  fontSize: 18,
+                  fontWeight: FontWeight.w900,
                 ),
               ),
             ],
@@ -1920,40 +2099,43 @@ class _CreateInspectionScreenState extends State<CreateInspectionScreen> {
         const SizedBox(height: 20),
 
         // Tappable Upload Cards (Photos and Video with Video Icon)
-        Row(
-          children: [
-            Expanded(
-              child: _buildUploadCard(
-                icon: Icons.add_photo_alternate_outlined,
-                title: 'Upload Photos (${_uploadPhotoUrls.length}/$_maxPhotos)',
-                subtitle: _uploadPhotoUrls.length >= _maxPhotos
-                    ? 'Max $_maxPhotos photos added'
-                    : 'Select up to ${_maxPhotos - _uploadPhotoUrls.length} more',
-                isLoading: _isUploadingImage,
-                loadingText: _uploadStatusText,
-                onTap: _uploadPhotoUrls.length >= _maxPhotos
-                    ? () {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('Maximum 6 photos already added. Delete some to add new ones.'),
-                          ),
-                        );
-                      }
-                    : () => _showMediaSourceSheet(isVideo: false),
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: _buildUploadCard(
+                  icon: Icons.add_photo_alternate_outlined,
+                  title: 'Upload Photos (${_uploadPhotoUrls.length}/$_maxPhotos)',
+                  subtitle: _uploadPhotoUrls.length >= _maxPhotos
+                      ? 'Max $_maxPhotos photos added'
+                      : 'Select up to ${_maxPhotos - _uploadPhotoUrls.length} more',
+                  isLoading: _isUploadingImage,
+                  loadingText: _uploadStatusText,
+                  onTap: _uploadPhotoUrls.length >= _maxPhotos
+                      ? () {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('Maximum 6 photos already added. Delete some to add new ones.'),
+                            ),
+                          );
+                        }
+                      : () => _showMediaSourceSheet(isVideo: false),
+                ),
               ),
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: _buildUploadCard(
-                icon: Icons.videocam_outlined,
-                title: 'Upload Video',
-                subtitle: 'MP4 up to 60s',
-                isLoading: _isUploadingVideo,
-                loadingText: 'Uploading...',
-                onTap: () => _showMediaSourceSheet(isVideo: true),
+              const SizedBox(width: 14),
+              Expanded(
+                child: _buildUploadCard(
+                  icon: Icons.videocam_outlined,
+                  title: 'Upload Video',
+                  subtitle: 'MP4 up to 60s',
+                  isLoading: _isUploadingVideo,
+                  loadingText: 'Uploading...',
+                  onTap: () => _showMediaSourceSheet(isVideo: true),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
 
         // Uploaded Images Preview Grid
@@ -1972,39 +2154,79 @@ class _CreateInspectionScreenState extends State<CreateInspectionScreen> {
             spacing: 10,
             runSpacing: 10,
             children: _uploadPhotoUrls.map((url) {
-              return Stack(
-                children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(12),
-                    child: Image.network(
-                      url,
-                      width: 80,
-                      height: 80,
-                      fit: BoxFit.cover,
-                    ),
-                  ),
-                  Positioned(
-                    top: 2,
-                    right: 2,
-                    child: GestureDetector(
-                      onTap: () {
-                        setState(() => _uploadPhotoUrls.remove(url));
-                      },
-                      child: Container(
-                        padding: const EdgeInsets.all(3),
-                        decoration: const BoxDecoration(
-                          color: Colors.black54,
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(
-                          Icons.close,
-                          size: 14,
-                          color: Colors.white,
+              final apiOrigin = AppConstants.baseUrl.replaceFirst(RegExp(r'/api/v\d+/?$'), '');
+              String resolvedUrl = url.trim();
+              if (resolvedUrl.startsWith('/')) {
+                resolvedUrl = '$apiOrigin$resolvedUrl';
+              } else if (resolvedUrl.startsWith('http://localhost:') ||
+                  resolvedUrl.startsWith('http://127.0.0.1:') ||
+                  resolvedUrl.contains('hipro-app-8.onrender.com')) {
+                final uri = Uri.tryParse(resolvedUrl);
+                if (uri != null) {
+                  resolvedUrl = '$apiOrigin${uri.path}${uri.hasQuery ? '?${uri.query}' : ''}';
+                }
+              }
+              return SizedBox(
+                width: 84,
+                height: 84,
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Container(
+                      width: 84,
+                      height: 84,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF1F5F9),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: const Color(0xFFE2E8F0)),
+                      ),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(11),
+                        child: CachedNetworkImage(
+                          imageUrl: resolvedUrl,
+                          width: 84,
+                          height: 84,
+                          fit: BoxFit.cover,
+                          placeholder: (_, _) => const Center(
+                            child: SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            ),
+                          ),
+                          errorWidget: (_, _, _) => const Center(
+                            child: Icon(
+                              Icons.broken_image_outlined,
+                              size: 24,
+                              color: Color(0xFF94A3B8),
+                            ),
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                ],
+                    Positioned(
+                      top: 4,
+                      right: 4,
+                      child: GestureDetector(
+                        onTap: () {
+                          setState(() => _uploadPhotoUrls.remove(url));
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.all(4),
+                          decoration: const BoxDecoration(
+                            color: Colors.black54,
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(
+                            Icons.close,
+                            size: 13,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               );
             }).toList(),
           ),
@@ -2099,7 +2321,7 @@ class _CreateInspectionScreenState extends State<CreateInspectionScreen> {
     return GestureDetector(
       onTap: (_isUploadingImage || _isUploadingVideo) ? null : onTap,
       child: Container(
-        height: 135,
+        constraints: const BoxConstraints(minHeight: 136),
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 14),
         decoration: BoxDecoration(
           color: const Color(0xFFF8FAFC),
@@ -2112,6 +2334,7 @@ class _CreateInspectionScreenState extends State<CreateInspectionScreen> {
         child: Center(
           child: isLoading
               ? Column(
+                  mainAxisSize: MainAxisSize.min,
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     const SizedBox(
@@ -2122,6 +2345,8 @@ class _CreateInspectionScreenState extends State<CreateInspectionScreen> {
                     const SizedBox(height: 10),
                     Text(
                       loadingText,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         color: Color(0xFF1864E8),
                         fontSize: 12,
@@ -2132,6 +2357,7 @@ class _CreateInspectionScreenState extends State<CreateInspectionScreen> {
                   ],
                 )
               : Column(
+                  mainAxisSize: MainAxisSize.min,
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Container(
@@ -2149,6 +2375,8 @@ class _CreateInspectionScreenState extends State<CreateInspectionScreen> {
                     const SizedBox(height: 8),
                     Text(
                       title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         color: Color(0xFF0F172A),
                         fontWeight: FontWeight.w700,
@@ -2159,6 +2387,8 @@ class _CreateInspectionScreenState extends State<CreateInspectionScreen> {
                     const SizedBox(height: 3),
                     Text(
                       subtitle,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         color: Color(0xFF94A3B8),
                         fontSize: 10.5,
@@ -2414,23 +2644,23 @@ class _CreateInspectionScreenState extends State<CreateInspectionScreen> {
         Container(
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
-            color: const Color(0xFFF0FDF4),
+            color: const Color(0xFFF5F3FF),
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: const Color(0xFFBBF7D0)),
+            border: Border.all(color: const Color(0xFFDDD6FE)),
           ),
           child: Row(
             children: [
               const Icon(
                 Icons.verified_user_outlined,
                 size: 18,
-                color: Color(0xFF16A34A),
+                color: Color(0xFF7C3AED),
               ),
               const SizedBox(width: 8),
               const Expanded(
                 child: Text(
                   '100% secure payment via Razorpay. UPI, Debit/Credit Card and Net Banking accepted.',
                   style: TextStyle(
-                    color: Color(0xFF166534),
+                    color: Color(0xFF4C1D95),
                     fontSize: 11.5,
                     height: 1.35,
                   ),

@@ -381,7 +381,15 @@ class FibAuthService {
     final rawUser = data['user'] ?? data['data']?['user'] ?? data['profile'];
     FibUser user;
     if (rawUser is Map) {
-      user = FibUser.fromJson(Map<String, dynamic>.from(rawUser));
+      final parsed = FibUser.fromJson(Map<String, dynamic>.from(rawUser));
+      user = FibUser(
+        id: parsed.id,
+        username: parsed.username,
+        email: parsed.email,
+        phoneNumber: parsed.phoneNumber.isNotEmpty
+            ? parsed.phoneNumber
+            : (fallbackPhone ?? ''),
+      );
     } else {
       user = FibUser(
         phoneNumber: (data['phone_number'] ?? data['phone'] ?? fallbackPhone ?? '').toString(),
@@ -395,10 +403,15 @@ class FibAuthService {
     await _saveTokens();
     await _saveUser();
 
+    // Fetch full profile so newly created/linked account fields persist locally.
+    try {
+      await fetchProfile();
+    } catch (_) {}
+
     return FibAuthSession(
       accessToken: access,
       refreshToken: _refreshToken ?? '',
-      user: user,
+      user: _user ?? user,
       isNewUser: isNewUser,
     );
   }

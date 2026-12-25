@@ -2,6 +2,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:shimmer/shimmer.dart';
 
+import '../../../core/i18n/app_translations.dart';
 import '../../../core/widgets/app_ui.dart';
 import '../../../core/widgets/chat_sheet.dart';
 import '../../../core/services/activity_tracker.dart';
@@ -50,6 +51,13 @@ class _SubServiceDetailScreenState extends State<SubServiceDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
+    return ValueListenableBuilder<Locale>(
+      valueListenable: AppTranslations.localeNotifier,
+      builder: (context, _, _) => _buildLocalizedScaffold(context),
+    );
+  }
+
+  Widget _buildLocalizedScaffold(BuildContext context) {
     final service = widget.service;
     final subService = widget.subService;
     final cart = CartService.instance;
@@ -89,7 +97,11 @@ class _SubServiceDetailScreenState extends State<SubServiceDetailScreen> {
                               height: 280,
                               color: const Color(0xFF1E3A8A),
                               child: const Center(
-                                child: Icon(Icons.build_rounded, size: 64, color: Colors.white24),
+                                child: Icon(
+                                  Icons.build_rounded,
+                                  size: 64,
+                                  color: Colors.white24,
+                                ),
                               ),
                             ),
                           )
@@ -97,7 +109,11 @@ class _SubServiceDetailScreenState extends State<SubServiceDetailScreen> {
                             height: 280,
                             color: const Color(0xFF1E3A8A),
                             child: const Center(
-                              child: Icon(Icons.build_rounded, size: 64, color: Colors.white24),
+                              child: Icon(
+                                Icons.build_rounded,
+                                size: 64,
+                                color: Colors.white24,
+                              ),
                             ),
                           ),
                     Container(
@@ -118,12 +134,17 @@ class _SubServiceDetailScreenState extends State<SubServiceDetailScreen> {
                     // Top Navigation Controls
                     SafeArea(
                       child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 8,
+                        ),
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             CircleAvatar(
-                              backgroundColor: Colors.white.withValues(alpha: 0.9),
+                              backgroundColor: Colors.white.withValues(
+                                alpha: 0.9,
+                              ),
                               child: IconButton(
                                 icon: const Icon(
                                   Icons.arrow_back_ios_new_rounded,
@@ -136,7 +157,9 @@ class _SubServiceDetailScreenState extends State<SubServiceDetailScreen> {
                             Row(
                               children: [
                                 CircleAvatar(
-                                  backgroundColor: Colors.white.withValues(alpha: 0.9),
+                                  backgroundColor: Colors.white.withValues(
+                                    alpha: 0.9,
+                                  ),
                                   child: IconButton(
                                     icon: const Icon(
                                       Icons.chat_outlined,
@@ -147,8 +170,10 @@ class _SubServiceDetailScreenState extends State<SubServiceDetailScreen> {
                                     onPressed: () {
                                       ChatSheet.show(
                                         context,
-                                        title: 'Consultation: ${subService.name}',
-                                        subtitle: '${service.name} Technical Consultation',
+                                        title:
+                                            'Consultation: ${subService.name}',
+                                        subtitle:
+                                            '${service.name} Technical Consultation',
                                         contextType: 'SERVICE',
                                         contextTag: subService.name,
                                       );
@@ -163,7 +188,8 @@ class _SubServiceDetailScreenState extends State<SubServiceDetailScreen> {
                                       clipBehavior: Clip.none,
                                       children: [
                                         CircleAvatar(
-                                          backgroundColor: Colors.white.withValues(alpha: 0.9),
+                                          backgroundColor: Colors.white
+                                              .withValues(alpha: 0.9),
                                           child: IconButton(
                                             icon: const Icon(
                                               Icons.shopping_bag_outlined,
@@ -171,7 +197,8 @@ class _SubServiceDetailScreenState extends State<SubServiceDetailScreen> {
                                               color: Color(0xFF0F172A),
                                             ),
                                             tooltip: 'View Cart',
-                                            onPressed: () => CartSheet.show(context),
+                                            onPressed: () =>
+                                                CartSheet.show(context),
                                           ),
                                         ),
                                         if (cart.count > 0)
@@ -181,7 +208,12 @@ class _SubServiceDetailScreenState extends State<SubServiceDetailScreen> {
                                             child: Container(
                                               padding: const EdgeInsets.all(4),
                                               decoration: const BoxDecoration(
-                                                color: Color.fromARGB(255, 83, 81, 87),
+                                                color: Color.fromARGB(
+                                                  255,
+                                                  83,
+                                                  81,
+                                                  87,
+                                                ),
                                                 shape: BoxShape.circle,
                                               ),
                                               constraints: const BoxConstraints(
@@ -216,13 +248,19 @@ class _SubServiceDetailScreenState extends State<SubServiceDetailScreen> {
                       left: 20,
                       bottom: 16,
                       child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
                         decoration: BoxDecoration(
                           color: const Color.fromARGB(255, 65, 63, 68),
                           borderRadius: BorderRadius.circular(8),
                         ),
                         child: Text(
-                          service.name.toUpperCase(),
+                          AppTranslations.serviceTitle(
+                            service.name,
+                            service.titleHi,
+                          ).toUpperCase(),
                           style: const TextStyle(
                             color: Colors.white,
                             fontSize: 10.5,
@@ -243,7 +281,10 @@ class _SubServiceDetailScreenState extends State<SubServiceDetailScreen> {
                     children: [
                       // Title
                       Text(
-                        subService.name,
+                        AppTranslations.serviceTitle(
+                          subService.name,
+                          subService.titleHi,
+                        ),
                         style: const TextStyle(
                           color: Color(0xFF0F172A),
                           fontSize: 22,
@@ -251,7 +292,9 @@ class _SubServiceDetailScreenState extends State<SubServiceDetailScreen> {
                           letterSpacing: -0.4,
                         ),
                       ),
-                      if (subService.titleHi != null && subService.titleHi!.isNotEmpty) ...[
+                      if (!AppTranslations.isHindi &&
+                          subService.titleHi != null &&
+                          subService.titleHi!.isNotEmpty) ...[
                         const SizedBox(height: 3),
                         Text(
                           subService.titleHi!,
@@ -269,7 +312,10 @@ class _SubServiceDetailScreenState extends State<SubServiceDetailScreen> {
                         Row(
                           children: [
                             Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 4,
+                              ),
                               decoration: BoxDecoration(
                                 color: const Color(0xFFFEF3C7),
                                 borderRadius: BorderRadius.circular(6),
@@ -277,7 +323,11 @@ class _SubServiceDetailScreenState extends State<SubServiceDetailScreen> {
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  const Icon(Icons.star_rounded, color: Color(0xFFD97706), size: 15),
+                                  const Icon(
+                                    Icons.star_rounded,
+                                    color: Color(0xFFD97706),
+                                    size: 15,
+                                  ),
                                   const SizedBox(width: 3),
                                   Text(
                                     service.rating.toStringAsFixed(1),
@@ -298,7 +348,7 @@ class _SubServiceDetailScreenState extends State<SubServiceDetailScreen> {
                       // Description
                       if (subService.desc.isNotEmpty) ...[
                         Text(
-                          subService.desc,
+                          AppTranslations.serviceDescription(subService.desc),
                           style: const TextStyle(
                             color: Color(0xFF334155),
                             fontSize: 13.5,
@@ -325,9 +375,9 @@ class _SubServiceDetailScreenState extends State<SubServiceDetailScreen> {
                                 Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    const Text(
-                                      'Service Price',
-                                      style: TextStyle(
+                                    Text(
+                                      AppTranslations.tr('Service Price'),
+                                      style: const TextStyle(
                                         color: Color(0xFF1E3A8A),
                                         fontSize: 13,
                                         fontWeight: FontWeight.w600,
@@ -335,7 +385,9 @@ class _SubServiceDetailScreenState extends State<SubServiceDetailScreen> {
                                     ),
                                     const SizedBox(height: 2),
                                     Text(
-                                      'From ₹${subService.visitingCharge.toInt()}',
+                                      AppTranslations.fromPrice(
+                                        '${subService.visitingCharge.toInt()}',
+                                      ),
                                       style: const TextStyle(
                                         color: Color(0xFF0F172A),
                                         fontSize: 22,
@@ -349,16 +401,24 @@ class _SubServiceDetailScreenState extends State<SubServiceDetailScreen> {
                                   decoration: BoxDecoration(
                                     color: Colors.white,
                                     shape: BoxShape.circle,
-                                    border: Border.all(color: const Color(0xFFDBEAFE)),
+                                    border: Border.all(
+                                      color: const Color(0xFFDBEAFE),
+                                    ),
                                   ),
-                                  child: const Icon(Icons.info_outline_rounded, color: Color(0xFF1D4ED8), size: 18),
+                                  child: const Icon(
+                                    Icons.info_outline_rounded,
+                                    color: Color(0xFF1D4ED8),
+                                    size: 18,
+                                  ),
                                 ),
                               ],
                             ),
                             const SizedBox(height: 8),
-                            const Text(
-                              'Visiting charge is non-refundable once confirmed.',
-                              style: TextStyle(
+                            Text(
+                              AppTranslations.tr(
+                                'Visiting charge is non-refundable once confirmed.',
+                              ),
+                              style: const TextStyle(
                                 color: Color(0xFF475569),
                                 fontSize: 12,
                                 fontWeight: FontWeight.w500,
@@ -371,9 +431,9 @@ class _SubServiceDetailScreenState extends State<SubServiceDetailScreen> {
                       // Additional Charges (if any from server)
                       if (subService.additionalCharges.isNotEmpty) ...[
                         const SizedBox(height: 22),
-                        const Text(
-                          'Additional Charges',
-                          style: TextStyle(
+                        Text(
+                          AppTranslations.tr('Additional Charges'),
+                          style: const TextStyle(
                             color: Color(0xFF0F172A),
                             fontSize: 16,
                             fontWeight: FontWeight.w800,
@@ -387,7 +447,7 @@ class _SubServiceDetailScreenState extends State<SubServiceDetailScreen> {
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
                                 Text(
-                                  charge.title,
+                                  AppTranslations.tr(charge.title),
                                   style: const TextStyle(
                                     color: Color(0xFF334155),
                                     fontSize: 13,
@@ -395,9 +455,13 @@ class _SubServiceDetailScreenState extends State<SubServiceDetailScreen> {
                                   ),
                                 ),
                                 Text(
-                                  charge.isFree ? 'FREE' : '₹${charge.amount.toInt()}',
+                                  charge.isFree
+                                      ? AppTranslations.tr('FREE')
+                                      : '₹${charge.amount.toInt()}',
                                   style: TextStyle(
-                                    color: charge.isFree ? const Color(0xFF16A34A) : const Color(0xFF0F172A),
+                                    color: charge.isFree
+                                        ? const Color(0xFF16A34A)
+                                        : const Color(0xFF0F172A),
                                     fontSize: 13,
                                     fontWeight: FontWeight.w700,
                                   ),
@@ -411,16 +475,20 @@ class _SubServiceDetailScreenState extends State<SubServiceDetailScreen> {
                       // What's Included / Checklist (if provided by server)
                       if (subService.checklist.isNotEmpty) ...[
                         const SizedBox(height: 22),
-                        const Text(
-                          "What's Included",
-                          style: TextStyle(
+                        Text(
+                          AppTranslations.tr("What's Included"),
+                          style: const TextStyle(
                             color: Color(0xFF0F172A),
                             fontSize: 16,
                             fontWeight: FontWeight.w800,
                           ),
                         ),
                         const SizedBox(height: 10),
-                        ...subService.checklist.map((item) => _buildChecklistItem(item)),
+                        ...subService.checklist.map(
+                          (item) => _buildChecklistItem(
+                            AppTranslations.tr(item.trim()),
+                          ),
+                        ),
                       ],
 
                       // Required Booking Details / Questions (if configured on server)
@@ -428,11 +496,15 @@ class _SubServiceDetailScreenState extends State<SubServiceDetailScreen> {
                         const SizedBox(height: 22),
                         Row(
                           children: [
-                            const Icon(Icons.help_outline_rounded, color: Color(0xFF1864E8), size: 18),
+                            const Icon(
+                              Icons.help_outline_rounded,
+                              color: Color(0xFF1864E8),
+                              size: 18,
+                            ),
                             const SizedBox(width: 8),
-                            const Text(
-                              'Required Booking Details',
-                              style: TextStyle(
+                            Text(
+                              AppTranslations.tr('Required Booking Details'),
+                              style: const TextStyle(
                                 color: Color(0xFF0F172A),
                                 fontSize: 16,
                                 fontWeight: FontWeight.w800,
@@ -440,14 +512,21 @@ class _SubServiceDetailScreenState extends State<SubServiceDetailScreen> {
                             ),
                             const Spacer(),
                             Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 2,
+                              ),
                               decoration: BoxDecoration(
                                 color: const Color(0xFFEFF6FF),
                                 borderRadius: BorderRadius.circular(12),
-                                border: Border.all(color: const Color(0xFFDBEAFE)),
+                                border: Border.all(
+                                  color: const Color(0xFFDBEAFE),
+                                ),
                               ),
                               child: Text(
-                                '${subService.requiredFields.length} Qs',
+                                AppTranslations.qsCount(
+                                  subService.requiredFields.length,
+                                ),
                                 style: const TextStyle(
                                   color: Color(0xFF1D4ED8),
                                   fontSize: 11,
@@ -468,9 +547,19 @@ class _SubServiceDetailScreenState extends State<SubServiceDetailScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              for (int i = 0; i < subService.requiredFields.length; i++) ...[
-                                if (i > 0) const Divider(height: 16, color: Color(0xFFE2E8F0)),
-                                _buildRequiredFieldPreview(subService.requiredFields[i]),
+                              for (
+                                int i = 0;
+                                i < subService.requiredFields.length;
+                                i++
+                              ) ...[
+                                if (i > 0)
+                                  const Divider(
+                                    height: 16,
+                                    color: Color(0xFFE2E8F0),
+                                  ),
+                                _buildRequiredFieldPreview(
+                                  subService.requiredFields[i],
+                                ),
                               ],
                             ],
                           ),
@@ -480,9 +569,9 @@ class _SubServiceDetailScreenState extends State<SubServiceDetailScreen> {
                       // Default Notes (if provided by server)
                       if (subService.defaultNotes.trim().isNotEmpty) ...[
                         const SizedBox(height: 22),
-                        const Text(
-                          'Important Notes',
-                          style: TextStyle(
+                        Text(
+                          AppTranslations.tr('Important Notes'),
+                          style: const TextStyle(
                             color: Color(0xFF0F172A),
                             fontSize: 16,
                             fontWeight: FontWeight.w800,
@@ -503,9 +592,9 @@ class _SubServiceDetailScreenState extends State<SubServiceDetailScreen> {
                       // SELECT SERVICE TYPE (Instant Booking vs Inspection Request)
                       // ==========================================
                       const SizedBox(height: 24),
-                      const Text(
-                        'Select Service Type',
-                        style: TextStyle(
+                      Text(
+                        AppTranslations.tr('Select Service Type'),
+                        style: const TextStyle(
                           color: Color(0xFF0F172A),
                           fontSize: 16,
                           fontWeight: FontWeight.w800,
@@ -533,24 +622,34 @@ class _SubServiceDetailScreenState extends State<SubServiceDetailScreen> {
                                     color: const Color(0xFFEFF6FF),
                                     borderRadius: BorderRadius.circular(10),
                                   ),
-                                  child: const Icon(Icons.flash_on_rounded, color: Color(0xFF1864E8), size: 20),
+                                  child: const Icon(
+                                    Icons.flash_on_rounded,
+                                    color: Color(0xFF1864E8),
+                                    size: 20,
+                                  ),
                                 ),
                                 const SizedBox(width: 10),
-                                const Expanded(
+                                Expanded(
                                   child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
                                     children: [
                                       Text(
-                                        'Book Now',
-                                        style: TextStyle(
+                                        AppTranslations.tr('Book Now'),
+                                        style: const TextStyle(
                                           color: Color(0xFF0F172A),
                                           fontSize: 14,
                                           fontWeight: FontWeight.w800,
                                         ),
                                       ),
                                       Text(
-                                        'Choose one or more services • Pay the full price upfront',
-                                        style: TextStyle(color: Color(0xFF64748B), fontSize: 11.5),
+                                        AppTranslations.tr(
+                                          'Choose one or more services • Pay the full price upfront',
+                                        ),
+                                        style: const TextStyle(
+                                          color: Color(0xFF64748B),
+                                          fontSize: 11.5,
+                                        ),
                                       ),
                                     ],
                                   ),
@@ -571,29 +670,71 @@ class _SubServiceDetailScreenState extends State<SubServiceDetailScreen> {
                                                 final added = cart.toggleItem(
                                                   subService,
                                                   service,
-                                                  city: UserSession().selectedCity,
+                                                  city: UserSession()
+                                                      .selectedCity,
                                                 );
                                                 AppToast.show(
                                                   context,
                                                   message: added
-                                                      ? 'Added ${subService.name} to Cart!'
-                                                      : 'Removed from Cart.',
-                                                  actionLabel: added ? 'View Cart' : null,
-                                                  onAction: added ? () => CartSheet.show(context) : null,
+                                                      ? AppTranslations.addedToCart(
+                                                          AppTranslations.serviceTitle(
+                                                            subService.name,
+                                                            subService.titleHi,
+                                                          ),
+                                                        )
+                                                      : AppTranslations.tr(
+                                                          'Removed from Cart.',
+                                                        ),
+                                                  actionLabel: added
+                                                      ? AppTranslations.tr(
+                                                          'View Cart',
+                                                        )
+                                                      : null,
+                                                  onAction: added
+                                                      ? () => CartSheet.show(
+                                                          context,
+                                                        )
+                                                      : null,
                                                 );
                                               }
                                             : null,
-                                        icon: Icon(inCart ? Icons.check_rounded : Icons.add_shopping_cart_rounded, size: 15),
+                                        icon: Icon(
+                                          inCart
+                                              ? Icons.check_rounded
+                                              : Icons.add_shopping_cart_rounded,
+                                          size: 15,
+                                        ),
                                         label: Text(
-                                          inCart ? 'In Cart (${cart.count})' : 'Add to Cart',
-                                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                                          inCart
+                                              ? AppTranslations.inCartCount(
+                                                  cart.count,
+                                                )
+                                              : AppTranslations.tr(
+                                                  'Add to Cart',
+                                                ),
+                                          style: const TextStyle(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w700,
+                                          ),
                                         ),
                                         style: OutlinedButton.styleFrom(
-                                          foregroundColor: inCart ? Colors.white : const Color(0xFF1864E8),
-                                          backgroundColor: inCart ? const Color(0xFF1864E8) : Colors.white,
-                                          side: const BorderSide(color: Color(0xFF1864E8)),
-                                          padding: const EdgeInsets.symmetric(vertical: 10),
-                                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                          foregroundColor: inCart
+                                              ? Colors.white
+                                              : const Color(0xFF1864E8),
+                                          backgroundColor: inCart
+                                              ? const Color(0xFF1864E8)
+                                              : Colors.white,
+                                          side: const BorderSide(
+                                            color: Color(0xFF1864E8),
+                                          ),
+                                          padding: const EdgeInsets.symmetric(
+                                            vertical: 10,
+                                          ),
+                                          shape: RoundedRectangleBorder(
+                                            borderRadius: BorderRadius.circular(
+                                              10,
+                                            ),
+                                          ),
                                         ),
                                       ),
                                     );
@@ -614,13 +755,22 @@ class _SubServiceDetailScreenState extends State<SubServiceDetailScreen> {
                                     style: ElevatedButton.styleFrom(
                                       backgroundColor: const Color(0xFF1864E8),
                                       foregroundColor: Colors.white,
-                                      padding: const EdgeInsets.symmetric(vertical: 10),
+                                      padding: const EdgeInsets.symmetric(
+                                        vertical: 10,
+                                      ),
                                       elevation: 0,
-                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(10),
+                                      ),
                                     ),
                                     child: Text(
-                                      'Book (₹${subService.totalAmount.toInt()})',
-                                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+                                      AppTranslations.bookPrice(
+                                        subService.totalAmount.toInt(),
+                                      ),
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 13,
+                                      ),
                                     ),
                                   ),
                                 ),
@@ -635,125 +785,104 @@ class _SubServiceDetailScreenState extends State<SubServiceDetailScreen> {
 
                         // Option 2: Inspection Request Card (shown only for quote-only services)
                         Container(
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFF0FDF4),
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: const Color(0xFFBBF7D0)),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Container(
-                                  padding: const EdgeInsets.all(8),
-                                  decoration: BoxDecoration(
-                                    color: const Color(0xFFDCFCE7),
-                                    borderRadius: BorderRadius.circular(10),
-                                  ),
-                                  child: const Icon(Icons.engineering_rounded, color: Color(0xFF16A34A), size: 20),
-                                ),
-                                const SizedBox(width: 10),
-                                const Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        'Get a Quote',
-                                        style: TextStyle(
-                                          color: Color(0xFF14532D),
-                                          fontSize: 14,
-                                          fontWeight: FontWeight.w800,
-                                        ),
-                                      ),
-                                      Text(
-                                        '1 engineer visit • Checks the site and measures the work • Pay the work price after the quote',
-                                        style: TextStyle(color: Color(0xFF15803D), fontSize: 11.5),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 12),
-                            SizedBox(
-                              width: double.infinity,
-                              child: OutlinedButton.icon(
-                                onPressed: () {
-                                  Navigator.of(context).push(
-                                    MaterialPageRoute(
-                                      builder: (context) => CreateInspectionScreen(
-                                        preselectedService: service,
-                                        preselectedSubService: subService,
-                                      ),
-                                    ),
-                                  );
-                                },
-                                icon: const Icon(Icons.calendar_month_outlined, size: 16),
-                                label: Text(
-                                  'Request a Quote (₹${subService.totalAmount.toInt()} visit fee)',
-                                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
-                                ),
-                                style: OutlinedButton.styleFrom(
-                                  foregroundColor: const Color(0xFF16A34A),
-                                  backgroundColor: Colors.white,
-                                  side: const BorderSide(color: Color(0xFF16A34A)),
-                                  padding: const EdgeInsets.symmetric(vertical: 10),
-                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      ],
-                      const SizedBox(height: 12),
-                      InkWell(
-                        borderRadius: BorderRadius.circular(12),
-                        onTap: () {
-                          ChatSheet.show(
-                            context,
-                            title: 'Hipro Service Expert',
-                            subtitle: subService.name,
-                            contextType: 'SERVICE',
-                          );
-                        },
-                        child: Container(
-                          width: double.infinity,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 13,
-                          ),
+                          padding: const EdgeInsets.all(14),
                           decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(color: const Color(0xFFDBE5F7)),
+                            color: const Color(0xFFF0FDF4),
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(color: const Color(0xFFBBF7D0)),
                           ),
-                          child: const Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text('💬 ', style: TextStyle(fontSize: 15)),
-                              Text(
-                                'Need help? ',
-                                style: TextStyle(
-                                  color: Color(0xFF0B1740),
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w600,
-                                ),
+                              Row(
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.all(8),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFFDCFCE7),
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                    child: const Icon(
+                                      Icons.engineering_rounded,
+                                      color: Color(0xFF16A34A),
+                                      size: 20,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          AppTranslations.tr('Get a Quote'),
+                                          style: const TextStyle(
+                                            color: Color(0xFF14532D),
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.w800,
+                                          ),
+                                        ),
+                                        Text(
+                                          AppTranslations.tr(
+                                            '1 engineer visit • Checks the site and measures the work • Pay the work price after the quote',
+                                          ),
+                                          style: const TextStyle(
+                                            color: Color(0xFF15803D),
+                                            fontSize: 11.5,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
                               ),
-                              Text(
-                                'Chat with Expert',
-                                style: TextStyle(
-                                  color: Color(0xFF0866F5),
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w700,
+                              const SizedBox(height: 12),
+                              SizedBox(
+                                width: double.infinity,
+                                child: OutlinedButton.icon(
+                                  onPressed: () {
+                                    Navigator.of(context).push(
+                                      MaterialPageRoute(
+                                        builder: (context) =>
+                                            CreateInspectionScreen(
+                                              preselectedService: service,
+                                              preselectedSubService: subService,
+                                            ),
+                                      ),
+                                    );
+                                  },
+                                  icon: const Icon(
+                                    Icons.calendar_month_outlined,
+                                    size: 16,
+                                  ),
+                                  label: Text(
+                                    AppTranslations.requestQuoteFee(
+                                      subService.totalAmount.toInt(),
+                                    ),
+                                    style: const TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: const Color(0xFF16A34A),
+                                    backgroundColor: Colors.white,
+                                    side: const BorderSide(
+                                      color: Color(0xFF16A34A),
+                                    ),
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 10,
+                                    ),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                  ),
                                 ),
                               ),
                             ],
                           ),
                         ),
-                      ),
+                      ],
                     ],
                   ),
                 ),
@@ -790,9 +919,9 @@ class _SubServiceDetailScreenState extends State<SubServiceDetailScreen> {
                         mainAxisSize: MainAxisSize.min,
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
-                            'Price',
-                            style: TextStyle(
+                          Text(
+                            AppTranslations.tr('Price'),
+                            style: const TextStyle(
                               color: Color(0xFF64748B),
                               fontSize: 10.5,
                               fontWeight: FontWeight.w600,
@@ -828,27 +957,43 @@ class _SubServiceDetailScreenState extends State<SubServiceDetailScreen> {
                               AppToast.show(
                                 context,
                                 message: added
-                                    ? 'Added ${subService.name} to Cart!'
-                                    : 'Removed from Cart.',
-                                actionLabel: added ? 'View Cart' : null,
-                                onAction: added ? () => CartSheet.show(context) : null,
+                                    ? AppTranslations.addedToCart(
+                                        AppTranslations.serviceTitle(
+                                          subService.name,
+                                          subService.titleHi,
+                                        ),
+                                      )
+                                    : AppTranslations.tr('Removed from Cart.'),
+                                actionLabel:
+                                    added ? AppTranslations.tr('View Cart') : null,
+                                onAction: added
+                                    ? () => CartSheet.show(context)
+                                    : null,
                               );
                             },
                             icon: Icon(
                               inCart ? Icons.check_rounded : Icons.add_rounded,
                               size: 15,
-                              color: inCart ? Colors.white : const Color(0xFF1864E8),
+                              color: inCart
+                                  ? Colors.white
+                                  : const Color(0xFF1864E8),
                             ),
                             label: Text(
-                              inCart ? 'In Cart' : 'Add to Cart',
+                              AppTranslations.tr(
+                                inCart ? 'In Cart' : 'Add to Cart',
+                              ),
                               style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w700,
-                                color: inCart ? Colors.white : const Color(0xFF1864E8),
+                                color: inCart
+                                    ? Colors.white
+                                    : const Color(0xFF1864E8),
                               ),
                             ),
                             style: OutlinedButton.styleFrom(
-                              foregroundColor: inCart ? Colors.white : const Color(0xFF1864E8),
+                              foregroundColor: inCart
+                                  ? Colors.white
+                                  : const Color(0xFF1864E8),
                               side: const BorderSide(
                                 color: Color(0xFF1864E8),
                                 width: 1.2,
@@ -856,7 +1001,10 @@ class _SubServiceDetailScreenState extends State<SubServiceDetailScreen> {
                               backgroundColor: inCart
                                   ? const Color(0xFF1864E8)
                                   : Colors.white,
-                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 11),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 11,
+                              ),
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(10),
                               ),
@@ -865,7 +1013,8 @@ class _SubServiceDetailScreenState extends State<SubServiceDetailScreen> {
                         },
                       ),
 
-                      if (subService.bookNowEnabled && subService.getQuoteEnabled) ...[
+                      if (subService.bookNowEnabled &&
+                          subService.getQuoteEnabled) ...[
                         const SizedBox(width: 8),
                         Expanded(
                           flex: 5,
@@ -878,7 +1027,7 @@ class _SubServiceDetailScreenState extends State<SubServiceDetailScreen> {
                               );
                             },
                             style: ElevatedButton.styleFrom(
-                              backgroundColor: const Color(0xFF0866F5),
+                              backgroundColor: const Color(0xFF1864E8),
                               foregroundColor: Colors.white,
                               padding: const EdgeInsets.symmetric(vertical: 12),
                               elevation: 1,
@@ -886,58 +1035,15 @@ class _SubServiceDetailScreenState extends State<SubServiceDetailScreen> {
                                 borderRadius: BorderRadius.circular(10),
                               ),
                             ),
-                            child: const Row(
+                            child: Row(
                               mainAxisAlignment: MainAxisAlignment.center,
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                Icon(Icons.flash_on_rounded, size: 15),
-                                SizedBox(width: 3),
+                                const Icon(Icons.flash_on_rounded, size: 15),
+                                const SizedBox(width: 3),
                                 Text(
-                                  'Book This Service',
-                                  style: TextStyle(
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w800,
-                                    letterSpacing: -0.2,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                        // Instant booking mode: show only Book Now details (no Get a Quote button)
-                        if (false) ...[
-                          const SizedBox(width: 8),
-                          Expanded(
-                            flex: 5,
-                            child: OutlinedButton(
-                            onPressed: () {
-                              Navigator.of(context).push(
-                                MaterialPageRoute(
-                                  builder: (context) => CreateInspectionScreen(
-                                    preselectedService: service,
-                                    preselectedSubService: subService,
-                                  ),
-                                ),
-                              );
-                            },
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: const Color(0xFF16A34A),
-                              side: const BorderSide(color: Color(0xFF16A34A), width: 1.2),
-                              backgroundColor: const Color(0xFFF0FDF4),
-                              padding: const EdgeInsets.symmetric(vertical: 12),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                            ),
-                            child: const Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(Icons.engineering_outlined, size: 15),
-                                SizedBox(width: 3),
-                                Text(
-                                  'Get a Quote',
-                                  style: TextStyle(
+                                  AppTranslations.tr('Book Now'),
+                                  style: const TextStyle(
                                     fontSize: 13,
                                     fontWeight: FontWeight.w800,
                                     letterSpacing: -0.2,
@@ -947,7 +1053,6 @@ class _SubServiceDetailScreenState extends State<SubServiceDetailScreen> {
                             ),
                           ),
                         ),
-                        ],
                       ] else ...[
                         if (subService.bookNowEnabled) const SizedBox(width: 8),
                         Expanded(
@@ -961,17 +1066,18 @@ class _SubServiceDetailScreenState extends State<SubServiceDetailScreen> {
                                     );
                                   }
                                 : subService.getQuoteEnabled
-                                    ? () {
-                                        Navigator.of(context).push(
-                                          MaterialPageRoute(
-                                            builder: (context) => CreateInspectionScreen(
+                                ? () {
+                                    Navigator.of(context).push(
+                                      MaterialPageRoute(
+                                        builder: (context) =>
+                                            CreateInspectionScreen(
                                               preselectedService: service,
                                               preselectedSubService: subService,
                                             ),
-                                          ),
-                                        );
-                                      }
-                                    : null,
+                                      ),
+                                    );
+                                  }
+                                : null,
                             style: ElevatedButton.styleFrom(
                               backgroundColor: subService.bookNowEnabled
                                   ? const Color(0xFF1864E8)
@@ -988,72 +1094,32 @@ class _SubServiceDetailScreenState extends State<SubServiceDetailScreen> {
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 Text(
-                                  subService.bookNowEnabled
-                                      ? 'Book Service'
-                                      : subService.getQuoteEnabled
-                                          ? 'Get a Quote'
-                                          : 'Unavailable',
+                                  AppTranslations.tr(
+                                    subService.bookNowEnabled
+                                        ? 'Book Service'
+                                        : subService.getQuoteEnabled
+                                        ? 'Get a Quote'
+                                        : 'Unavailable',
+                                  ),
                                   style: const TextStyle(
                                     fontSize: 13.5,
                                     fontWeight: FontWeight.w800,
                                     letterSpacing: -0.2,
                                   ),
                                 ),
-                                if (subService.bookNowEnabled || subService.getQuoteEnabled) ...[
+                                if (subService.bookNowEnabled ||
+                                    subService.getQuoteEnabled) ...[
                                   const SizedBox(width: 4),
-                                  const Icon(Icons.arrow_forward_rounded, size: 15),
+                                  const Icon(
+                                    Icons.arrow_forward_rounded,
+                                    size: 15,
+                                  ),
                                 ],
                               ],
                             ),
                           ),
                         ),
                       ],
-                      const SizedBox(height: 12),
-                      InkWell(
-                        borderRadius: BorderRadius.circular(12),
-                        onTap: () {
-                          ChatSheet.show(
-                            context,
-                            title: 'Hipro Service Expert',
-                            subtitle: subService.name,
-                            contextType: 'SERVICE',
-                          );
-                        },
-                        child: Container(
-                          width: double.infinity,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 13,
-                          ),
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(color: const Color(0xFFDBE5F7)),
-                          ),
-                          child: const Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Text('💬 ', style: TextStyle(fontSize: 15)),
-                              Text(
-                                'Need help? ',
-                                style: TextStyle(
-                                  color: Color(0xFF0B1740),
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                              Text(
-                                'Chat with Expert',
-                                style: TextStyle(
-                                  color: Color(0xFF0866F5),
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
                     ],
                   ),
                 ),
@@ -1101,18 +1167,25 @@ class _SubServiceDetailScreenState extends State<SubServiceDetailScreen> {
 
   Widget _buildRequiredFieldPreview(dynamic field) {
     if (field is! Map) return const SizedBox.shrink();
-    final label = field['label']?.toString() ?? field['title']?.toString() ?? 'Required Detail';
+    final label =
+        field['label']?.toString() ??
+        field['title']?.toString() ??
+        AppTranslations.tr('Required Detail');
     final fieldType = field['fieldType']?.toString().toLowerCase() ?? 'text';
     final isRequired = field['required'] == true;
-    final options = (field['options'] as List<dynamic>?)?.map((e) => e.toString()).toList() ?? [];
+    final options =
+        (field['options'] as List<dynamic>?)
+            ?.map((e) => e.toString())
+            .toList() ??
+        [];
 
-    String typeLabel = 'Text Input';
+    String typeLabel = AppTranslations.tr('Text Input');
     IconData typeIcon = Icons.edit_note_rounded;
     if (fieldType == 'number' || fieldType == 'numeric') {
-      typeLabel = 'Numeric Value';
+      typeLabel = AppTranslations.tr('Numeric Value');
       typeIcon = Icons.numbers_rounded;
     } else if (fieldType == 'select') {
-      typeLabel = 'Dropdown Choice';
+      typeLabel = AppTranslations.tr('Dropdown Choice');
       typeIcon = Icons.arrow_drop_down_circle_outlined;
     }
 
@@ -1136,13 +1209,17 @@ class _SubServiceDetailScreenState extends State<SubServiceDetailScreen> {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
               decoration: BoxDecoration(
-                color: isRequired ? const Color(0xFFFEF2F2) : const Color(0xFFF1F5F9),
+                color: isRequired
+                    ? const Color(0xFFFEF2F2)
+                    : const Color(0xFFF1F5F9),
                 borderRadius: BorderRadius.circular(4),
               ),
               child: Text(
-                isRequired ? 'Required' : 'Optional',
+                AppTranslations.tr(isRequired ? 'Required' : 'Optional'),
                 style: TextStyle(
-                  color: isRequired ? const Color(0xFFDC2626) : const Color(0xFF64748B),
+                  color: isRequired
+                      ? const Color(0xFFDC2626)
+                      : const Color(0xFF64748B),
                   fontSize: 10,
                   fontWeight: FontWeight.w700,
                 ),
@@ -1163,7 +1240,11 @@ class _SubServiceDetailScreenState extends State<SubServiceDetailScreen> {
               Expanded(
                 child: Text(
                   '(${options.join(", ")})',
-                  style: const TextStyle(color: Color(0xFF475569), fontSize: 11, fontStyle: FontStyle.italic),
+                  style: const TextStyle(
+                    color: Color(0xFF475569),
+                    fontSize: 11,
+                    fontStyle: FontStyle.italic,
+                  ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),

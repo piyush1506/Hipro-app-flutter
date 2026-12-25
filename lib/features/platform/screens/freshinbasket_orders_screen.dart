@@ -252,7 +252,7 @@ class _FreshInBasketOrdersScreenState extends State<FreshInBasketOrdersScreen> {
                 onPressed: _connectAccount,
                 icon: const Icon(Icons.login_rounded, size: 18),
                 label: const Text(
-                  'Connect Account',
+                  'Sign Up',
                   style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
                 ),
                 style: ElevatedButton.styleFrom(

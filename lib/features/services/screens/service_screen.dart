@@ -2,6 +2,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:shimmer/shimmer.dart';
 
+import '../../../core/i18n/app_translations.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/session/user_session.dart';
 import '../../../core/widgets/app_ui.dart';
@@ -121,21 +122,21 @@ class _ServicesScreenState extends State<ServicesScreen>
                   ),
                 ),
                 const SizedBox(width: 10),
-                const Expanded(
+                Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Book a Service Now',
-                        style: TextStyle(
+                        AppTranslations.tr('Book a Service Now'),
+                        style: const TextStyle(
                           fontSize: 16.5,
                           fontWeight: FontWeight.w800,
                           color: Color(0xFF0F172A),
                         ),
                       ),
                       Text(
-                        'Pick a service and book a visit',
-                        style: TextStyle(
+                        AppTranslations.tr('Pick a service and book a visit'),
+                        style: const TextStyle(
                           fontSize: 12,
                           color: Color(0xFF64748B),
                         ),
@@ -151,12 +152,12 @@ class _ServicesScreenState extends State<ServicesScreen>
             ),
             const SizedBox(height: 14),
             if (services.isEmpty)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 32),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 32),
                 child: Center(
                   child: Text(
-                    'No services available right now.',
-                    style: TextStyle(color: Color(0xFF64748B)),
+                    AppTranslations.tr('No services available right now.'),
+                    style: const TextStyle(color: Color(0xFF64748B)),
                   ),
                 ),
               )
@@ -224,7 +225,10 @@ class _ServicesScreenState extends State<ServicesScreen>
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    service.name,
+                                    AppTranslations.serviceTitle(
+                                      service.name,
+                                      service.titleHi,
+                                    ),
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(
@@ -236,7 +240,10 @@ class _ServicesScreenState extends State<ServicesScreen>
                                   if (service.shortDescription.isNotEmpty) ...[
                                     const SizedBox(height: 2),
                                     Text(
-                                      service.shortDescription,
+                                      AppTranslations.serviceDescription(
+                                        service.shortDescription,
+                                        service.descriptionHi,
+                                      ),
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: const TextStyle(
@@ -258,9 +265,9 @@ class _ServicesScreenState extends State<ServicesScreen>
                                 color: const Color(0xFFE11D48),
                                 borderRadius: BorderRadius.circular(8),
                               ),
-                              child: const Text(
-                                'Book',
-                                style: TextStyle(
+                              child: Text(
+                                AppTranslations.tr('Book'),
+                                style: const TextStyle(
                                   color: Colors.white,
                                   fontSize: 11.5,
                                   fontWeight: FontWeight.w700,
@@ -314,22 +321,24 @@ class _ServicesScreenState extends State<ServicesScreen>
                   ),
                 ),
                 const SizedBox(width: 12),
-                const Expanded(
+                Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Need Urgent Help?',
-                        style: TextStyle(
+                        AppTranslations.tr('Need Urgent Help?'),
+                        style: const TextStyle(
                           fontSize: 13.5,
                           fontWeight: FontWeight.w800,
                           color: Color(0xFF881337),
                         ),
                       ),
-                      SizedBox(height: 1),
+                      const SizedBox(height: 1),
                       Text(
-                        'Book an emergency instant service visit now',
-                        style: TextStyle(
+                        AppTranslations.tr(
+                          'Book an emergency instant service visit now',
+                        ),
+                        style: const TextStyle(
                           fontSize: 11.5,
                           color: Color(0xFF9F1239),
                         ),
@@ -347,9 +356,9 @@ class _ServicesScreenState extends State<ServicesScreen>
                     color: const Color(0xFFE11D48),
                     borderRadius: BorderRadius.circular(8),
                   ),
-                  child: const Text(
-                    'Book Now',
-                    style: TextStyle(
+                  child: Text(
+                    AppTranslations.tr('Book Now'),
+                    style: const TextStyle(
                       color: Colors.white,
                       fontSize: 11.5,
                       fontWeight: FontWeight.w700,
@@ -366,6 +375,13 @@ class _ServicesScreenState extends State<ServicesScreen>
 
   @override
   Widget build(BuildContext context) {
+    return ValueListenableBuilder<Locale>(
+      valueListenable: AppTranslations.localeNotifier,
+      builder: (context, _, _) => _buildLocalizedScaffold(context),
+    );
+  }
+
+  Widget _buildLocalizedScaffold(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
       appBar: AppBar(
@@ -395,9 +411,9 @@ class _ServicesScreenState extends State<ServicesScreen>
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                'Services',
-                style: TextStyle(
+              Text(
+                AppTranslations.tr('Services'),
+                style: const TextStyle(
                   color: Color(0xFF0F172A),
                   fontSize: 18,
                   fontWeight: FontWeight.w600,
@@ -416,7 +432,9 @@ class _ServicesScreenState extends State<ServicesScreen>
                   ValueListenableBuilder<String>(
                     valueListenable: UserSession().selectedCityNotifier,
                     builder: (context, city, _) => Text(
-                      city.isNotEmpty ? city : 'Select Location',
+                      city.isNotEmpty
+                          ? city
+                          : AppTranslations.tr('Select Location'),
                       style: const TextStyle(
                         color: Color(0xFF475569),
                         fontSize: 11.5,
@@ -444,7 +462,7 @@ class _ServicesScreenState extends State<ServicesScreen>
               color: Color(0xFF475569),
               size: 21,
             ),
-            tooltip: 'Chat with Expert',
+            tooltip: AppTranslations.tr('Chat with Expert'),
             onPressed: () {
               ChatSheet.show(
                 context,
@@ -468,7 +486,7 @@ class _ServicesScreenState extends State<ServicesScreen>
                       color: Color(0xFF0F172A),
                       size: 21,
                     ),
-                    tooltip: 'View Cart',
+                    tooltip: AppTranslations.tr('View Cart'),
                     onPressed: () => CartSheet.show(context),
                   ),
                   if (count > 0)
@@ -507,7 +525,7 @@ class _ServicesScreenState extends State<ServicesScreen>
               color: Color(0xFF64748B),
               size: 21,
             ),
-            tooltip: 'Refresh Services',
+            tooltip: AppTranslations.tr('Refresh Services'),
             onPressed: _reloadServices,
           ),
         ],
@@ -528,16 +546,20 @@ class _ServicesScreenState extends State<ServicesScreen>
               contextType: 'SERVICE',
             );
           },
-          child: const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 12, vertical: 7.5),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7.5),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(Icons.chat_bubble_rounded, size: 14, color: Colors.white),
-                SizedBox(width: 5),
+                const Icon(
+                  Icons.chat_bubble_rounded,
+                  size: 14,
+                  color: Colors.white,
+                ),
+                const SizedBox(width: 5),
                 Text(
-                  'Chat with Expert',
-                  style: TextStyle(
+                  AppTranslations.tr('Chat with Expert'),
+                  style: const TextStyle(
                     color: Colors.white,
                     fontSize: 11.5,
                     fontWeight: FontWeight.w600,
@@ -584,9 +606,9 @@ class _ServicesScreenState extends State<ServicesScreen>
                       ),
                     ),
                     const SizedBox(height: 14),
-                    const Text(
-                      'Failed to load services',
-                      style: TextStyle(
+                    Text(
+                      AppTranslations.tr('Failed to load services'),
+                      style: const TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w600,
                         color: Color(0xFF0F172A),
@@ -605,7 +627,7 @@ class _ServicesScreenState extends State<ServicesScreen>
                     ElevatedButton.icon(
                       onPressed: _reloadServices,
                       icon: const Icon(Icons.refresh_rounded, size: 18),
-                      label: const Text('Try Again'),
+                      label: Text(AppTranslations.tr('Try Again')),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: const Color(0xFF1864E8),
                         foregroundColor: Colors.white,
@@ -644,9 +666,16 @@ class _ServicesScreenState extends State<ServicesScreen>
             final matchesSearch =
                 _searchQuery.isEmpty ||
                 item.name.toLowerCase().contains(_searchQuery.toLowerCase()) ||
+                AppTranslations.serviceTitle(item.name, item.titleHi)
+                    .toLowerCase()
+                    .contains(_searchQuery.toLowerCase()) ||
                 item.shortDescription.toLowerCase().contains(
                   _searchQuery.toLowerCase(),
-                );
+                ) ||
+                AppTranslations.serviceDescription(
+                  item.shortDescription,
+                  item.descriptionHi,
+                ).toLowerCase().contains(_searchQuery.toLowerCase());
 
             return matchesCategory && matchesSearch;
           }).toList();
@@ -671,19 +700,26 @@ class _ServicesScreenState extends State<ServicesScreen>
               ),
               child: Column(
                 children: [
-                  // Clean Search & Category Filter Header
+                  // Blue Gradient Search & Category Filter Header (matching My Bookings design)
                   Container(
-                    decoration: const BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [Color(0xFFFFFFFF), Color(0xFFF4F8FF)],
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [Color(0xFF0B5CE8), Color(0xFF1D4ED8)],
                       ),
-                      border: Border(
-                        bottom: BorderSide(color: Color(0xFFE2E8F0)),
+                      borderRadius: const BorderRadius.vertical(
+                        bottom: Radius.circular(24),
                       ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: const Color(0xFF1864E8).withValues(alpha: 0.22),
+                          blurRadius: 14,
+                          offset: const Offset(0, 6),
+                        ),
+                      ],
                     ),
-                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 14),
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
                     child: Column(
                       children: [
                         // Clean Minimalist Search Bar
@@ -711,8 +747,9 @@ class _ServicesScreenState extends State<ServicesScreen>
                               fontWeight: FontWeight.w500,
                             ),
                             decoration: InputDecoration(
-                              hintText:
-                                  'Search services, repairs, waterproofing...',
+                              hintText: AppTranslations.tr(
+                                'Search services, repairs, waterproofing...',
+                              ),
                               hintStyle: const TextStyle(
                                 color: Color(0xFF94A3B8),
                                 fontSize: 13.5,
@@ -773,26 +810,26 @@ class _ServicesScreenState extends State<ServicesScreen>
                                   ),
                                   decoration: BoxDecoration(
                                     color: isSelected
-                                        ? const Color(0xFF2563EB)
-                                        : const Color(0xFFF1F5F9),
+                                        ? Colors.white
+                                        : Colors.white.withValues(alpha: 0.16),
                                     borderRadius: BorderRadius.circular(20),
                                     border: Border.all(
                                       color: isSelected
-                                          ? const Color(0xFF2563EB)
-                                          : const Color(0xFFE2E8F0),
+                                          ? Colors.white
+                                          : Colors.white.withValues(alpha: 0.28),
                                     ),
                                   ),
                                   child: Center(
                                     child: Text(
-                                      cat == 'All' ? 'All services' : cat,
+                                      cat == 'All'
+                                          ? AppTranslations.tr('All services')
+                                          : AppTranslations.serviceTitle(cat),
                                       style: TextStyle(
                                         color: isSelected
-                                            ? Colors.white
-                                            : const Color(0xFF475569),
+                                            ? const Color(0xFF0B5CE8)
+                                            : Colors.white,
                                         fontSize: 12.5,
-                                        fontWeight: isSelected
-                                            ? FontWeight.w600
-                                            : FontWeight.w400,
+                                        fontWeight: FontWeight.w700,
                                       ),
                                     ),
                                   ),
@@ -801,63 +838,6 @@ class _ServicesScreenState extends State<ServicesScreen>
                             },
                           ),
                         ),
-
-                        const SizedBox(height: 10),
-
-                        // Plain-language help for users who do not know which
-                        // service to pick.
-                        InkWell(
-                          onTap: () {
-                            Navigator.of(context).push(
-                              MaterialPageRoute(
-                                builder: (context) =>
-                                    const CreateInspectionScreen(),
-                              ),
-                            );
-                          },
-                          borderRadius: BorderRadius.circular(10),
-                          child: Container(
-                            width: double.infinity,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 8,
-                            ),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFEFF6FF),
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(
-                                color: const Color(0xFFDBEAFE),
-                              ),
-                            ),
-                            child: const Row(
-                              children: [
-                                Icon(
-                                  Icons.lightbulb_outline_rounded,
-                                  size: 16,
-                                  color: Color(0xFF1864E8),
-                                ),
-                                SizedBox(width: 6),
-                                Expanded(
-                                  child: Text(
-                                    'Not sure what you need? Book an inspection and we will guide you.',
-                                    style: TextStyle(
-                                      fontSize: 11.5,
-                                      color: Color(0xFF1E3A8A),
-                                      height: 1.25,
-                                    ),
-                                  ),
-                                ),
-                                SizedBox(width: 4),
-                                Icon(
-                                  Icons.arrow_forward_rounded,
-                                  size: 14,
-                                  color: Color(0xFF1864E8),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                        _buildEmergencyBookingBanner(services),
                       ],
                     ),
                   ),
@@ -885,10 +865,10 @@ class _ServicesScreenState extends State<ServicesScreen>
                                 ),
                               ),
                               const SizedBox(height: 16),
-                              const Text(
-                                'No Services Found',
+                              Text(
+                                AppTranslations.tr('No Services Found'),
                                 textAlign: TextAlign.center,
-                                style: TextStyle(
+                                style: const TextStyle(
                                   fontSize: 17,
                                   fontWeight: FontWeight.w600,
                                   color: Color(0xFF0F172A),
@@ -897,8 +877,12 @@ class _ServicesScreenState extends State<ServicesScreen>
                               const SizedBox(height: 6),
                               Text(
                                 _searchQuery.isNotEmpty
-                                    ? 'No services matching "$_searchQuery". Try searching with different keywords.'
-                                    : 'No services found under the "$_selectedCategory" category.',
+                                    ? AppTranslations.noServicesMatching(
+                                        _searchQuery,
+                                      )
+                                    : AppTranslations.noServicesUnderCategory(
+                                        _selectedCategory,
+                                      ),
                                 textAlign: TextAlign.center,
                                 style: const TextStyle(
                                   fontSize: 13,
@@ -929,19 +913,272 @@ class _ServicesScreenState extends State<ServicesScreen>
                                       vertical: 11,
                                     ),
                                   ),
-                                  child: const Text('View All Services'),
+                                  child: Text(
+                                    AppTranslations.tr('View All Services'),
+                                  ),
                                 ),
                               ),
                             ],
                           )
                         : ListView.separated(
                             physics: const AlwaysScrollableScrollPhysics(),
-                            padding: const EdgeInsets.fromLTRB(16, 16, 16, 140),
-                            itemCount: filteredServices.length,
+                            padding: const EdgeInsets.fromLTRB(16, 14, 16, 140),
+                            itemCount: filteredServices.length + 1,
                             separatorBuilder: (_, index) =>
                                 const SizedBox(height: 12),
                             itemBuilder: (context, index) {
-                              final service = filteredServices[index];
+                              if (index == 0) {
+                                return Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    // Hero Banner: Home Services Your Way
+                                    Container(
+                                      height: 112,
+                                      decoration: BoxDecoration(
+                                        gradient: const LinearGradient(
+                                          begin: Alignment.centerLeft,
+                                          end: Alignment.centerRight,
+                                          colors: [
+                                            Color(0xFFEFF6FF),
+                                            Color(0xFFDBEAFE),
+                                          ],
+                                        ),
+                                        borderRadius: BorderRadius.circular(16),
+                                        border: Border.all(
+                                          color: const Color(0xFFBFDBFE),
+                                        ),
+                                      ),
+                                      clipBehavior: Clip.antiAlias,
+                                      child: Stack(
+                                        children: [
+                                          Positioned(
+                                            right: 0,
+                                            top: 0,
+                                            bottom: 0,
+                                            child: Image.asset(
+                                              'assets/images/hero.png',
+                                              width: 145,
+                                              fit: BoxFit.cover,
+                                            ),
+                                          ),
+                                          Padding(
+                                            padding: const EdgeInsets.fromLTRB(
+                                              14,
+                                              14,
+                                              135,
+                                              12,
+                                            ),
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              mainAxisAlignment:
+                                                  MainAxisAlignment.center,
+                                              children: [
+                                                Text(
+                                                  AppTranslations.tr(
+                                                    'Home Services\nYour Way',
+                                                  ),
+                                                  style: const TextStyle(
+                                                    color: Color(0xFF0F172A),
+                                                    fontSize: 16.5,
+                                                    fontWeight: FontWeight.w800,
+                                                    height: 1.15,
+                                                  ),
+                                                ),
+                                                const SizedBox(height: 5),
+                                                Text(
+                                                  AppTranslations.tr(
+                                                    'Book directly or get an on-site inspection & quote.',
+                                                  ),
+                                                  style: TextStyle(
+                                                    color: const Color(0xFF334155)
+                                                        .withValues(alpha: 0.9),
+                                                    fontSize: 10.5,
+                                                    height: 1.25,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    const SizedBox(height: 12),
+                                    // Two mode cards: Direct Booking & Get Inspection & Quote
+                                    Row(
+                                      children: [
+                                        Expanded(
+                                          child: Container(
+                                            padding: const EdgeInsets.all(11),
+                                            decoration: BoxDecoration(
+                                              color: const Color(0xFFEFF6FF),
+                                              borderRadius:
+                                                  BorderRadius.circular(14),
+                                              border: Border.all(
+                                                color: const Color(0xFFBFDBFE),
+                                              ),
+                                            ),
+                                            child: Row(
+                                              children: [
+                                                Container(
+                                                  padding:
+                                                      const EdgeInsets.all(8),
+                                                  decoration: BoxDecoration(
+                                                    color:
+                                                        const Color(0xFF2563EB),
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                          10,
+                                                        ),
+                                                  ),
+                                                  child: const Icon(
+                                                    Icons.event_available_rounded,
+                                                    color: Colors.white,
+                                                    size: 18,
+                                                  ),
+                                                ),
+                                                const SizedBox(width: 8),
+                                                Expanded(
+                                                  child: Column(
+                                                    crossAxisAlignment:
+                                                        CrossAxisAlignment
+                                                            .start,
+                                                    children: [
+                                                      Text(
+                                                        AppTranslations.tr(
+                                                          'Direct Booking',
+                                                        ),
+                                                        style: const TextStyle(
+                                                          color:
+                                                              Color(0xFF0F172A),
+                                                          fontSize: 12,
+                                                          fontWeight:
+                                                              FontWeight.w800,
+                                                        ),
+                                                      ),
+                                                      const SizedBox(height: 2),
+                                                      Text(
+                                                        AppTranslations.tr(
+                                                          'Book instantly at fixed price',
+                                                        ),
+                                                        maxLines: 2,
+                                                        style: const TextStyle(
+                                                          color:
+                                                              Color(0xFF475569),
+                                                          fontSize: 9.5,
+                                                          height: 1.2,
+                                                        ),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 10),
+                                        Expanded(
+                                          child: InkWell(
+                                            borderRadius:
+                                                BorderRadius.circular(14),
+                                            onTap: () {
+                                              Navigator.of(context).push(
+                                                MaterialPageRoute(
+                                                  builder: (context) =>
+                                                      const CreateInspectionScreen(),
+                                                ),
+                                              );
+                                            },
+                                            child: Container(
+                                              padding: const EdgeInsets.all(11),
+                                              decoration: BoxDecoration(
+                                                color: const Color(0xFFFFF7ED),
+                                                borderRadius:
+                                                    BorderRadius.circular(14),
+                                                border: Border.all(
+                                                  color:
+                                                      const Color(0xFFFED7AA),
+                                                ),
+                                              ),
+                                              child: Row(
+                                                children: [
+                                                  Container(
+                                                    padding:
+                                                        const EdgeInsets.all(8),
+                                                    decoration: BoxDecoration(
+                                                      color: const Color(
+                                                        0xFFF97316,
+                                                      ),
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                            10,
+                                                          ),
+                                                    ),
+                                                    child: const Icon(
+                                                      Icons
+                                                          .assignment_outlined,
+                                                      color: Colors.white,
+                                                      size: 18,
+                                                    ),
+                                                  ),
+                                                  const SizedBox(width: 8),
+                                                  Expanded(
+                                                    child: Column(
+                                                      crossAxisAlignment:
+                                                          CrossAxisAlignment
+                                                              .start,
+                                                      children: [
+                                                        Text(
+                                                          AppTranslations.tr(
+                                                            'Get Inspection',
+                                                          ),
+                                                          style: const TextStyle(
+                                                            color: Color(
+                                                              0xFF0F172A,
+                                                            ),
+                                                            fontSize: 12,
+                                                            fontWeight:
+                                                                FontWeight.w800,
+                                                          ),
+                                                        ),
+                                                        const SizedBox(height: 2),
+                                                        Text(
+                                                          AppTranslations.tr(
+                                                            'Expert visits & sends quote',
+                                                          ),
+                                                          maxLines: 2,
+                                                          style: const TextStyle(
+                                                            color: Color(
+                                                              0xFF475569,
+                                                            ),
+                                                            fontSize: 9.5,
+                                                            height: 1.2,
+                                                          ),
+                                                        ),
+                                                      ],
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    _buildEmergencyBookingBanner(services),
+                                    const SizedBox(height: 14),
+                                    Text(
+                                      AppTranslations.tr('Popular Services'),
+                                      style: const TextStyle(
+                                        color: Color(0xFF0F172A),
+                                        fontSize: 16,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                  ],
+                                );
+                              }
+                              final service = filteredServices[index - 1];
                               return AppCard(
                                 onTap: () {
                                   ServiceSubservicesSheet.show(
@@ -1004,7 +1241,10 @@ class _ServicesScreenState extends State<ServicesScreen>
                                             CrossAxisAlignment.start,
                                         children: [
                                           Text(
-                                            service.name,
+                                            AppTranslations.serviceTitle(
+                                              service.name,
+                                              service.titleHi,
+                                            ),
                                             style: const TextStyle(
                                               color: Color(0xFF0F172A),
                                               fontSize: 15,
@@ -1016,7 +1256,10 @@ class _ServicesScreenState extends State<ServicesScreen>
                                               .isNotEmpty) ...[
                                             const SizedBox(height: 4),
                                             Text(
-                                              service.shortDescription,
+                                              AppTranslations.serviceDescription(
+                                                service.shortDescription,
+                                                service.descriptionHi,
+                                              ),
                                               maxLines: 2,
                                               overflow: TextOverflow.ellipsis,
                                               style: const TextStyle(
@@ -1026,84 +1269,52 @@ class _ServicesScreenState extends State<ServicesScreen>
                                               ),
                                             ),
                                           ],
-                                          const SizedBox(height: 6),
+                                          const SizedBox(height: 8),
                                           Builder(
                                             builder: (_) {
-                                              final supportsBookDirect =
-                                                  service.subServices.any(
-                                                (s) => s.bookNowEnabled,
-                                              );
-                                              final minPrice = service
-                                                      .subServices.isEmpty
-                                                  ? 199
-                                                  : service.subServices
-                                                      .map((s) =>
-                                                          s.visitingCharge
-                                                              .toInt())
-                                                      .reduce((a, b) =>
-                                                          a < b ? a : b);
-                                              return Column(
-                                                crossAxisAlignment:
-                                                    CrossAxisAlignment.start,
+                                              final supportsBookNow = service
+                                                  .subServices
+                                                  .any((s) => s.bookNowEnabled);
+                                              return Row(
+                                                mainAxisAlignment:
+                                                    MainAxisAlignment
+                                                        .spaceBetween,
                                                 children: [
                                                   Container(
-                                                    padding: const EdgeInsets
-                                                        .symmetric(
+                                                    padding:
+                                                        const EdgeInsets.symmetric(
                                                       horizontal: 8,
-                                                      vertical: 3,
+                                                      vertical: 3.5,
                                                     ),
                                                     decoration: BoxDecoration(
-                                                      color: supportsBookDirect
-                                                          ? const Color(
-                                                              0xFFE3EEFF)
-                                                          : const Color(
-                                                              0xFFDEF3E4),
+                                                      color: supportsBookNow
+                                                          ? const Color(0xFFE3EEFF)
+                                                          : const Color(0xFFDEF3E4),
                                                       borderRadius:
-                                                          BorderRadius.circular(
-                                                              8),
+                                                          BorderRadius.circular(8),
                                                     ),
                                                     child: Text(
-                                                      supportsBookDirect
-                                                          ? 'Book Directly'
-                                                          : 'Inspection Required',
+                                                      AppTranslations.tr(
+                                                        supportsBookNow
+                                                            ? 'Book Directly'
+                                                            : 'Inspection Required',
+                                                      ),
                                                       style: TextStyle(
-                                                        color: supportsBookDirect
-                                                            ? const Color(
-                                                                0xFF0866F5)
-                                                            : const Color(
-                                                                0xFF1D7C42),
-                                                        fontSize: 10,
-                                                        fontWeight:
-                                                            FontWeight.w700,
+                                                        color: supportsBookNow
+                                                            ? const Color(0xFF0866F5)
+                                                            : const Color(0xFF1D7C42),
+                                                        fontSize: 10.5,
+                                                        fontWeight: FontWeight.w700,
                                                       ),
                                                     ),
                                                   ),
-                                                  const SizedBox(height: 6),
-                                                  Row(
-                                                    mainAxisAlignment:
-                                                        MainAxisAlignment
-                                                            .spaceBetween,
-                                                    children: [
-                                                      Text(
-                                                        supportsBookDirect
-                                                            ? 'From ₹$minPrice'
-                                                            : 'From ₹$minPrice (Visit Fee)',
-                                                        style: const TextStyle(
-                                                          color: Color(
-                                                              0xFF0B1740),
-                                                          fontSize: 13,
-                                                          fontWeight:
-                                                              FontWeight.w800,
-                                                        ),
-                                                      ),
-                                                      const Icon(
-                                                        Icons
-                                                            .arrow_forward_rounded,
-                                                        color:
-                                                            Color(0xFF0866F5),
-                                                        size: 20,
-                                                      ),
-                                                    ],
+                                                  const Text(
+                                                    '→',
+                                                    style: TextStyle(
+                                                      color: Color(0xFF0866F5),
+                                                      fontSize: 19,
+                                                      fontWeight: FontWeight.w700,
+                                                    ),
                                                   ),
                                                 ],
                                               );

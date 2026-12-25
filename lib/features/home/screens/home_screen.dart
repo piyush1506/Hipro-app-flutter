@@ -6,6 +6,7 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:shimmer/shimmer.dart';
 import 'package:speech_to_text/speech_to_text.dart';
 
+import '../../../core/i18n/app_translations.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/session/user_session.dart';
 import '../../../core/widgets/promo_slider.dart';
@@ -30,6 +31,7 @@ import '../../services/screens/create_inspection_screen.dart';
 import '../../services/widgets/service_subservices_sheet.dart';
 import '../widgets/hipro_home_hero_cards.dart';
 import '../../platform/screens/ecommerce_module_screen.dart';
+import '../../platform/screens/freshinbasket_checkout_screen.dart';
 import '../../platform/screens/freshinbasket_product_detail_screen.dart';
 import '../data/service_api_service.dart';
 import '../models/slide_model.dart';
@@ -93,24 +95,34 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       case 'freshinbasket':
         final hints = _fibProducts
             .take(3)
-            .map((p) => 'Search "${p.name}"...')
+            .map((p) => AppTranslations.searchHint(p.name))
             .toList();
-        hints.add('Search fresh vegetables, fruits & dairy...');
+        hints.add(
+          AppTranslations.tr('Search fresh vegetables, fruits & dairy...'),
+        );
         return hints;
       case 'adventure':
         final hints = _adventureExperiences
             .take(3)
-            .map((e) => 'Search "${e.title}"...')
+            .map((e) => AppTranslations.searchHint(e.title))
             .toList();
-        hints.add('Search safaris, camping & local adventures...');
+        hints.add(
+          AppTranslations.tr('Search safaris, camping & local adventures...'),
+        );
         return hints;
       case 'hipro':
       default:
         final hints = _loadedServices
             .take(3)
-            .map((s) => 'Search "${s.name}"...')
+            .map(
+              (s) => AppTranslations.searchHint(
+                AppTranslations.serviceTitle(s.name, s.titleHi),
+              ),
+            )
             .toList();
-        hints.add('Search repairs, waterproofing & services...');
+        hints.add(
+          AppTranslations.tr('Search repairs, waterproofing & services...'),
+        );
         return hints;
     }
   }
@@ -296,44 +308,44 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final seenUrls = <String>{};
     final currentCity = UserSession().selectedCity;
 
+    // Prioritize slides directly from the FreshInBasket API.
     try {
-      final slides = await _apiService.fetchSlides(
-        section: 'freshinbasket',
-        city: currentCity,
-        forceRefresh: forceRefresh,
-      );
-      for (final s in slides) {
-        final img = s.resolvedImageUrl.trim();
-        if (img.isNotEmpty) seenUrls.add(img);
-        allSlides.add(s);
+      final homeSlides = await PlatformApiService()
+          .fetchFreshInBasketHomeSlides();
+      for (final slide in homeSlides) {
+        final img = (slide['imageUrl'] ?? slide['image_url'] ?? '')
+            .toString()
+            .trim();
+        if (img.isEmpty) continue;
+        if (seenUrls.contains(img)) continue;
+        seenUrls.add(img);
+        allSlides.add(
+          SlideItem(
+            id: 'fib_home_${slide['id'] ?? slide['_id'] ?? allSlides.length}',
+            title: (slide['title'] ?? '').toString(),
+            subtitle: (slide['subtitle'] ?? '').toString(),
+            imageUrl: img,
+            targetRoute:
+                (slide['targetRoute'] ?? slide['route'] ?? 'freshinbasket')
+                    .toString(),
+            section: 'freshinbasket',
+          ),
+        );
       }
     } catch (_) {}
 
-    // Only use the external FreshInBasket slides as a fallback when the
-    // city-scoped backend has no active slides configured.
+    // Fallback to Hipro backend slides only if FreshInBasket API returned none.
     if (allSlides.isEmpty) {
       try {
-        final homeSlides = await PlatformApiService()
-            .fetchFreshInBasketHomeSlides();
-        for (final slide in homeSlides) {
-          final img = (slide['imageUrl'] ?? slide['image_url'] ?? '')
-              .toString()
-              .trim();
-          if (img.isEmpty) continue;
-          if (seenUrls.contains(img)) continue;
-          seenUrls.add(img);
-          allSlides.add(
-            SlideItem(
-              id: 'fib_home_${slide['id'] ?? slide['_id'] ?? allSlides.length}',
-              title: (slide['title'] ?? '').toString(),
-              subtitle: (slide['subtitle'] ?? '').toString(),
-              imageUrl: img,
-              targetRoute:
-                  (slide['targetRoute'] ?? slide['route'] ?? 'freshinbasket')
-                      .toString(),
-              section: 'freshinbasket',
-            ),
-          );
+        final slides = await _apiService.fetchSlides(
+          section: 'freshinbasket',
+          city: currentCity,
+          forceRefresh: forceRefresh,
+        );
+        for (final s in slides) {
+          final img = s.resolvedImageUrl.trim();
+          if (img.isNotEmpty) seenUrls.add(img);
+          allSlides.add(s);
         }
       } catch (_) {}
     }
@@ -549,17 +561,24 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   String get _activeBrandSubtitle {
     switch (_activePlatformMode) {
       case 'freshinbasket':
-        return 'Farm-fresh fruits, veggies & groceries';
+        return AppTranslations.tr('Farm-fresh fruits, veggies & groceries');
       case 'adventure':
-        return 'Curated safaris, camping & local trips';
+        return AppTranslations.tr('Curated safaris, camping & local trips');
       case 'hipro':
       default:
-        return 'Home repairs, waterproofing & construction';
+        return AppTranslations.tr('Home repairs, waterproofing & construction');
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    return ValueListenableBuilder<Locale>(
+      valueListenable: AppTranslations.localeNotifier,
+      builder: (context, _, _) => _buildLocalizedHome(context),
+    );
+  }
+
+  Widget _buildLocalizedHome(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
       body: Stack(
@@ -663,6 +682,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
                         if (_activePlatformMode == 'hipro' &&
                             _searchQuery.trim().isEmpty) ...[
+                          // 1. Dynamic Hero Banner (admin slides) at top
+                          _buildHeroBanner(context),
                           HiproHomeActionCards(
                             onExploreServices: () {
                               widget.onSwitchTab?.call(1);
@@ -713,10 +734,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                       color: Colors.orange,
                                     ),
                                     const SizedBox(width: 10),
-                                    const Expanded(
+                                    Expanded(
                                       child: Text(
-                                        'Could not load services from backend',
-                                        style: TextStyle(
+                                        AppTranslations.tr(
+                                          'Could not load services from backend',
+                                        ),
+                                        style: const TextStyle(
                                           fontSize: 13,
                                           color: Color(0xFF334155),
                                         ),
@@ -724,7 +747,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                     ),
                                     TextButton(
                                       onPressed: _reloadServices,
-                                      child: const Text('Retry'),
+                                      child: Text(AppTranslations.tr('Retry')),
                                     ),
                                   ],
                                 ),
@@ -785,9 +808,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                         crossAxisAlignment:
                                             CrossAxisAlignment.start,
                                         children: [
-                                          // 1. Dynamic Hero Banner (admin slides; hidden when none exist)
-                                          _buildHeroBanner(context),
-
                                           // 2. Our services, front and centre
                                           _buildCategoryDirectory(allServices),
 
@@ -808,6 +828,147 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               ),
             ),
           ),
+          if (_activePlatformMode == 'freshinbasket' &&
+              _fibCartQuantities.isNotEmpty)
+            Positioned(
+              left: 14,
+              right: 14,
+              bottom: 12,
+              child: Builder(
+                builder: (context) {
+                  final itemCount = _fibCartQuantities.length;
+                  double total = 0;
+                  final cartProducts = <EcommerceProduct>[];
+                  for (final p in _fibProducts) {
+                    final q = _fibCartQuantities[p.id] ?? 0;
+                    if (q > 0) {
+                      cartProducts.add(p);
+                      total += p.price * q;
+                    }
+                  }
+                  return Material(
+                    color: Colors.transparent,
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(16),
+                      onTap: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => FreshInBasketCheckoutScreen(
+                              categorySlug: 'freshinbasket',
+                              categoryTitle: 'FreshInBasket',
+                              cartProducts: cartProducts,
+                              cartQuantities: Map<String, double>.from(
+                                _fibCartQuantities,
+                              ),
+                              onOrderPlaced: () {
+                                if (!mounted) return;
+                                setState(() => _fibCartQuantities.clear());
+                              },
+                              onQuantitiesChanged: (updated) {
+                                if (!mounted) return;
+                                setState(() {
+                                  _fibCartQuantities
+                                    ..clear()
+                                    ..addAll(updated);
+                                });
+                              },
+                            ),
+                          ),
+                        );
+                      },
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 10,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF15803D),
+                          borderRadius: BorderRadius.circular(16),
+                          boxShadow: [
+                            BoxShadow(
+                              color: const Color(0xFF15803D)
+                                  .withValues(alpha: 0.35),
+                              blurRadius: 14,
+                              offset: const Offset(0, 6),
+                            ),
+                          ],
+                        ),
+                        child: Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(8),
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.18),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: const Icon(
+                                Icons.shopping_cart_rounded,
+                                color: Colors.white,
+                                size: 20,
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    '$itemCount ${AppTranslations.tr(itemCount == 1 ? 'Item' : 'Items')}',
+                                    style: TextStyle(
+                                      color: Colors.white.withValues(alpha: 0.9),
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  Text(
+                                    '₹${total.toStringAsFixed(0)}',
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 7,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    AppTranslations.tr('View Cart'),
+                                    style: const TextStyle(
+                                      color: Color(0xFF15803D),
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 4),
+                                  const Icon(
+                                    Icons.arrow_forward_rounded,
+                                    size: 14,
+                                    color: Color(0xFF15803D),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
         ],
       ),
     );
@@ -983,7 +1144,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Text(
-                            mode.label,
+                            AppTranslations.tr(mode.label),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
@@ -996,7 +1157,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                             ),
                           ),
                           Text(
-                            mode.subtitle,
+                            AppTranslations.tr(mode.subtitle),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
@@ -1115,14 +1276,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     color: const Color(0xFF1864E8),
                     borderRadius: BorderRadius.circular(12),
                   ),
-                  child: const Row(
+                  child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(Icons.bolt_rounded, color: Colors.white, size: 13),
-                      SizedBox(width: 3),
+                      const Icon(Icons.bolt_rounded, color: Colors.white, size: 13),
+                      const SizedBox(width: 3),
                       Text(
-                        'NEW QUOTATION',
-                        style: TextStyle(
+                        AppTranslations.tr('NEW QUOTATION'),
+                        style: const TextStyle(
                           color: Colors.white,
                           fontSize: 10,
                           fontWeight: FontWeight.w700,
@@ -1133,11 +1294,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   ),
                 ),
                 const SizedBox(width: 8),
-                const Expanded(
+                Expanded(
                   child: Text(
-                    'You have received a quotation',
+                    AppTranslations.tr('You have received a quotation'),
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
+                    style: const TextStyle(
                       color: Color(0xFF1E293B),
                       fontSize: 12.5,
                       fontWeight: FontWeight.w700,
@@ -1410,7 +1571,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final String displayName =
         (user.name != null && user.name!.trim().isNotEmpty)
         ? user.name!.trim()
-        : 'User';
+        : AppTranslations.tr('User');
     final initials = displayName
         .split(' ')
         .map((e) => e.isNotEmpty ? e[0] : '')
@@ -1464,7 +1625,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(
-                        'Hi, $displayName',
+                        '${AppTranslations.tr('Hi,')} $displayName',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
@@ -1934,7 +2095,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           ),
           const SizedBox(height: 12),
           Text(
-            'No results found for "$_searchQuery"',
+            AppTranslations.resultsFoundFor(_searchQuery),
             textAlign: TextAlign.center,
             style: const TextStyle(
               color: Color(0xFF0F172A),
@@ -1943,10 +2104,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             ),
           ),
           const SizedBox(height: 4),
-          const Text(
-            'Try searching for home services, fresh fruits, or adventures',
+          Text(
+            AppTranslations.tr(
+              'Try searching for home services, fresh fruits, or adventures',
+            ),
             textAlign: TextAlign.center,
-            style: TextStyle(
+            style: const TextStyle(
               color: Color(0xFF64748B),
               fontSize: 12,
               height: 1.3,
@@ -1985,9 +2148,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               return Column(
                 children: [
                   const SizedBox(height: 14),
-                  const Text(
-                    'Popular categories you can try:',
-                    style: TextStyle(
+                  Text(
+                    AppTranslations.tr('Popular categories you can try:'),
+                    style: const TextStyle(
                       color: Color(0xFF64748B),
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
@@ -2045,9 +2208,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               });
             },
             icon: const Icon(Icons.clear_all_rounded, size: 18),
-            label: const Text(
-              'View All Categories',
-              style: TextStyle(fontWeight: FontWeight.w700),
+            label: Text(
+              AppTranslations.tr('View All Categories'),
+              style: const TextStyle(fontWeight: FontWeight.w700),
             ),
             style: OutlinedButton.styleFrom(
               foregroundColor: const Color(0xFF0F172A),
@@ -2111,7 +2274,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 ),
                 const SizedBox(width: 6),
                 Text(
-                  'Search Results ($totalCount)',
+                  '${AppTranslations.tr('Search Results')} ($totalCount)',
                   style: const TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w700,
@@ -2131,11 +2294,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 });
               },
               borderRadius: BorderRadius.circular(8),
-              child: const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 child: Text(
-                  'Clear Search',
-                  style: TextStyle(
+                  AppTranslations.tr('Clear Search'),
+                  style: const TextStyle(
                     color: Color(0xFF0F172A),
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
@@ -2350,7 +2513,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           ),
         ),
         child: Text(
-          '$label ($count)',
+          '${AppTranslations.tr(label)} ($count)',
           style: TextStyle(
             color: isSelected ? Colors.white : const Color(0xFF475569),
             fontSize: 12,
@@ -2396,30 +2559,39 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           }).toList();
 
     return matchedServices.map((s) {
-      String subSummary = s.shortDescription;
+      String subSummary = AppTranslations.serviceDescription(
+        s.shortDescription,
+        s.descriptionHi,
+      );
       if (query.isNotEmpty) {
         final matchedSubs = s.subServices
             .where(
               (sub) =>
                   sub.name.toLowerCase().contains(query) ||
-                  sub.desc.toLowerCase().contains(query),
+                  sub.desc.toLowerCase().contains(query) ||
+                  (sub.titleHi != null &&
+                      sub.titleHi!.toLowerCase().contains(query)),
             )
             .toList();
         if (matchedSubs.isNotEmpty) {
-          subSummary =
-              'Includes: ${matchedSubs.take(2).map((x) => x.name).join(", ")}';
+          subSummary = AppTranslations.includesLabel(
+            matchedSubs
+                .take(2)
+                .map((x) => AppTranslations.serviceTitle(x.name, x.titleHi))
+                .join(', '),
+          );
         }
       }
       return _UnifiedSearchItem(
         id: 'srv_${s.id}',
-        title: s.name,
+        title: AppTranslations.serviceTitle(s.name, s.titleHi),
         subtitle: subSummary.isNotEmpty
             ? subSummary
-            : 'Verified Hipro engineering service',
-        category: 'Hipro Services',
+            : AppTranslations.tr('Verified Hipro engineering service'),
+        category: AppTranslations.tr('Hipro Services'),
         categorySlug: 'services',
         imageUrl: s.effectiveImageUrl,
-        actionLabel: 'Book',
+        actionLabel: AppTranslations.tr('Book'),
         categoryColor: const Color(0xFF0F172A),
         onTap: () => ServiceSubservicesSheet.show(context, service: s),
       );
@@ -2765,25 +2937,30 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            const Expanded(
+            Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Hipro Services',
-                    style: TextStyle(
+                    AppTranslations.tr('Hipro Services'),
+                    style: const TextStyle(
                       fontSize: 17,
                       fontWeight: FontWeight.w700,
                       color: Color(0xFF0F172A),
                       letterSpacing: -0.3,
                     ),
                   ),
-                  SizedBox(height: 2),
+                  const SizedBox(height: 2),
                   Text(
-                    'Repairs, maintenance & construction — all in one place',
+                    AppTranslations.tr(
+                      'Repairs, maintenance & construction — all in one place',
+                    ),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: Color(0xFF64748B), fontSize: 12),
+                    style: const TextStyle(
+                      color: Color(0xFF64748B),
+                      fontSize: 12,
+                    ),
                   ),
                 ],
               ),
@@ -2802,19 +2979,19 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   borderRadius: BorderRadius.circular(20),
                   border: Border.all(color: const Color(0xFFFECDD3)),
                 ),
-                child: const Row(
+                child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      'View All',
-                      style: TextStyle(
+                      AppTranslations.tr('View All'),
+                      style: const TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w700,
                         color: Color(0xFFE11D48),
                       ),
                     ),
-                    SizedBox(width: 2),
-                    Icon(
+                    const SizedBox(width: 2),
+                    const Icon(
                       Icons.arrow_forward_ios_rounded,
                       size: 10.5,
                       color: Color(0xFFE11D48),
@@ -2828,15 +3005,20 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         const SizedBox(height: 12),
         if (services.length >= 2) ...[
           _buildFlipkartShowcaseCard(
-            title: 'Popular Home Services',
+            title: AppTranslations.tr('Popular Home Services'),
             gradientColors: const [Color(0xFF2874F0), Color(0xFF1D4ED8)],
             onViewAll: () => widget.onSwitchTab?.call(1),
             items: services.take(4).map((service) {
               return (
-                title: service.name,
+                title: AppTranslations.serviceTitle(
+                  service.name,
+                  service.titleHi,
+                ),
                 highlight: service.subServices.isNotEmpty
-                    ? '${service.subServices.length} Services'
-                    : 'Book Visit',
+                    ? AppTranslations.servicesCountLabel(
+                        service.subServices.length,
+                      )
+                    : AppTranslations.tr('Book Visit'),
                 imageUrl: service.effectiveImageUrl,
                 onTap: () =>
                     ServiceSubservicesSheet.show(context, service: service),
@@ -2925,8 +3107,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         children: [
                           Text(
                             _isServicesExpanded
-                                ? 'Show Less'
-                                : 'View All (${gridServices.length} Services)',
+                                ? AppTranslations.tr('Show Less')
+                                : AppTranslations.viewAllServicesCount(
+                                    gridServices.length,
+                                  ),
                             style: const TextStyle(
                               color: Color(0xFFE11D48),
                               fontSize: 12,
@@ -2974,9 +3158,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'How Hipro Works',
-            style: TextStyle(
+          Text(
+            AppTranslations.tr('How Hipro Works'),
+            style: const TextStyle(
               fontSize: 16.5,
               fontWeight: FontWeight.w700,
               color: Color(0xFF0F172A),
@@ -2984,9 +3168,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             ),
           ),
           const SizedBox(height: 2),
-          const Text(
-            'Three simple steps — no technical know-how needed.',
-            style: TextStyle(color: Color(0xFF64748B), fontSize: 12),
+          Text(
+            AppTranslations.tr(
+              'Three simple steps — no technical know-how needed.',
+            ),
+            style: const TextStyle(color: Color(0xFF64748B), fontSize: 12),
           ),
           const SizedBox(height: 16),
           Row(
@@ -3015,7 +3201,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      step.title,
+                      AppTranslations.tr(step.title),
                       textAlign: TextAlign.center,
                       style: const TextStyle(
                         color: Color(0xFF0F172A),
@@ -3025,7 +3211,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     ),
                     const SizedBox(height: 3),
                     Text(
-                      step.subtitle,
+                      AppTranslations.tr(step.subtitle),
                       textAlign: TextAlign.center,
                       style: const TextStyle(
                         color: Color(0xFF64748B),
@@ -3152,7 +3338,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               ),
               const SizedBox(height: 8),
               Text(
-                service.name,
+                AppTranslations.serviceTitle(service.name, service.titleHi),
                 maxLines: 2,
                 textAlign: TextAlign.center,
                 overflow: TextOverflow.ellipsis,
@@ -3223,7 +3409,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               ),
               const SizedBox(height: 8),
               Text(
-                service.name,
+                AppTranslations.serviceTitle(service.name, service.titleHi),
                 maxLines: 2,
                 textAlign: TextAlign.center,
                 overflow: TextOverflow.ellipsis,
@@ -3398,31 +3584,26 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           const SizedBox(height: 8),
           if (qty <= 0)
             SizedBox(
-              height: 32,
+              width: double.infinity,
+              height: 34,
               child: OutlinedButton(
                 onPressed: p.inStock
                     ? () {
                         setState(() => _fibCartQuantities[p.id] = step);
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text('${p.name} added to cart'),
-                            duration: const Duration(seconds: 2),
-                            behavior: SnackBarBehavior.floating,
-                          ),
-                        );
                       }
                     : null,
                 style: OutlinedButton.styleFrom(
                   foregroundColor: const Color(0xFF15803D),
+                  backgroundColor: const Color(0xFFF0FDF4),
                   side: const BorderSide(color: Color(0xFF15803D), width: 1.2),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(8),
                   ),
-                  padding: EdgeInsets.zero,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
                 ),
                 child: const Text(
                   'ADD',
-                  style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800),
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
                 ),
               ),
             )
@@ -3467,12 +3648,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         borderRadius: BorderRadius.circular(8),
                         border: Border.all(color: const Color(0xFFE2E8F0)),
                       ),
-                      child: Text(
-                        _formatQty(qty),
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w800,
-                          color: Color(0xFF0F172A),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          '${_formatQty(qty)}${p.unit.trim().isNotEmpty ? ' ${p.unit.trim()}' : ''}',
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF0F172A),
+                          ),
                         ),
                       ),
                     ),
@@ -3553,9 +3737,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
-                    'FreshInBasket',
-                    style: TextStyle(
+                  Text(
+                    AppTranslations.tr('FreshInBasket'),
+                    style: const TextStyle(
                       fontSize: 17,
                       fontWeight: FontWeight.w800,
                       color: Color(0xFF0F172A),
@@ -3563,9 +3747,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     ),
                   ),
                   const SizedBox(height: 2),
-                  const Text(
-                    'Fresh fruits, vegetables & daily essentials',
-                    style: TextStyle(color: Color(0xFF64748B), fontSize: 12),
+                  Text(
+                    AppTranslations.tr(
+                      'Fresh fruits, vegetables & daily essentials',
+                    ),
+                    style: const TextStyle(
+                      color: Color(0xFF64748B),
+                      fontSize: 12,
+                    ),
                   ),
                 ],
               ),
@@ -3576,21 +3765,21 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 initialTag: _selectedFibCategory,
               ),
               borderRadius: BorderRadius.circular(8),
-              child: const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      'Shop All',
-                      style: TextStyle(
+                      AppTranslations.tr('Shop All'),
+                      style: const TextStyle(
                         fontSize: 12.5,
                         fontWeight: FontWeight.w700,
                         color: Color(0xFF15803D),
                       ),
                     ),
-                    SizedBox(width: 2),
-                    Icon(
+                    const SizedBox(width: 2),
+                    const Icon(
                       Icons.arrow_forward_ios_rounded,
                       size: 11,
                       color: Color(0xFF15803D),
@@ -3705,7 +3894,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       // Quantity controls / Add to cart
                       if (qty <= 0)
                         SizedBox(
-                          height: 32,
+                          width: double.infinity,
+                          height: 34,
                           child: OutlinedButton(
                             onPressed: p.inStock
                                 ? () {
@@ -3715,19 +3905,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                           ? p.quantityStep
                                           : 1.0;
                                     });
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(
-                                        content: Text(
-                                          '${p.name} added to cart',
-                                        ),
-                                        duration: const Duration(seconds: 2),
-                                        behavior: SnackBarBehavior.floating,
-                                      ),
-                                    );
                                   }
                                 : null,
                             style: OutlinedButton.styleFrom(
                               foregroundColor: const Color(0xFF15803D),
+                              backgroundColor: const Color(0xFFF0FDF4),
                               side: const BorderSide(
                                 color: Color(0xFF15803D),
                                 width: 1.2,
@@ -3735,12 +3917,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(8),
                               ),
-                              padding: EdgeInsets.zero,
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 12),
                             ),
                             child: const Text(
                               'ADD',
                               style: TextStyle(
-                                fontSize: 10.5,
+                                fontSize: 12,
                                 fontWeight: FontWeight.w800,
                               ),
                             ),
@@ -3793,12 +3976,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                       color: const Color(0xFFE2E8F0),
                                     ),
                                   ),
-                                  child: Text(
-                                    _formatQty(qty),
-                                    style: const TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w800,
-                                      color: Color(0xFF0F172A),
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Text(
+                                      '${_formatQty(qty)}${p.unit.trim().isNotEmpty ? ' ${p.unit.trim()}' : ''}',
+                                      style: const TextStyle(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w800,
+                                        color: Color(0xFF0F172A),
+                                      ),
                                     ),
                                   ),
                                 ),
@@ -4231,22 +4417,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                           ),
                                         ),
                                       ),
-                                      if (product.rating > 0) ...[
-                                        const Icon(
-                                          Icons.star_rounded,
-                                          size: 11,
-                                          color: Color(0xFF15803D),
-                                        ),
-                                        const SizedBox(width: 1),
-                                        Text(
-                                          product.rating.toStringAsFixed(1),
-                                          style: const TextStyle(
-                                            fontSize: 9.5,
-                                            fontWeight: FontWeight.w700,
-                                            color: Color(0xFF475569),
-                                          ),
-                                        ),
-                                      ],
                                     ],
                                   ),
                                   const SizedBox(height: 3),
@@ -4380,9 +4550,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
-                    'Adventures & Outings',
-                    style: TextStyle(
+                  Text(
+                    AppTranslations.tr('Adventures & Outings'),
+                    style: const TextStyle(
                       fontSize: 17,
                       fontWeight: FontWeight.w800,
                       color: Color(0xFF0F172A),
@@ -4390,9 +4560,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     ),
                   ),
                   const SizedBox(height: 2),
-                  const Text(
-                    'Curated outdoor activities & travel passes',
-                    style: TextStyle(color: Color(0xFF64748B), fontSize: 12),
+                  Text(
+                    AppTranslations.tr(
+                      'Curated outdoor activities & travel passes',
+                    ),
+                    style: const TextStyle(
+                      color: Color(0xFF64748B),
+                      fontSize: 12,
+                    ),
                   ),
                 ],
               ),
@@ -4400,21 +4575,21 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             InkWell(
               onTap: () => MainNavScreen.switchTab(context, 1),
               borderRadius: BorderRadius.circular(8),
-              child: const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      'Explore All',
-                      style: TextStyle(
+                      AppTranslations.tr('Explore All'),
+                      style: const TextStyle(
                         fontSize: 12.5,
                         fontWeight: FontWeight.w700,
                         color: Color(0xFFE11D48),
                       ),
                     ),
-                    SizedBox(width: 2),
-                    Icon(
+                    const SizedBox(width: 2),
+                    const Icon(
                       Icons.arrow_forward_ios_rounded,
                       size: 11,
                       color: Color(0xFFE11D48),
@@ -4428,12 +4603,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         const SizedBox(height: 12),
         if (experiences.isNotEmpty) ...[
           _buildFlipkartShowcaseCard(
-            title: 'Trending Adventures',
+            title: AppTranslations.tr('Trending Adventures'),
             gradientColors: const [Color(0xFFE11D48), Color(0xFFDC2626)],
             onViewAll: () => MainNavScreen.switchTab(context, 1),
             items: experiences.take(4).map((e) {
               final priceStr = e.startingPrice > 0
-                  ? 'From ₹${e.startingPrice.toStringAsFixed(0)}'
+                  ? AppTranslations.fromPrice(e.startingPrice.toStringAsFixed(0))
                   : e.category;
               return (
                 title: e.title,

@@ -1,3 +1,5 @@
+import '../../../config/constants/app_constants.dart';
+
 enum RequestStatus {
   submitted,
   estimating,
@@ -131,6 +133,24 @@ class ServiceRequestModel {
     );
   }
 
+  static String _resolveMediaUrl(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return '';
+    final apiOrigin = AppConstants.baseUrl.replaceFirst(RegExp(r'/api/v\d+/?$'), '');
+    if (trimmed.startsWith('/')) {
+      return '$apiOrigin$trimmed';
+    }
+    if (trimmed.startsWith('http://localhost:') ||
+        trimmed.startsWith('http://127.0.0.1:') ||
+        trimmed.contains('hipro-app-8.onrender.com')) {
+      final uri = Uri.tryParse(trimmed);
+      if (uri != null) {
+        return '$apiOrigin${uri.path}${uri.hasQuery ? '?${uri.query}' : ''}';
+      }
+    }
+    return trimmed;
+  }
+
   factory ServiceRequestModel.fromJson(Map<String, dynamic> json) {
     final rawPhotos = json['mediaUrl'] ?? json['photos'];
     final statusStr = (json['status'] ?? 'submitted').toString().toLowerCase();
@@ -144,7 +164,12 @@ class ServiceRequestModel {
       categoryName: json['servicecode'] ?? json['categoryName'] ?? '',
       subServiceName: json['subServiceCode'] ?? json['subServiceName'] ?? '',
       issueDescription: json['issueDescription'] ?? '',
-      photos: rawPhotos is List ? rawPhotos.map((e) => e.toString()).toList() : [],
+      photos: rawPhotos is List
+          ? rawPhotos
+              .map((e) => _resolveMediaUrl(e.toString()))
+              .where((u) => u.isNotEmpty)
+              .toList()
+          : [],
       propertyType: json['propertyType'] ?? '',
       address: json['addressline'] ?? json['address'] ?? json['location'] ?? '',
       propertySize: json['propertySize'] ?? '',

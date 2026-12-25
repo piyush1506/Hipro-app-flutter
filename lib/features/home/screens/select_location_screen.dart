@@ -98,19 +98,19 @@ class _SelectLocationScreenState extends State<SelectLocationScreen> {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
               decoration: BoxDecoration(
-                color: const Color(0xFFEFF6FF),
+                color: const Color(0xFFEBF4FF),
                 borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: const Color(0xFFBFDBFE)),
+                border: Border.all(color: const Color(0xFFCBE2FF)),
               ),
               child: const Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(Icons.location_on_rounded, size: 13, color: Color(0xFF1864E8)),
+                  Icon(Icons.location_on_rounded, size: 13, color: Color(0xFF007AFF)),
                   SizedBox(width: 4),
                   Text(
                     'OPERATIONAL HUBS',
                     style: TextStyle(
-                      color: Color(0xFF1864E8),
+                      color: Color(0xFF007AFF),
                       fontSize: 10.5,
                       fontWeight: FontWeight.w800,
                       letterSpacing: 0.5,
@@ -132,7 +132,7 @@ class _SelectLocationScreenState extends State<SelectLocationScreen> {
               child: const Text(
                 'Sign In',
                 style: TextStyle(
-                  color: Color(0xFF1864E8),
+                  color: Color(0xFF007AFF),
                   fontWeight: FontWeight.w700,
                   fontSize: 13.5,
                 ),
@@ -196,7 +196,13 @@ class _SelectLocationScreenState extends State<SelectLocationScreen> {
                                 },
                               )
                             : null,
+                        filled: false,
                         border: InputBorder.none,
+                        enabledBorder: InputBorder.none,
+                        focusedBorder: InputBorder.none,
+                        disabledBorder: InputBorder.none,
+                        errorBorder: InputBorder.none,
+                        focusedErrorBorder: InputBorder.none,
                         contentPadding: const EdgeInsets.symmetric(vertical: 14),
                       ),
                     ),
@@ -249,7 +255,7 @@ class _SelectLocationScreenState extends State<SelectLocationScreen> {
                               icon: const Icon(Icons.refresh_rounded, size: 18),
                               label: const Text('Retry'),
                               style: ElevatedButton.styleFrom(
-                                backgroundColor: const Color(0xFF1864E8),
+                                backgroundColor: const Color(0xFF007AFF),
                                 foregroundColor: Colors.white,
                                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                               ),
@@ -292,7 +298,7 @@ class _SelectLocationScreenState extends State<SelectLocationScreen> {
                                 });
                               },
                               style: ElevatedButton.styleFrom(
-                                backgroundColor: const Color(0xFF1864E8),
+                                backgroundColor: const Color(0xFF007AFF),
                                 foregroundColor: Colors.white,
                               ),
                               child: const Text('Refresh'),
@@ -332,10 +338,10 @@ class _SelectLocationScreenState extends State<SelectLocationScreen> {
                       return Container(
                         margin: const EdgeInsets.only(bottom: 12),
                         decoration: BoxDecoration(
-                          color: isSelected ? const Color(0xFFEFF6FF) : Colors.white,
+                          color: isSelected ? const Color(0xFFEBF4FF) : Colors.white,
                           borderRadius: BorderRadius.circular(16),
                           border: Border.all(
-                            color: isSelected ? const Color(0xFF1864E8) : const Color(0xFFE2E8F0),
+                            color: isSelected ? const Color(0xFF007AFF) : const Color(0xFFE2E8F0),
                             width: isSelected ? 2 : 1,
                           ),
                           boxShadow: [
@@ -421,7 +427,7 @@ class _SelectLocationScreenState extends State<SelectLocationScreen> {
                                         style: const TextStyle(
                                           fontSize: 12,
                                           fontWeight: FontWeight.w600,
-                                          color: Color(0xFF1864E8),
+                                          color: Color(0xFF007AFF),
                                         ),
                                       ),
                                       if (city.tagline.isNotEmpty) ...[
@@ -494,9 +500,9 @@ class _SelectLocationScreenState extends State<SelectLocationScreen> {
                                   height: 28,
                                   decoration: BoxDecoration(
                                     shape: BoxShape.circle,
-                                    color: isSelected ? const Color(0xFF1864E8) : Colors.transparent,
+                                    color: isSelected ? const Color(0xFF007AFF) : Colors.transparent,
                                     border: Border.all(
-                                      color: isSelected ? const Color(0xFF1864E8) : const Color(0xFFCBD5E1),
+                                      color: isSelected ? const Color(0xFF007AFF) : const Color(0xFFCBD5E1),
                                       width: 1.8,
                                     ),
                                   ),
@@ -525,11 +531,11 @@ class _SelectLocationScreenState extends State<SelectLocationScreen> {
       width: 80,
       height: 80,
       decoration: BoxDecoration(
-        color: const Color(0xFFEFF6FF),
+        color: const Color(0xFFEBF4FF),
         borderRadius: BorderRadius.circular(12),
       ),
       child: const Center(
-        child: Icon(Icons.location_city_rounded, color: Color(0xFF1864E8), size: 36),
+        child: Icon(Icons.location_city_rounded, color: Color(0xFF007AFF), size: 36),
       ),
     );
   }

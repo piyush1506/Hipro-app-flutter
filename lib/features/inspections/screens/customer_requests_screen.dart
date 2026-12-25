@@ -1,3 +1,4 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import '../../../core/widgets/chat_sheet.dart';
 import '../../../main.dart';
@@ -15,6 +16,8 @@ class CustomerRequestsScreen extends StatefulWidget {
 }
 
 class _CustomerRequestsScreenState extends State<CustomerRequestsScreen> {
+  String _selectedFilter = 'ALL'; // ALL, ACTIVE, QUOTED, COMPLETED
+
   String _formatDate(DateTime dt) {
     const months = [
       'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
@@ -325,13 +328,124 @@ class _CustomerRequestsScreenState extends State<CustomerRequestsScreen> {
                       ),
                     ],
                   )
-                : ListView.separated(
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
-                    itemCount: requests.length,
-                    separatorBuilder: (_, index) => const SizedBox(height: 14),
-                    itemBuilder: (context, index) {
-                      final req = requests[index];
+                : Column(
+                    children: [
+                      // Filter Pills Bar (matches My Bookings style)
+                      Container(
+                        width: double.infinity,
+                        color: const Color(0xFFF8FAFC),
+                        padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+                        child: SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Row(
+                            children: [
+                              for (final tab in [
+                                ('ALL', 'All (${requests.length})'),
+                                (
+                                  'ACTIVE',
+                                  'In Review (${requests.where((r) => r.status == RequestStatus.submitted || r.status == RequestStatus.estimating).length})'
+                                ),
+                                (
+                                  'QUOTED',
+                                  'Quoted (${requests.where((r) => r.status == RequestStatus.quoted).length})'
+                                ),
+                                (
+                                  'COMPLETED',
+                                  'Completed (${requests.where((r) => r.status == RequestStatus.completed || r.status == RequestStatus.paid).length})'
+                                ),
+                              ]) ...[
+                                Padding(
+                                  padding: const EdgeInsets.only(right: 8),
+                                  child: InkWell(
+                                    borderRadius: BorderRadius.circular(20),
+                                    onTap: () => setState(
+                                      () => _selectedFilter = tab.$1,
+                                    ),
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 14,
+                                        vertical: 7,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: _selectedFilter == tab.$1
+                                            ? const Color(0xFF0866F5)
+                                            : Colors.white,
+                                        borderRadius: BorderRadius.circular(20),
+                                        border: Border.all(
+                                          color: _selectedFilter == tab.$1
+                                              ? const Color(0xFF0866F5)
+                                              : const Color(0xFFE2E8F0),
+                                        ),
+                                      ),
+                                      child: Text(
+                                        tab.$2,
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w700,
+                                          color: _selectedFilter == tab.$1
+                                              ? Colors.white
+                                              : const Color(0xFF475569),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ),
+                      Expanded(
+                        child: Builder(
+                          builder: (context) {
+                            final filtered = requests.where((r) {
+                              if (_selectedFilter == 'ACTIVE') {
+                                return r.status == RequestStatus.submitted ||
+                                    r.status == RequestStatus.estimating;
+                              }
+                              if (_selectedFilter == 'QUOTED') {
+                                return r.status == RequestStatus.quoted;
+                              }
+                              if (_selectedFilter == 'COMPLETED') {
+                                return r.status == RequestStatus.completed ||
+                                    r.status == RequestStatus.paid;
+                              }
+                              return true;
+                            }).toList();
+                            if (filtered.isEmpty) {
+                              return ListView(
+                                physics: const AlwaysScrollableScrollPhysics(),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 24,
+                                  vertical: 56,
+                                ),
+                                children: const [
+                                  Center(
+                                    child: Text(
+                                      'No site visits in this filter.',
+                                      style: TextStyle(
+                                        color: Color(0xFF64748B),
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              );
+                            }
+                            return ListView.separated(
+                              physics: const AlwaysScrollableScrollPhysics(),
+                              padding: const EdgeInsets.fromLTRB(
+                                16,
+                                8,
+                                16,
+                                32,
+                              ),
+                              itemCount: filtered.length,
+                              separatorBuilder: (_, index) =>
+                                  const SizedBox(height: 14),
+                              itemBuilder: (context, index) {
+                                final req = filtered[index];
                       return Container(
                         decoration: BoxDecoration(
                           color: Colors.white,
@@ -490,6 +604,68 @@ class _CustomerRequestsScreenState extends State<CustomerRequestsScreen> {
                               ),
                             ),
 
+                            // Assigned Engineer Card (if assigned)
+                            if (req.technicianName != null &&
+                                req.technicianName!.trim().isNotEmpty) ...[
+                              const SizedBox(height: 12),
+                              Container(
+                                padding: const EdgeInsets.all(10),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFF0FDF4),
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(
+                                    color: const Color(0xFFBBF7D0),
+                                  ),
+                                ),
+                                child: Row(
+                                  children: [
+                                    Container(
+                                      padding: const EdgeInsets.all(7),
+                                      decoration: const BoxDecoration(
+                                        color: Color(0xFFDCFCE7),
+                                        shape: BoxShape.circle,
+                                      ),
+                                      child: const Icon(
+                                        Icons.engineering_rounded,
+                                        size: 16,
+                                        color: Color(0xFF15803D),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            req.technicianName!.trim(),
+                                            style: const TextStyle(
+                                              fontSize: 13,
+                                              fontWeight: FontWeight.w800,
+                                              color: Color(0xFF0F172A),
+                                            ),
+                                          ),
+                                          Text(
+                                            (req.technicianRole != null &&
+                                                    req.technicianRole!
+                                                        .trim()
+                                                        .isNotEmpty)
+                                                ? req.technicianRole!.trim()
+                                                : 'Assigned Site Engineer',
+                                            style: const TextStyle(
+                                              fontSize: 11,
+                                              color: Color(0xFF15803D),
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+
                             // Mini Milestone Progress Bar
                             _buildMiniProgressBar(req),
 
@@ -545,10 +721,19 @@ class _CustomerRequestsScreenState extends State<CustomerRequestsScreen> {
                                         width: 72,
                                         height: 72,
                                         color: const Color(0xFFE2E8F0),
-                                        child: Image.network(
-                                          img,
+                                        child: CachedNetworkImage(
+                                          imageUrl: img,
                                           fit: BoxFit.cover,
-                                          errorBuilder: (context, error, stackTrace) => const Icon(
+                                          placeholder: (_, _) => const Center(
+                                            child: SizedBox(
+                                              width: 16,
+                                              height: 16,
+                                              child: CircularProgressIndicator(
+                                                strokeWidth: 2,
+                                              ),
+                                            ),
+                                          ),
+                                          errorWidget: (_, _, _) => const Icon(
                                             Icons.photo_rounded,
                                             size: 24,
                                             color: Color(0xFF94A3B8),
@@ -766,14 +951,19 @@ class _CustomerRequestsScreenState extends State<CustomerRequestsScreen> {
                       ),
                     ),
                   ),
-                );
-                    },
-                  ),
+                  );
+                },
+              );
+            },
           ),
         ),
-      );
-    },
-    );
+      ],
+    ),
+  ),
+  ),
+  );
+  },
+  );
   }
 
   Widget _buildStatusBadge(RequestStatus status) {

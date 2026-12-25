@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../../core/session/user_session.dart';
 import '../data/fib_auth_service.dart';
 
 /// Shows the FreshInBasket phone-OTP login flow.
@@ -104,6 +105,27 @@ class _FibLoginSheetState extends State<FibLoginSheet> {
     }
   }
 
+  Future<void> _syncAccountDetailsToHiproSession(FibAuthSession? session) async {
+    final fibUser = session?.user ?? _auth.user;
+    if (fibUser == null) return;
+    final cleanPhone = _digitsOnly(
+      fibUser.phoneNumber.isNotEmpty ? fibUser.phoneNumber : _phoneCtrl.text,
+    );
+    final cleanName = fibUser.username.trim().isNotEmpty
+        ? fibUser.username.trim()
+        : _nameCtrl.text.trim();
+    final appSession = UserSession();
+
+    if (cleanPhone.length == 10 &&
+        (appSession.phone == null || appSession.phone!.trim().isEmpty)) {
+      await appSession.setPhone(cleanPhone);
+    }
+    if (cleanName.isNotEmpty &&
+        (appSession.name == null || appSession.name!.trim().isEmpty)) {
+      await appSession.setUser(name: cleanName);
+    }
+  }
+
   Future<void> _verifyOtp() async {
     final otp = _otpCtrl.text.trim();
     if (otp.length != 6) {
@@ -127,6 +149,7 @@ class _FibLoginSheetState extends State<FibLoginSheet> {
         otpCode: otp,
         requestId: requestId,
       );
+      await _syncAccountDetailsToHiproSession(session);
       if (!mounted) return;
 
       if (session.isNewUser || !session.user.hasName) {
@@ -138,6 +161,7 @@ class _FibLoginSheetState extends State<FibLoginSheet> {
         return;
       }
 
+      TextInput.finishAutofillContext(shouldSave: true);
       Navigator.of(context).pop(session);
     } catch (e) {
       if (!mounted) return;
@@ -164,8 +188,11 @@ class _FibLoginSheetState extends State<FibLoginSheet> {
 
     try {
       await _auth.updateName(name);
+      final latestSession = _auth.session ?? _verifiedSession;
+      await _syncAccountDetailsToHiproSession(latestSession);
       if (!mounted) return;
-      Navigator.of(context).pop(_auth.session ?? _verifiedSession);
+      TextInput.finishAutofillContext(shouldSave: true);
+      Navigator.of(context).pop(latestSession);
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -329,8 +356,8 @@ class _FibLoginSheetState extends State<FibLoginSheet> {
                     SizedBox(width: 6),
                     Expanded(
                       child: Text(
-                        'Your Hipro password is never shared with FreshInBasket. '
-                        'We only store the FreshInBasket login token on this device.',
+                        'Your mobile number is used only to verify your '
+                        'FreshInBasket orders securely via OTP.',
                         style: TextStyle(
                           fontSize: 10.5,
                           color: Color(0xFF94A3B8),
@@ -372,6 +399,12 @@ class _FibLoginSheetState extends State<FibLoginSheet> {
       TextField(
         controller: _phoneCtrl,
         keyboardType: TextInputType.phone,
+        autofillHints: const [AutofillHints.telephoneNumber],
+        style: const TextStyle(
+          fontSize: 15,
+          fontWeight: FontWeight.w600,
+          color: Color(0xFF0F172A),
+        ),
         inputFormatters: [
           FilteringTextInputFormatter.digitsOnly,
           LengthLimitingTextInputFormatter(10),
@@ -383,7 +416,7 @@ class _FibLoginSheetState extends State<FibLoginSheet> {
             child: Text(
               '+91',
               style: TextStyle(
-                fontSize: 14,
+                fontSize: 15,
                 fontWeight: FontWeight.w700,
                 color: Color(0xFF475569),
               ),
@@ -437,6 +470,7 @@ class _FibLoginSheetState extends State<FibLoginSheet> {
       TextField(
         controller: _otpCtrl,
         keyboardType: TextInputType.number,
+        autofillHints: const [AutofillHints.oneTimeCode],
         textAlign: TextAlign.center,
         style: const TextStyle(
           fontSize: 20,
@@ -519,6 +553,7 @@ class _FibLoginSheetState extends State<FibLoginSheet> {
       TextField(
         controller: _nameCtrl,
         textCapitalization: TextCapitalization.words,
+        autofillHints: const [AutofillHints.name],
         decoration: _inputDecoration(hint: 'Your full name'),
         onSubmitted: (_) => _saveName(),
       ),
@@ -548,6 +583,7 @@ class _FibLoginSheetState extends State<FibLoginSheet> {
     return InputDecoration(
       hintText: hint,
       prefixIcon: prefix,
+      prefixIconConstraints: const BoxConstraints(minWidth: 0, minHeight: 0),
       filled: true,
       fillColor: const Color(0xFFF8FAFC),
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),

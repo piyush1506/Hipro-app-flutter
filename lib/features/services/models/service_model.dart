@@ -271,7 +271,9 @@ class ServiceItem {
   final String id;
   final String? code;
   final String name;
+  final String? titleHi;
   final String shortDescription;
+  final String? descriptionHi;
   final double startingPrice;
   final double rating;
   final String unit;
@@ -283,7 +285,9 @@ class ServiceItem {
     required this.id,
     this.code,
     required this.name,
+    this.titleHi,
     required this.shortDescription,
+    this.descriptionHi,
     required this.startingPrice,
     this.rating = 0,
     this.unit = '',
@@ -314,10 +318,12 @@ class ServiceItem {
       id: json['id']?.toString() ?? '',
       code: json['code']?.toString(),
       name: sName,
+      titleHi: (json['titleHi'] ?? json['nameHi'])?.toString(),
       shortDescription: json['shortDescription']?.toString() ??
           json['desc']?.toString() ??
           json['description']?.toString() ??
           '',
+      descriptionHi: (json['descriptionHi'] ?? json['descHi'])?.toString(),
       startingPrice: (json['startingPrice'] as num?)?.toDouble() ??
           (json['price'] as num?)?.toDouble() ??
           (parsedSubs.isNotEmpty ? parsedSubs.first.visitingCharge : 0.0),
@@ -336,7 +342,9 @@ class ServiceItem {
       'id': id,
       'code': code,
       'name': name,
+      if (titleHi != null) 'titleHi': titleHi,
       'shortDescription': shortDescription,
+      if (descriptionHi != null) 'descriptionHi': descriptionHi,
       'startingPrice': startingPrice,
       'rating': rating,
       'unit': unit,

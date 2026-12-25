@@ -4,12 +4,12 @@ class AppColors {
   AppColors._();
 
   // Core Architectural Slate & Minimalist Palette
-  static const Color primary = Color(0xFF0F172A);
-  static const Color primaryLight = Color(0xFF334155);
-  static const Color primaryDark = Color(0xFF020617);
-  static const Color brandAccent = Color(0xFF1864E8);
-  static const Color accent = Color(0xFF1864E8);
-  static const Color accentLight = Color(0xFFEFF6FF);
+  static const Color primary = Color(0xFF007AFF);
+  static const Color primaryLight = Color(0xFF3395FF);
+  static const Color primaryDark = Color(0xFF0066D6);
+  static const Color brandAccent = Color(0xFF007AFF);
+  static const Color accent = Color(0xFF007AFF);
+  static const Color accentLight = Color(0xFFEBF4FF);
 
   static const Color background = Color(0xFFF8FAFC);
   static const Color backgroundSoft = Color(0xFFF1F5F9);
@@ -25,7 +25,7 @@ class AppColors {
   static const Color success = Color(0xFF10B981);
   static const Color warning = Color(0xFFF59E0B);
   static const Color error = Color(0xFFEF4444);
-  static const Color info = Color(0xFF1864E8);
+  static const Color info = Color(0xFF007AFF);
 
   static const Color border = Color(0xFFE2E8F0);
   static const Color borderSubtle = Color(0xFFF1F5F9);

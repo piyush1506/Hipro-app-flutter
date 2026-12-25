@@ -34,6 +34,9 @@ class DirectBookingModel {
   final double additionalWorkAmount;
   final double totalAmount;
 
+  final String? completionOtp;
+  final DateTime? completionOtpVerifiedAt;
+
   final String status;
   final String paymentStatus;
   final String paymentMethod;
@@ -85,6 +88,8 @@ class DirectBookingModel {
     required this.onlinePaidAmount,
     required this.additionalWorkAmount,
     required this.totalAmount,
+    this.completionOtp,
+    this.completionOtpVerifiedAt,
     required this.status,
     required this.paymentStatus,
     required this.paymentMethod,
@@ -180,6 +185,10 @@ class DirectBookingModel {
       additionalWorkAmount:
           (json['additionalWorkAmount'] as num?)?.toDouble() ?? 0.0,
       totalAmount: (json['totalAmount'] as num?)?.toDouble() ?? 0.0,
+      completionOtp: json['completionOtp']?.toString(),
+      completionOtpVerifiedAt: json['completionOtpVerifiedAt'] != null
+          ? DateTime.tryParse(json['completionOtpVerifiedAt'].toString())
+          : null,
       status: json['status']?.toString().toUpperCase() ?? '',
       paymentStatus:
           json['paymentStatus']?.toString().toUpperCase() ?? '',
@@ -235,6 +244,8 @@ class DirectBookingModel {
     double? onlinePaidAmount,
     double? additionalWorkAmount,
     double? totalAmount,
+    String? completionOtp,
+    DateTime? completionOtpVerifiedAt,
     String? status,
     String? paymentStatus,
     String? paymentMethod,
@@ -281,6 +292,9 @@ class DirectBookingModel {
       onlinePaidAmount: onlinePaidAmount ?? this.onlinePaidAmount,
       additionalWorkAmount: additionalWorkAmount ?? this.additionalWorkAmount,
       totalAmount: totalAmount ?? this.totalAmount,
+      completionOtp: completionOtp ?? this.completionOtp,
+      completionOtpVerifiedAt:
+          completionOtpVerifiedAt ?? this.completionOtpVerifiedAt,
       status: status ?? this.status,
       paymentStatus: paymentStatus ?? this.paymentStatus,
       paymentMethod: paymentMethod ?? this.paymentMethod,

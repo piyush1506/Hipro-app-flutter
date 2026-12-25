@@ -70,16 +70,16 @@ class FreshInBasketDeliverySlot {
   });
 
   factory FreshInBasketDeliverySlot.fromJson(Map<String, dynamic> json) {
+    final rawName = json['name']?.toString().trim() ?? '';
+    final rawLabel = json['display_label']?.toString().trim() ?? '';
     return FreshInBasketDeliverySlot(
-      id: json['id'] is num ? (json['id'] as num).toInt() : 1,
-      name: json['name']?.toString() ?? 'Morning',
-      displayLabel:
-          json['display_label']?.toString() ??
-          (json['name']?.toString() ?? '30 minutes - 60 minutes'),
+      id: json['id'] is num ? (json['id'] as num).toInt() : int.tryParse(json['id']?.toString() ?? '') ?? 0,
+      name: rawName,
+      displayLabel: rawLabel.isNotEmpty ? rawLabel : rawName,
       isActive: json['is_active'] != false,
-      startTime: json['delivery_start_time']?.toString() ?? '07:00:00',
-      endTime: json['delivery_end_time']?.toString() ?? '21:00:00',
-      orderCutoffTime: json['order_cutoff_time']?.toString() ?? '',
+      startTime: json['delivery_start_time']?.toString().trim() ?? '',
+      endTime: json['delivery_end_time']?.toString().trim() ?? '',
+      orderCutoffTime: json['order_cutoff_time']?.toString().trim() ?? '',
       isNextDay: json['is_next_day'] == true,
     );
   }

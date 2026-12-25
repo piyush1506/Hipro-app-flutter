@@ -3,9 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../core/network/api_client.dart';
+import '../../../core/widgets/promo_slider.dart';
 import '../../home/data/service_api_service.dart';
-import '../../services/models/service_model.dart';
-import '../../services/screens/create_inspection_screen.dart';
 import '../models/offer_model.dart';
 
 class OffersScreen extends StatefulWidget {
@@ -66,30 +65,13 @@ class _OffersScreenState extends State<OffersScreen> {
   }
 
   void _redeemOffer(OfferItem offer) {
-    final route = offer.targetRoute.trim().toLowerCase();
+    final route = offer.targetRoute.trim();
     if (route.isEmpty) return;
-    if (route.startsWith('service:')) {
-      final sName = offer.targetRoute.substring('service:'.length).trim();
-      Navigator.of(context).push(
-        MaterialPageRoute(
-          builder: (context) => CreateInspectionScreen(
-            preselectedService: ServiceItem(
-              id: '',
-              name: sName,
-              shortDescription: 'Applied coupon: ${offer.code} (${offer.discount})',
-              startingPrice: 0,
-              imageUrl: offer.resolvedImageUrl,
-            ),
-          ),
-        ),
-      );
-      return;
-    }
-
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (context) => const CreateInspectionScreen(),
-      ),
+    PromoSlider.navigateRoute(
+      context,
+      route,
+      imageUrl: offer.resolvedImageUrl,
+      fallbackNote: 'Applied coupon: ${offer.code} (${offer.discount})',
     );
   }
 

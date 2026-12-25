@@ -1,7 +1,15 @@
 import 'dart:async';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
+import '../../core/network/api_client.dart';
+import '../../core/session/user_session.dart';
+import '../../features/district/data/ent_api_service.dart';
+import '../../features/district/models/experience_model.dart';
+import '../../features/district/screens/adventure_categories_screen.dart';
+import '../../features/district/screens/experience_details_screen.dart';
+import '../../features/home/data/service_api_service.dart';
 import '../../features/home/models/slide_model.dart';
 import '../../features/navigation/main_nav_screen.dart';
 import '../../features/offers/screens/offers_screen.dart';
@@ -10,11 +18,367 @@ import '../../features/quotations/screens/quotation_screen.dart';
 import '../../features/services/models/service_model.dart';
 import '../../features/services/screens/create_inspection_screen.dart';
 import '../../features/services/screens/service_screen.dart';
+import '../../features/services/screens/sub_service_detail_screen.dart';
+import '../../features/services/widgets/service_subservices_sheet.dart';
 
 /// A reusable auto-scrolling promotional banner slider.
 ///
 /// Used in both Services (HomeScreen) and Adventures (DistrictHubScreen).
 class PromoSlider extends StatefulWidget {
+  /// Shared dynamic router used by both PromoSlider banners and Offer cards.
+  /// Resolves static tabs, prefixes (`service:`, `subservice:`, `inspection:`,
+  /// `adventure:exp:`, `adventure:cat:`, `offer:`, `freshinbasket:`), external URLs,
+  /// and unprefixed dynamic service/subservice names by querying live APIs if needed.
+  static Future<void> navigateRoute(
+    BuildContext context,
+    String rawRoute, {
+    String section = '',
+    String imageUrl = '',
+    String fallbackNote = '',
+    ValueChanged<int>? onSwitchTab,
+  }) async {
+    final route = rawRoute.trim();
+    final lower = route.toLowerCase();
+
+    void openServicesTab() {
+      if (onSwitchTab != null) {
+        onSwitchTab(1);
+        return;
+      }
+      Navigator.of(context).push(
+        MaterialPageRoute(builder: (context) => const ServicesScreen()),
+      );
+    }
+
+    if (lower.isEmpty) {
+      openServicesTab();
+      return;
+    }
+
+    if (lower.startsWith('http://') ||
+        lower.startsWith('https://') ||
+        lower.startsWith('tel:') ||
+        lower.startsWith('mailto:') ||
+        lower.startsWith('wa.me/')) {
+      final urlStr = lower.startsWith('wa.me/') ? 'https://$route' : route;
+      final uri = Uri.tryParse(urlStr);
+      if (uri != null) {
+        await launchUrl(uri, mode: LaunchMode.externalApplication);
+      }
+      return;
+    }
+
+    if (lower == 'home' || lower == '/home') {
+      if (onSwitchTab != null) {
+        onSwitchTab(0);
+      } else {
+        Navigator.of(context).popUntil((r) => r.isFirst);
+      }
+      return;
+    }
+
+    if (section.toLowerCase() == 'freshinbasket' ||
+        lower == 'freshinbasket' ||
+        lower == '/freshinbasket' ||
+        lower.startsWith('freshinbasket:') ||
+        lower == 'store' ||
+        lower == '/store') {
+      if (section.toLowerCase() == 'freshinbasket' && onSwitchTab != null) {
+        onSwitchTab(1);
+      } else {
+        MainNavScreen.switchPlatformMode(context, 'freshinbasket');
+      }
+      return;
+    }
+
+    if (lower == 'services' || lower == '/services') {
+      openServicesTab();
+      return;
+    }
+
+    if (lower == 'create_inspection' ||
+        lower == '/create_inspection' ||
+        lower == 'inspection' ||
+        lower == '/inspection') {
+      Navigator.of(context).push(
+        MaterialPageRoute(builder: (context) => const CreateInspectionScreen()),
+      );
+      return;
+    }
+
+    if (lower == 'bookings' ||
+        lower == '/bookings' ||
+        lower == 'direct_bookings' ||
+        lower == '/direct-bookings' ||
+        lower == 'requests' ||
+        lower == '/requests' ||
+        lower == 'site_visits' ||
+        lower == '/site-visits' ||
+        lower == 'quotations' ||
+        lower == '/quotations' ||
+        lower == 'quotes' ||
+        lower == '/quotes') {
+      final tabSection = (lower.contains('quotation') || lower.contains('quote'))
+          ? 2
+          : (lower.contains('request') || lower.contains('visit'))
+              ? 1
+              : 0;
+      if (onSwitchTab != null) {
+        MainNavScreen.switchTab(context, 2, section: tabSection);
+      } else {
+        Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (context) => QuotationScreen(initialSection: tabSection),
+          ),
+        );
+      }
+      return;
+    }
+
+    if (lower == 'adventure' ||
+        lower == '/adventure' ||
+        lower == 'ent' ||
+        lower == '/ent' ||
+        lower == 'activities') {
+      MainNavScreen.switchToAdventure(context);
+      return;
+    }
+
+    if (lower.startsWith('adventure:cat:') || lower.startsWith('adventure:category:')) {
+      final prefixLen = lower.startsWith('adventure:cat:')
+          ? 'adventure:cat:'.length
+          : 'adventure:category:'.length;
+      final catQuery = route.substring(prefixLen).trim();
+      var catName = catQuery;
+      try {
+        final cats = await EntApiService().fetchDynamicCategories();
+        for (final c in cats) {
+          if (c.id.toLowerCase() == catQuery.toLowerCase() ||
+              c.name.trim().toLowerCase() == catQuery.toLowerCase()) {
+            catName = c.name;
+            break;
+          }
+        }
+      } catch (_) {}
+      if (!context.mounted) return;
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (context) => AdventureCategoriesScreen(
+            initialCategory: catName.isEmpty ? 'All' : catName,
+          ),
+        ),
+      );
+      return;
+    }
+
+    if (lower.startsWith('adventure:exp:') || lower.startsWith('adventure:')) {
+      final prefixLen = lower.startsWith('adventure:exp:')
+          ? 'adventure:exp:'.length
+          : 'adventure:'.length;
+      final expQuery = route.substring(prefixLen).trim();
+      ExperienceItem? matchedExp;
+      for (final e in EntApiService.cachedExperiences) {
+        if (e.id.toLowerCase() == expQuery.toLowerCase() ||
+            e.title.trim().toLowerCase() == expQuery.toLowerCase()) {
+          matchedExp = e;
+          break;
+        }
+      }
+      matchedExp ??= await EntApiService().fetchExperienceDetails(expQuery);
+      if (matchedExp == null && expQuery.isNotEmpty) {
+        final allExp = await EntApiService().fetchExperiences();
+        for (final e in allExp) {
+          if (e.id.toLowerCase() == expQuery.toLowerCase() ||
+              e.title.trim().toLowerCase() == expQuery.toLowerCase()) {
+            matchedExp = e;
+            break;
+          }
+        }
+      }
+      if (!context.mounted) return;
+      if (matchedExp != null) {
+        Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (context) => ExperienceDetailsScreen(experience: matchedExp!),
+          ),
+        );
+      } else {
+        MainNavScreen.switchToAdventure(context);
+      }
+      return;
+    }
+
+    if (lower == 'profile' || lower == '/profile') {
+      if (onSwitchTab != null) {
+        onSwitchTab(3);
+      } else {
+        Navigator.of(context).push(
+          MaterialPageRoute(builder: (context) => const ProfileScreen()),
+        );
+      }
+      return;
+    }
+
+    if (lower == 'offers' || lower == '/offers' || lower.startsWith('offer:')) {
+      Navigator.of(context).push(
+        MaterialPageRoute(builder: (context) => const OffersScreen()),
+      );
+      return;
+    }
+
+    Future<List<ServiceItem>> loadServicesDynamic() async {
+      final city = UserSession().selectedCity;
+      final cached = ServiceApiService.getCachedServices(city);
+      if (cached.isNotEmpty) return cached;
+      return ServiceApiService(ApiClient()).fetchServices(city: city);
+    }
+
+    ServiceItem? matchService(List<ServiceItem> list, String query) {
+      final q = query.trim().toLowerCase();
+      if (q.isEmpty) return null;
+      for (final s in list) {
+        if (s.id.toLowerCase() == q ||
+            s.name.trim().toLowerCase() == q ||
+            (s.code?.trim().toLowerCase() ?? '') == q) {
+          return s;
+        }
+      }
+      for (final s in list) {
+        if (s.name.trim().toLowerCase().contains(q)) {
+          return s;
+        }
+      }
+      return null;
+    }
+
+    if (lower.startsWith('subservice:')) {
+      final rawSub = route.substring('subservice:'.length).trim();
+      final parts = rawSub.split('::');
+      final svcHint = parts.length > 1 ? parts.first.trim() : '';
+      final subQuery = (parts.length > 1 ? parts.sublist(1).join('::') : rawSub).trim();
+
+      var services = await loadServicesDynamic();
+      if (!context.mounted) return;
+
+      ServiceItem? matchedSvc = svcHint.isNotEmpty ? matchService(services, svcHint) : null;
+      SubService? matchedSub;
+
+      void findSub(ServiceItem s) {
+        final q = subQuery.toLowerCase();
+        for (final sub in s.subServices) {
+          if (sub.id.toLowerCase() == q || sub.name.trim().toLowerCase() == q) {
+            matchedSub = sub;
+            return;
+          }
+        }
+        for (final sub in s.subServices) {
+          if (sub.name.trim().toLowerCase().contains(q)) {
+            matchedSub = sub;
+            return;
+          }
+        }
+      }
+
+      if (matchedSvc != null) {
+        findSub(matchedSvc);
+      } else {
+        for (final s in services) {
+          findSub(s);
+          if (matchedSub != null) {
+            matchedSvc = s;
+            break;
+          }
+        }
+      }
+
+      if (!context.mounted) return;
+      if (matchedSvc != null && matchedSub != null) {
+        Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (context) => SubServiceDetailScreen(
+              service: matchedSvc!,
+              subService: matchedSub!,
+            ),
+          ),
+        );
+        return;
+      }
+      if (matchedSvc != null) {
+        await ServiceSubservicesSheet.show(context, service: matchedSvc);
+        return;
+      }
+      openServicesTab();
+      return;
+    }
+
+    if (lower.startsWith('service:') || lower.startsWith('inspection:')) {
+      final isInspectionOnly = lower.startsWith('inspection:');
+      final prefixLen = isInspectionOnly ? 'inspection:'.length : 'service:'.length;
+      final sName = route.substring(prefixLen).trim();
+      var services = await loadServicesDynamic();
+      var matched = matchService(services, sName);
+      if (matched == null && ServiceApiService.getCachedServices(UserSession().selectedCity).isNotEmpty) {
+        services = await ServiceApiService(ApiClient()).fetchServices(city: UserSession().selectedCity);
+        matched = matchService(services, sName);
+      }
+      if (!context.mounted) return;
+      if (!isInspectionOnly && matched != null) {
+        await ServiceSubservicesSheet.show(context, service: matched);
+        return;
+      }
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (context) => CreateInspectionScreen(
+            preselectedService: matched ??
+                ServiceItem(
+                  id: '',
+                  name: sName,
+                  shortDescription: fallbackNote,
+                  startingPrice: 0,
+                  imageUrl: imageUrl,
+                ),
+          ),
+        ),
+      );
+      return;
+    }
+
+    // Dynamic fallback for unprefixed custom routes (e.g. "Waterproofing", "/waterproofing")
+    final cleanedCustom = route.replaceFirst(RegExp(r'^/+'), '').trim();
+    if (cleanedCustom.isNotEmpty) {
+      final services = await loadServicesDynamic();
+      final matchedSvc = matchService(services, cleanedCustom);
+      if (!context.mounted) return;
+      if (matchedSvc != null) {
+        await ServiceSubservicesSheet.show(context, service: matchedSvc);
+        return;
+      }
+      final q = cleanedCustom.toLowerCase();
+      for (final s in services) {
+        for (final sub in s.subServices) {
+          if (sub.id.toLowerCase() == q || sub.name.trim().toLowerCase() == q) {
+            if (!context.mounted) return;
+            Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (context) => SubServiceDetailScreen(
+                  service: s,
+                  subService: sub,
+                ),
+              ),
+            );
+            return;
+          }
+        }
+      }
+    }
+
+    if (!context.mounted) return;
+    // Default fallback: Book Inspection
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (context) => const CreateInspectionScreen()),
+    );
+  }
+
   final List<SlideItem> slides;
   final ValueChanged<int>? onSwitchTab;
   final void Function(SlideItem)? onSlideTap;
@@ -112,94 +476,12 @@ class _PromoSliderState extends State<PromoSlider> {
       widget.onSlideTap!(slide);
       return;
     }
-
-    final route = slide.targetRoute.trim();
-    final lower = route.toLowerCase();
-    if (lower.isEmpty) {
-      _openServices();
-      return;
-    }
-
-    if (lower == 'services' || lower == '/services') {
-      _openServices();
-      return;
-    }
-
-    if (lower == 'requests' ||
-        lower == '/requests' ||
-        lower == 'quotations' ||
-        lower == '/quotations') {
-      final isQuote = lower.contains('quotation');
-      if (widget.onSwitchTab != null) {
-        MainNavScreen.switchTab(context, 2, section: isQuote ? 2 : 1);
-      } else {
-        Navigator.of(context).push(
-          MaterialPageRoute(
-            builder: (context) => QuotationScreen(initialSection: isQuote ? 2 : 1),
-          ),
-        );
-      }
-      return;
-    }
-
-    if (lower == 'adventure' ||
-        lower == '/adventure' ||
-        lower == 'ent' ||
-        lower == '/ent' ||
-        lower == 'activities') {
-      MainNavScreen.switchToAdventure(context);
-      return;
-    }
-
-    if (lower == 'profile' || lower == '/profile') {
-      if (widget.onSwitchTab != null) {
-        widget.onSwitchTab!(3);
-      } else {
-        Navigator.of(context).push(
-          MaterialPageRoute(builder: (context) => const ProfileScreen()),
-        );
-      }
-      return;
-    }
-
-    if (lower == 'offers' || lower == '/offers') {
-      Navigator.of(context).push(
-        MaterialPageRoute(builder: (context) => const OffersScreen()),
-      );
-      return;
-    }
-
-    if (lower.startsWith('service:')) {
-      final sName = route.substring('service:'.length).trim();
-      Navigator.of(context).push(
-        MaterialPageRoute(
-          builder: (context) => CreateInspectionScreen(
-            preselectedService: ServiceItem(
-              id: '',
-              name: sName,
-              shortDescription: '',
-              startingPrice: 0,
-              imageUrl: slide.resolvedImageUrl,
-            ),
-          ),
-        ),
-      );
-      return;
-    }
-
-    // Default: Book Inspection
-    Navigator.of(context).push(
-      MaterialPageRoute(builder: (context) => const CreateInspectionScreen()),
-    );
-  }
-
-  void _openServices() {
-    if (widget.onSwitchTab != null) {
-      widget.onSwitchTab!(1);
-      return;
-    }
-    Navigator.of(context).push(
-      MaterialPageRoute(builder: (context) => const ServicesScreen()),
+    PromoSlider.navigateRoute(
+      context,
+      slide.targetRoute,
+      section: slide.section,
+      imageUrl: slide.resolvedImageUrl,
+      onSwitchTab: widget.onSwitchTab,
     );
   }
 
@@ -294,21 +576,41 @@ class _PromoSliderState extends State<PromoSlider> {
   String _ctaLabel(SlideItem slide) {
     final route = slide.targetRoute.trim().toLowerCase();
     if (route.isEmpty) return 'Explore Services';
-    if (route.startsWith('service:')) return 'Book Now';
-    if (route == 'create_inspection' || route == 'inspection') {
+    if (route.startsWith('service:') || route.startsWith('subservice:')) {
+      return 'Book Now';
+    }
+    if (route == 'create_inspection' ||
+        route == 'inspection' ||
+        route.startsWith('inspection:')) {
       return 'Get a Quote';
     }
     if (route == 'services' || route == '/services') return 'Explore Services';
-    if (route == 'requests' || route == '/requests') return 'View Requests';
-    if (route == 'quotations' || route == '/quotations') return 'View Quotes';
+    if (route == 'bookings' || route == '/bookings' || route == 'direct_bookings') {
+      return 'My Bookings';
+    }
+    if (route == 'requests' || route == '/requests' || route == 'site_visits') {
+      return 'View Requests';
+    }
+    if (route == 'quotations' || route == '/quotations' || route == 'quotes') {
+      return 'View Quotes';
+    }
+    if (route == 'freshinbasket' || route == '/freshinbasket' || route.startsWith('freshinbasket:')) {
+      return 'Shop Now';
+    }
     if (route == 'profile' || route == '/profile') return 'View Profile';
-    if (route == 'offers' || route == '/offers') return 'View Offers';
+    if (route == 'offers' || route == '/offers' || route.startsWith('offer:')) {
+      return 'View Offers';
+    }
     if (route == 'adventure' ||
         route == '/adventure' ||
         route == 'ent' ||
         route == '/ent' ||
-        route == 'activities') {
+        route == 'activities' ||
+        route.startsWith('adventure:')) {
       return 'Explore Adventures';
+    }
+    if (route.startsWith('http://') || route.startsWith('https://')) {
+      return 'Open Link';
     }
     return 'Explore';
   }

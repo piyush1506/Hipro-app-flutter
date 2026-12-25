@@ -93,8 +93,15 @@ class FreshInBasketApiService {
   Future<List<FreshInBasketDeliverySlot>> fetchDeliverySlots() async {
     try {
       final res = await _dio.get('/api/v1/delivery-slots/');
-      if (res.data is List) {
-        return (res.data as List)
+      final data = res.data;
+      final List<dynamic>? rawList = data is List
+          ? data
+          : (data is Map && data['results'] is List
+                ? data['results'] as List<dynamic>
+                : null);
+      if (rawList != null) {
+        return rawList
+            .whereType<Map>()
             .map(
               (item) => FreshInBasketDeliverySlot.fromJson(
                 Map<String, dynamic>.from(item),

@@ -1,9 +1,13 @@
 import 'dart:math' as math;
 
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:razorpay_flutter/razorpay_flutter.dart';
+import 'osm_location_picker_screen.dart';
 
 import '../../../config/constants/app_constants.dart';
 import '../../../core/services/hipro_payment_service.dart';
@@ -68,6 +72,9 @@ class _FreshInBasketCheckoutScreenState
 
   late Map<String, double> _quantities;
   String _selectedPaymentMethod = 'COD'; // 'COD' or 'ONLINE'
+  List<FreshInBasketDeliverySlot> _deliverySlots = const [];
+  bool _isLoadingSlots = false;
+  String? _slotsError;
   FreshInBasketDeliverySlot? _selectedSlot;
   String? _selectedInstruction;
 
@@ -78,6 +85,8 @@ class _FreshInBasketCheckoutScreenState
   bool _isOutOfDeliveryRadius = false;
   double? _userLat;
   double? _userLng;
+  LatLng? _liveGpsPoint;
+  final MapController _inlineMapController = MapController();
 
   FreshInBasketStoreInfo _storeInfo = const FreshInBasketStoreInfo();
   bool _isItemsExpanded = true;
@@ -86,14 +95,31 @@ class _FreshInBasketCheckoutScreenState
   static const double _stationLat = 25.3504;
   static const double _stationLng = 74.6368;
 
+  static const String _prefName = 'fib_saved_name';
+  static const String _prefPhone = 'fib_saved_phone';
+  static const String _prefAddress = 'fib_saved_address';
+  static const String _prefLat = 'fib_saved_lat';
+  static const String _prefLng = 'fib_saved_lng';
+
   @override
   void initState() {
     super.initState();
     _quantities = Map<String, double>.from(widget.cartQuantities);
     final user = UserSession();
-    _nameCtrl = TextEditingController(text: user.name ?? '');
-    _phoneCtrl = TextEditingController(text: user.phone ?? '');
-    _addressCtrl = TextEditingController();
+    final prefs = UserSession.prefs;
+    final savedName = prefs?.getString(_prefName)?.trim() ?? '';
+    final savedPhone = prefs?.getString(_prefPhone)?.trim() ?? '';
+    final savedAddress = prefs?.getString(_prefAddress)?.trim() ?? '';
+    _userLat = prefs?.getDouble(_prefLat);
+    _userLng = prefs?.getDouble(_prefLng);
+
+    _nameCtrl = TextEditingController(
+      text: savedName.isNotEmpty ? savedName : (user.name ?? ''),
+    );
+    _phoneCtrl = TextEditingController(
+      text: savedPhone.isNotEmpty ? savedPhone : (user.phone ?? ''),
+    );
+    _addressCtrl = TextEditingController(text: savedAddress);
     _landmarkCtrl = TextEditingController();
     _instructionsCtrl = TextEditingController();
 
@@ -105,9 +131,51 @@ class _FreshInBasketCheckoutScreenState
     }
   }
 
+  Future<void> _saveCheckoutAccountDetails({
+    String? overrideName,
+    String? overridePhone,
+  }) async {
+    final prefs = UserSession.prefs;
+    final cleanName = (overrideName ?? _nameCtrl.text).trim();
+    final cleanPhone = (overridePhone ?? _phoneCtrl.text).trim();
+    final cleanAddress = _addressCtrl.text.trim();
+
+    if (cleanName.isNotEmpty) await prefs?.setString(_prefName, cleanName);
+    if (cleanPhone.isNotEmpty) await prefs?.setString(_prefPhone, cleanPhone);
+    if (cleanAddress.isNotEmpty) {
+      await prefs?.setString(_prefAddress, cleanAddress);
+    }
+    if (_userLat != null && _userLng != null) {
+      await prefs?.setDouble(_prefLat, _userLat!);
+      await prefs?.setDouble(_prefLng, _userLng!);
+    }
+
+    final appSession = UserSession();
+    if (cleanPhone.isNotEmpty &&
+        (appSession.phone == null || appSession.phone!.trim().isEmpty)) {
+      await appSession.setPhone(cleanPhone);
+    }
+    if (cleanName.isNotEmpty &&
+        (appSession.name == null || appSession.name!.trim().isEmpty)) {
+      await appSession.setUser(name: cleanName);
+    }
+  }
+
   Future<void> _loadFibAccount() async {
     await _fibAuth.ensureLoaded();
-    if (mounted) setState(() => _authLoaded = true);
+    if (!mounted) return;
+    final fibUser = _fibAuth.user;
+    setState(() {
+      _authLoaded = true;
+      if (_nameCtrl.text.trim().isEmpty && fibUser != null && fibUser.hasName) {
+        _nameCtrl.text = fibUser.displayName;
+      }
+      if (_phoneCtrl.text.trim().isEmpty &&
+          fibUser != null &&
+          fibUser.phoneNumber.trim().isNotEmpty) {
+        _phoneCtrl.text = fibUser.phoneNumber.trim();
+      }
+    });
   }
 
   void _notifyCartChanged() {
@@ -126,6 +194,12 @@ class _FreshInBasketCheckoutScreenState
   }
 
   Future<void> _loadStoreData() async {
+    if (mounted) {
+      setState(() {
+        _isLoadingSlots = true;
+        _slotsError = null;
+      });
+    }
     final results = await Future.wait<Object?>([
       _safeLoad(() => _fibApiService.fetchDeliverySlots()),
       _safeLoad(() => _fibApiService.fetchStoreSettings()),
@@ -138,6 +212,7 @@ class _FreshInBasketCheckoutScreenState
     final currentResult = results[2];
 
     setState(() {
+      _isLoadingSlots = false;
       final currentSlot = currentResult is FreshInBasketDeliverySlot
           ? currentResult
           : null;
@@ -148,6 +223,7 @@ class _FreshInBasketCheckoutScreenState
             !slots.any((slot) => slot.id == currentSlot.id)) {
           slots.insert(0, currentSlot);
         }
+        _deliverySlots = slots;
 
         FreshInBasketDeliverySlot? chosen = currentSlot;
         if (chosen == null && slots.isNotEmpty) {
@@ -158,7 +234,11 @@ class _FreshInBasketCheckoutScreenState
         }
         _selectedSlot = chosen;
       } else {
+        _deliverySlots = currentSlot != null ? [currentSlot] : const [];
         _selectedSlot = currentSlot;
+        if (currentSlot == null) {
+          _slotsError = 'Unable to load delivery slots from FreshInBasket.';
+        }
       }
 
       if (storeResult is FreshInBasketStoreInfo) {
@@ -193,6 +273,52 @@ class _FreshInBasketCheckoutScreenState
             math.sin(dLng / 2);
     final c = 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a));
     return r * c;
+  }
+
+  Future<void> _applyPickedLocation(LatLng point) async {
+    final dist = _calculateDistance(
+      _stationLat,
+      _stationLng,
+      point.latitude,
+      point.longitude,
+    );
+    if (!mounted) return;
+    setState(() {
+      _userLat = point.latitude;
+      _userLng = point.longitude;
+      _distanceFromCenter = dist;
+      _isOutOfDeliveryRadius =
+          _isFib &&
+          _storeInfo.maxDeliveryRadius > 0 &&
+          dist > _storeInfo.maxDeliveryRadius;
+      _addressCtrl.text =
+          'Near Location (${point.latitude.toStringAsFixed(4)}, ${point.longitude.toStringAsFixed(4)}), Bhilwara';
+    });
+    try {
+      _inlineMapController.move(point, 15.5);
+    } catch (_) {}
+
+    // Fetch human-readable address from OpenStreetMap Nominatim
+    try {
+      final res = await Dio().get(
+        'https://nominatim.openstreetmap.org/reverse',
+        queryParameters: {
+          'format': 'jsonv2',
+          'lat': point.latitude,
+          'lon': point.longitude,
+        },
+        options: Options(
+          headers: {'User-Agent': 'HiproApp/1.0'},
+          receiveTimeout: const Duration(seconds: 5),
+        ),
+      );
+      final display = res.data is Map ? res.data['display_name']?.toString() : null;
+      if (display != null && display.trim().isNotEmpty && mounted) {
+        setState(() {
+          _addressCtrl.text = display.trim();
+        });
+      }
+    } catch (_) {}
   }
 
   Future<void> _detectCurrentLocation() async {
@@ -241,22 +367,14 @@ class _FreshInBasketCheckoutScreenState
       );
 
       if (mounted) {
+        final gpsPoint = LatLng(position.latitude, position.longitude);
         setState(() {
-          _userLat = position.latitude;
-          _userLng = position.longitude;
-          _distanceFromCenter = dist;
-          _isOutOfDeliveryRadius =
-              _isFib &&
-              _storeInfo.maxDeliveryRadius > 0 &&
-              dist > _storeInfo.maxDeliveryRadius;
-          if (_addressCtrl.text.trim().isEmpty ||
-              _addressCtrl.text.contains('Rajasthan')) {
-            _addressCtrl.text =
-                'Near Location (${position.latitude.toStringAsFixed(4)}, ${position.longitude.toStringAsFixed(4)}), Bhilwara';
-          }
+          _liveGpsPoint = gpsPoint;
           _isLocating = false;
         });
+        await _applyPickedLocation(gpsPoint);
 
+        if (!mounted) return;
         AppToast.show(
           context,
           message: !_isFib
@@ -348,7 +466,7 @@ class _FreshInBasketCheckoutScreenState
 
   String get _slotLabel {
     final slot = _selectedSlot;
-    if (slot == null) return 'Next available FreshInBasket slot';
+    if (slot == null) return '';
     final label = slot.displayLabel.trim().isNotEmpty
         ? slot.displayLabel.trim()
         : slot.name;
@@ -378,6 +496,9 @@ class _FreshInBasketCheckoutScreenState
       AppToast.show(context, message: 'Your basket is empty.', isError: true);
       return;
     }
+
+    await _saveCheckoutAccountDetails();
+    if (!mounted) return;
 
     if (!_isFib) {
       if (_selectedPaymentMethod == 'ONLINE') {
@@ -444,19 +565,23 @@ class _FreshInBasketCheckoutScreenState
     );
     if (!mounted) return false;
 
-    setState(() => _authLoaded = true);
-    if (session == null) return false;
+    if (session == null) {
+      setState(() => _authLoaded = true);
+      return false;
+    }
 
-    final name = session.user.displayName.trim();
-    if (_nameCtrl.text.trim().isEmpty &&
-        session.user.hasName &&
-        name.isNotEmpty) {
-      _nameCtrl.text = name;
-    }
-    if (_phoneCtrl.text.trim().isEmpty &&
-        session.user.phoneNumber.trim().isNotEmpty) {
-      _phoneCtrl.text = session.user.phoneNumber.trim();
-    }
+    final name = session.user.hasName ? session.user.displayName.trim() : '';
+    final phone = session.user.phoneNumber.trim();
+    setState(() {
+      _authLoaded = true;
+      if (_nameCtrl.text.trim().isEmpty && name.isNotEmpty) {
+        _nameCtrl.text = name;
+      }
+      if (_phoneCtrl.text.trim().isEmpty && phone.isNotEmpty) {
+        _phoneCtrl.text = phone;
+      }
+    });
+    await _saveCheckoutAccountDetails(overrideName: name, overridePhone: phone);
     return true;
   }
 
@@ -468,17 +593,26 @@ class _FreshInBasketCheckoutScreenState
     );
     if (!mounted) return;
 
+    final name =
+        (session != null && session.user.hasName) ? session.user.displayName.trim() : '';
+    final phone = session?.user.phoneNumber.trim() ?? '';
+
     setState(() {
       _authLoaded = true;
-      if (session != null &&
-          _nameCtrl.text.trim().isEmpty &&
-          session.user.hasName) {
-        _nameCtrl.text = session.user.displayName;
+      if (session != null) {
+        if (_nameCtrl.text.trim().isEmpty && name.isNotEmpty) {
+          _nameCtrl.text = name;
+        }
+        if (_phoneCtrl.text.trim().isEmpty && phone.isNotEmpty) {
+          _phoneCtrl.text = phone;
+        }
       }
     });
 
     if (session != null) {
-      AppToast.show(context, message: 'FreshInBasket account connected.');
+      await _saveCheckoutAccountDetails(overrideName: name, overridePhone: phone);
+      if (!mounted) return;
+      AppToast.show(context, message: 'FreshInBasket account details saved.');
     }
   }
 
@@ -1115,6 +1249,12 @@ class _FreshInBasketCheckoutScreenState
 
             const SizedBox(height: 14),
 
+            // 4b. Live Delivery Slots from FreshInBasket API
+            if (_isFib) ...[
+              _buildDeliverySlotSection(),
+              const SizedBox(height: 14),
+            ],
+
             // 5. Delivery Instructions
             _buildDeliveryInstructionsSection(),
 
@@ -1193,8 +1333,169 @@ class _FreshInBasketCheckoutScreenState
                   ),
                 ),
               ),
+              const SizedBox(width: 6),
+              InkWell(
+                onTap: () async {
+                  final picked = await Navigator.of(context).push<LatLng>(
+                    MaterialPageRoute(
+                      builder: (_) => OsmLocationPickerScreen(
+                        initialLat: _userLat ?? _stationLat,
+                        initialLng: _userLng ?? _stationLng,
+                        themeColor: widget.themeColor,
+                      ),
+                    ),
+                  );
+                  if (picked != null && mounted) {
+                    await _applyPickedLocation(picked);
+                  }
+                },
+                borderRadius: BorderRadius.circular(8),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFEFF6FF),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: const Color(0xFFBFDBFE)),
+                  ),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.map_outlined,
+                        size: 13,
+                        color: Color(0xFF1D4ED8),
+                      ),
+                      SizedBox(width: 4),
+                      Text(
+                        'Pick on Map',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF1D4ED8),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             ],
           ),
+
+          if (_isFib) ...[
+            const SizedBox(height: 10),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: Container(
+                height: 170,
+                decoration: BoxDecoration(
+                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Stack(
+                  children: [
+                    FlutterMap(
+                      mapController: _inlineMapController,
+                      options: MapOptions(
+                        initialCenter: LatLng(
+                          _userLat ?? _stationLat,
+                          _userLng ?? _stationLng,
+                        ),
+                        initialZoom: _userLat != null ? 15.5 : 13.5,
+                        onTap: (_, latLng) {
+                          _applyPickedLocation(latLng);
+                        },
+                      ),
+                      children: [
+                        TileLayer(
+                          urlTemplate:
+                              'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                          userAgentPackageName: 'com.hipro.app',
+                        ),
+                        MarkerLayer(
+                          markers: [
+                            if (_liveGpsPoint != null)
+                              Marker(
+                                point: _liveGpsPoint!,
+                                width: 24,
+                                height: 24,
+                                child: Container(
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFF2563EB)
+                                        .withValues(alpha: 0.25),
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: Center(
+                                    child: Container(
+                                      width: 12,
+                                      height: 12,
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFF2563EB),
+                                        shape: BoxShape.circle,
+                                        border: Border.all(
+                                          color: Colors.white,
+                                          width: 2,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            Marker(
+                              point: LatLng(
+                                _userLat ?? _stationLat,
+                                _userLng ?? _stationLng,
+                              ),
+                              width: 40,
+                              height: 40,
+                              alignment: Alignment.topCenter,
+                              child: Icon(
+                                Icons.location_on_rounded,
+                                color: widget.themeColor,
+                                size: 36,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                    Positioned(
+                      left: 8,
+                      bottom: 8,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.94),
+                          borderRadius: BorderRadius.circular(8),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.08),
+                              blurRadius: 6,
+                            ),
+                          ],
+                        ),
+                        child: Text(
+                          _userLat != null && _userLng != null
+                              ? 'Pin: ${_userLat!.toStringAsFixed(4)}, ${_userLng!.toStringAsFixed(4)}'
+                              : 'Tap map or Use GPS to set pin',
+                          style: const TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFF0F172A),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
 
           if (_isFib && _distanceFromCenter != null) ...[
             const SizedBox(height: 10),
@@ -1244,37 +1545,29 @@ class _FreshInBasketCheckoutScreenState
 
           const SizedBox(height: 14),
 
-          // Contact Person & Phone Row
-          Row(
-            children: [
-              Expanded(
-                child: TextFormField(
-                  controller: _nameCtrl,
-                  style: const TextStyle(fontSize: 13),
-                  decoration: _inputDecoration(
-                    hint: 'Your Full Name',
-                    icon: Icons.person_outline_rounded,
-                  ),
-                  validator: (v) =>
-                      (v == null || v.trim().isEmpty) ? 'Required' : null,
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: TextFormField(
-                  controller: _phoneCtrl,
-                  keyboardType: TextInputType.phone,
-                  style: const TextStyle(fontSize: 13),
-                  decoration: _inputDecoration(
-                    hint: 'Mobile Number',
-                    icon: Icons.phone_outlined,
-                  ),
-                  validator: (v) => (v == null || v.trim().length < 10)
-                      ? '10-digit number'
-                      : null,
-                ),
-              ),
-            ],
+          // Contact Person & Phone (full width so names never clip)
+          TextFormField(
+            controller: _nameCtrl,
+            style: const TextStyle(fontSize: 13),
+            decoration: _inputDecoration(
+              hint: 'Your Full Name',
+              icon: Icons.person_outline_rounded,
+            ),
+            validator: (v) =>
+                (v == null || v.trim().isEmpty) ? 'Required' : null,
+          ),
+          const SizedBox(height: 10),
+          TextFormField(
+            controller: _phoneCtrl,
+            keyboardType: TextInputType.phone,
+            style: const TextStyle(fontSize: 13),
+            decoration: _inputDecoration(
+              hint: 'Mobile Number',
+              icon: Icons.phone_outlined,
+            ),
+            validator: (v) => (v == null || v.trim().length < 10)
+                ? '10-digit number'
+                : null,
           ),
 
           const SizedBox(height: 10),
@@ -1293,17 +1586,19 @@ class _FreshInBasketCheckoutScreenState
                 : null,
           ),
 
-          const SizedBox(height: 10),
+          if (!_isFib) ...[
+            const SizedBox(height: 10),
 
-          // Landmark / Area
-          TextFormField(
-            controller: _landmarkCtrl,
-            style: const TextStyle(fontSize: 13),
-            decoration: _inputDecoration(
-              hint: 'Nearby Landmark / Colony (Optional)',
-              icon: Icons.place_outlined,
+            // Landmark / Area (not shown for FreshInBasket)
+            TextFormField(
+              controller: _landmarkCtrl,
+              style: const TextStyle(fontSize: 13),
+              decoration: _inputDecoration(
+                hint: 'Nearby Landmark / Colony (Optional)',
+                icon: Icons.place_outlined,
+              ),
             ),
-          ),
+          ],
         ],
       ),
     );
@@ -1347,7 +1642,7 @@ class _FreshInBasketCheckoutScreenState
                   icon: Icons.storefront_rounded,
                   iconColor: widget.themeColor,
                   title: 'FreshInBasket Account',
-                  badge: connected ? 'CONNECTED' : 'REQUIRED',
+                  badge: connected ? 'SIGNED IN' : 'REQUIRED',
                 ),
               ),
               if (connected) ...[
@@ -1443,13 +1738,12 @@ class _FreshInBasketCheckoutScreenState
             ),
             const SizedBox(height: 8),
             const Text(
-              'This order will be placed directly on your FreshInBasket account.',
+              'Order updates and invoice will be sent to this mobile number.',
               style: TextStyle(fontSize: 11, color: Color(0xFF64748B)),
             ),
           ] else ...[
             const Text(
-              'Sign in with a FreshInBasket one-time password. Your Hipro login '
-              'is never shared with FreshInBasket.',
+              'Sign up or sign in with your mobile OTP to place and track your FreshInBasket orders.',
               style: TextStyle(
                 fontSize: 12,
                 color: Color(0xFF475569),
@@ -1464,7 +1758,7 @@ class _FreshInBasketCheckoutScreenState
                 onPressed: _connectFibAccount,
                 icon: const Icon(Icons.login_rounded, size: 17),
                 label: const Text(
-                  'Sign in to FreshInBasket',
+                  'Sign Up / Sign In',
                   style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800),
                 ),
                 style: ElevatedButton.styleFrom(
@@ -1496,7 +1790,7 @@ class _FreshInBasketCheckoutScreenState
                 child: _sectionHeader(
                   icon: Icons.shopping_basket_rounded,
                   iconColor: widget.themeColor,
-                  title: 'Basket Review (${_activeProducts.length} items)',
+                  title: 'Basket Review (${_activeProducts.length} ${_activeProducts.length == 1 ? 'item' : 'items'})',
                 ),
               ),
               const SizedBox(width: 8),
@@ -1648,6 +1942,149 @@ class _FreshInBasketCheckoutScreenState
   }
 
   // 4. Delivery Instructions Section
+  Widget _buildDeliverySlotSection() {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Colors.black.withValues(alpha: 0.06)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.schedule_rounded, size: 18, color: widget.themeColor),
+              const SizedBox(width: 8),
+              const Expanded(
+                child: Text(
+                  'Delivery Slot',
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+                ),
+              ),
+              if (_slotsError != null)
+                TextButton(
+                  onPressed: _loadStoreData,
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                  ),
+                  child: const Text('Retry'),
+                ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          if (_isLoadingSlots)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 8),
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                  SizedBox(width: 10),
+                  Text(
+                    'Loading live delivery slots...',
+                    style: TextStyle(fontSize: 13, color: Colors.black54),
+                  ),
+                ],
+              ),
+            )
+          else if (_deliverySlots.isEmpty)
+            Text(
+              _slotsError ?? 'No active delivery slots available right now.',
+              style: const TextStyle(fontSize: 13, color: Colors.black54),
+            )
+          else
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: _deliverySlots.map((slot) {
+                final isSelected = _selectedSlot?.id == slot.id;
+                final primary = slot.name.trim().isNotEmpty
+                    ? slot.name.trim()
+                    : slot.displayLabel.trim();
+                final secondary =
+                    slot.displayLabel.trim().isNotEmpty &&
+                        slot.displayLabel.trim() != primary
+                    ? slot.displayLabel.trim()
+                    : (slot.startTime.isNotEmpty && slot.endTime.isNotEmpty
+                          ? '${slot.startTime} - ${slot.endTime}'
+                          : '');
+                return InkWell(
+                  onTap: () => setState(() => _selectedSlot = slot),
+                  borderRadius: BorderRadius.circular(10),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: isSelected
+                          ? widget.themeColor.withValues(alpha: 0.1)
+                          : const Color(0xFFF5F5F7),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: isSelected
+                            ? widget.themeColor
+                            : Colors.black.withValues(alpha: 0.08),
+                        width: isSelected ? 1.4 : 1,
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              primary,
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: isSelected
+                                    ? widget.themeColor
+                                    : const Color(0xFF1C1C1E),
+                              ),
+                            ),
+                            if (slot.isNextDay) ...[
+                              const SizedBox(width: 6),
+                              Text(
+                                'Next day',
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w600,
+                                  color: widget.themeColor,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                        if (secondary.isNotEmpty) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            secondary,
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              color: Colors.black54,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                );
+              }).toList(),
+            ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildDeliveryInstructionsSection() {
     final instructions = [
       'Leave at door',

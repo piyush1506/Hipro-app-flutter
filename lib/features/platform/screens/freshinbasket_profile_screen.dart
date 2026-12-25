@@ -258,7 +258,7 @@ class _FreshInBasketProfileScreenState
       context: context,
       builder: (ctx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Text('Disconnect FreshInBasket?'),
+        title: const Text('Sign Out of FreshInBasket?'),
         content: const Text(
           'You will need to verify an OTP again to place or track FreshInBasket orders. Your Hipro account stays signed in.',
         ),
@@ -274,7 +274,7 @@ class _FreshInBasketProfileScreenState
               foregroundColor: Colors.white,
               elevation: 0,
             ),
-            child: const Text('Disconnect'),
+            child: const Text('Sign Out'),
           ),
         ],
       ),
@@ -429,7 +429,7 @@ class _FreshInBasketProfileScreenState
           ),
           const SizedBox(height: 14),
           const Text(
-            'Connect Your FreshInBasket Account',
+            'Sign Up for FreshInBasket',
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 16.5,
@@ -455,7 +455,7 @@ class _FreshInBasketProfileScreenState
               onPressed: _connectAccount,
               icon: const Icon(Icons.login_rounded, size: 17),
               label: const Text(
-                'Connect with OTP',
+                'Sign Up with OTP',
                 style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
               ),
               style: ElevatedButton.styleFrom(
@@ -909,7 +909,7 @@ class _FreshInBasketProfileScreenState
                 SizedBox(width: 12),
                 Expanded(
                   child: Text(
-                    'Disconnect FreshInBasket Account',
+                    'Sign Out',
                     style: TextStyle(
                       color: Color(0xFFDC2626),
                       fontSize: 13.5,

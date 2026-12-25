@@ -68,7 +68,6 @@ class MoreCategoriesCapsule extends StatefulWidget {
 }
 
 class _MoreCategoriesCapsuleState extends State<MoreCategoriesCapsule> {
-  static List<PlatformCategory> _cachedCategories = [];
 
   late List<PlatformCategory> _categories = [];
 
@@ -85,7 +84,6 @@ class _MoreCategoriesCapsuleState extends State<MoreCategoriesCapsule> {
           .where((c) => c.slug.toLowerCase() != 'fashion_basket')
           .toList();
       if (!mounted || filtered.isEmpty) return;
-      _cachedCategories = filtered;
       setState(() => _categories = filtered);
     } catch (_) {
       // Categories remain empty on network failure; UI shows empty state.

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../core/i18n/app_translations.dart';
 import '../../core/widgets/app_drawer.dart';
 import '../district/screens/district_hub_screen.dart';
 import '../district/screens/ent_my_bookings_screen.dart';
@@ -307,66 +308,72 @@ class _MainNavScreenState extends State<MainNavScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final themeColor = _activeThemeColor;
-    final items = _currentItems;
-    final screens = _currentScreens;
+    return ValueListenableBuilder<Locale>(
+      valueListenable: AppTranslations.localeNotifier,
+      builder: (context, _, _) {
+        final themeColor = _activeThemeColor;
+        final items = _currentItems;
+        final screens = _currentScreens;
 
-    return PopScope(
-      canPop: _currentIndex == 0,
-      onPopInvokedWithResult: (didPop, _) {
-        if (didPop) return;
-        if (_currentIndex != 0) {
-          setTab(0);
-        }
-      },
-      child: Scaffold(
-        key: _scaffoldKey,
-        drawer: AppDrawer(onSelectTab: setTab),
-        body: IndexedStack(
-          index: _currentIndex.clamp(0, screens.length - 1),
-          // Only tabs the user has actually opened are built; once visited a
-          // tab stays alive in the stack, so its state is preserved.
-          children: List<Widget>.generate(
-            screens.length,
-            (i) =>
-                _visitedTabs.contains(i) ? screens[i] : const SizedBox.shrink(),
-          ),
-        ),
-        backgroundColor: const Color(0xFFF8FAFC),
-        bottomNavigationBar: Container(
-          decoration: const BoxDecoration(
-            color: Colors.white,
-            border: Border(
-              top: BorderSide(color: Color(0xFFE2E8F0), width: 1.0),
+        return PopScope(
+          canPop: _currentIndex == 0,
+          onPopInvokedWithResult: (didPop, _) {
+            if (didPop) return;
+            if (_currentIndex != 0) {
+              setTab(0);
+            }
+          },
+          child: Scaffold(
+            key: _scaffoldKey,
+            drawer: AppDrawer(onSelectTab: setTab),
+            body: IndexedStack(
+              index: _currentIndex.clamp(0, screens.length - 1),
+              // Only tabs the user has actually opened are built; once visited a
+              // tab stays alive in the stack, so its state is preserved.
+              children: List<Widget>.generate(
+                screens.length,
+                (i) => _visitedTabs.contains(i)
+                    ? screens[i]
+                    : const SizedBox.shrink(),
+              ),
             ),
-          ),
-          child: SafeArea(
-            top: false,
-            child: SizedBox(
-              height: 62,
-              child: Row(
-                children: List.generate(items.length, (index) {
-                  final item = items[index];
-                  return Expanded(
-                    child: _ModernNavigationItem(
-                      key: ValueKey(
-                        'nav_tab_${_activePlatformMode}_${item.label.toLowerCase()}',
-                      ),
-                      item: item,
-                      selected: index == _currentIndex,
-                      activeColor: themeColor,
-                      onTap: () {
-                        HapticFeedback.lightImpact();
-                        setTab(index);
-                      },
-                    ),
-                  );
-                }),
+            backgroundColor: const Color(0xFFF8FAFC),
+            bottomNavigationBar: Container(
+              decoration: const BoxDecoration(
+                color: Colors.white,
+                border: Border(
+                  top: BorderSide(color: Color(0xFFE2E8F0), width: 1.0),
+                ),
+              ),
+              child: SafeArea(
+                top: false,
+                child: SizedBox(
+                  height: 62,
+                  child: Row(
+                    children: List.generate(items.length, (index) {
+                      final item = items[index];
+                      return Expanded(
+                        child: _ModernNavigationItem(
+                          key: ValueKey(
+                            'nav_tab_${_activePlatformMode}_${item.label.toLowerCase()}',
+                          ),
+                          item: item,
+                          selected: index == _currentIndex,
+                          activeColor: themeColor,
+                          onTap: () {
+                            HapticFeedback.lightImpact();
+                            setTab(index);
+                          },
+                        ),
+                      );
+                    }),
+                  ),
+                ),
               ),
             ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }
@@ -462,7 +469,7 @@ class _ModernNavigationItemState extends State<_ModernNavigationItem>
                   ),
                   const SizedBox(height: 3),
                   Text(
-                    widget.item.label,
+                    AppTranslations.tr(widget.item.label),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(

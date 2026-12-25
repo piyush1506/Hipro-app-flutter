@@ -52,6 +52,7 @@ class AuthApiService {
     required String name,
     required String email,
     required String googleId,
+    String? idToken,
     String? photoUrl,
   }) async {
     try {
@@ -61,6 +62,7 @@ class AuthApiService {
           'name': name,
           'email': email,
           'googleId': googleId,
+          if (idToken != null && idToken.isNotEmpty) 'idToken': idToken,
           'photoUrl': photoUrl,
           'authProvider': 'google',
         },

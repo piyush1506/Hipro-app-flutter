@@ -976,8 +976,8 @@ class _QuotationScreenState extends State<QuotationScreen> {
       children: [
         // Filter sub-bar inside Quotations section
         Container(
-          color: Colors.white,
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+          color: const Color(0xFFF8FAFC),
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
           child: Row(
             children: ['All', 'Pending', 'Accepted', 'Rejected'].map((filter) {
               final isSelected = filter == _selectedQuoteFilter;

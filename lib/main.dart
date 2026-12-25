@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'config/constants/app_constants.dart';
@@ -219,13 +220,37 @@ class Hipro extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      navigatorKey: navigatorKey,
-      title: AppConstants.appName,
-      theme: AppTheme.lightTheme,
-      themeMode: ThemeMode.light,
-      debugShowCheckedModeBanner: false,
-      home: _resolveInitialScreen(),
+    return ValueListenableBuilder<Locale>(
+      valueListenable: AppTranslations.localeNotifier,
+      builder: (context, locale, _) {
+        return MaterialApp(
+          navigatorKey: navigatorKey,
+          locale: locale,
+          supportedLocales: AppTranslations.supportedLocales,
+          localizationsDelegates: const [
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          title: AppConstants.appName,
+          theme: AppTheme.lightTheme,
+          themeMode: ThemeMode.light,
+          debugShowCheckedModeBanner: false,
+          builder: (context, child) {
+            final mediaQuery = MediaQuery.of(context);
+            final currentScale = mediaQuery.textScaler.scale(1.0);
+            return MediaQuery(
+              data: mediaQuery.copyWith(
+                textScaler: TextScaler.linear(
+                  (currentScale * 1.10).clamp(1.0, 1.35),
+                ),
+              ),
+              child: child ?? const SizedBox.shrink(),
+            );
+          },
+          home: _resolveInitialScreen(),
+        );
+      },
     );
   }
 

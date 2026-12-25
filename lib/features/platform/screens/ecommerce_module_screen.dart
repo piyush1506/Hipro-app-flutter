@@ -67,54 +67,54 @@ class _EcommerceModuleScreenState extends State<EcommerceModuleScreen> {
     final isFresh = widget.categorySlug.toLowerCase() == 'freshinbasket' ||
         widget.categorySlug.toLowerCase() == 'fresh_in_basket' ||
         widget.categorySlug.toLowerCase() == 'grocery';
-    _allSlidesFuture = _slideApiService
-        .fetchSlides(
-          section: widget.categorySlug,
-          city: currentCity,
-          forceRefresh: true,
-        )
-        .then((gateway) async {
-          final allSlides = <SlideItem>[];
-          final seenUrls = <String>{};
+    _allSlidesFuture = () async {
+      final allSlides = <SlideItem>[];
+      final seenUrls = <String>{};
 
+      if (isFresh) {
+        try {
+          final homeSlides = await _apiService.fetchFreshInBasketHomeSlides();
+          for (final slide in homeSlides) {
+            final img = (slide['imageUrl'] ?? slide['image_url'] ?? '')
+                .toString()
+                .trim();
+            if (img.isEmpty) continue;
+            if (seenUrls.contains(img)) continue;
+            seenUrls.add(img);
+            allSlides.add(
+              SlideItem(
+                id: 'fib_home_${slide['id'] ?? slide['_id'] ?? allSlides.length}',
+                title: (slide['title'] ?? '').toString(),
+                subtitle: (slide['subtitle'] ?? '').toString(),
+                imageUrl: img,
+                targetRoute: (slide['targetRoute'] ??
+                        slide['route'] ??
+                        widget.categorySlug)
+                    .toString(),
+                section: widget.categorySlug,
+              ),
+            );
+          }
+        } catch (_) {}
+      }
+
+      if (allSlides.isEmpty) {
+        try {
+          final gateway = await _slideApiService.fetchSlides(
+            section: widget.categorySlug,
+            city: currentCity,
+            forceRefresh: true,
+          );
           for (final s in gateway) {
             final img = s.resolvedImageUrl.trim();
             if (img.isNotEmpty) seenUrls.add(img);
             allSlides.add(s);
           }
+        } catch (_) {}
+      }
 
-          // Only fall back to external FreshInBasket slides when the
-          // city-scoped backend has no active slides configured.
-          if (isFresh && allSlides.isEmpty) {
-            try {
-              final homeSlides =
-                  await _apiService.fetchFreshInBasketHomeSlides();
-              for (final slide in homeSlides) {
-                final img = (slide['imageUrl'] ?? slide['image_url'] ?? '')
-                    .toString()
-                    .trim();
-                if (img.isEmpty) continue;
-                if (seenUrls.contains(img)) continue;
-                seenUrls.add(img);
-                allSlides.add(
-                  SlideItem(
-                    id: 'fib_home_${slide['id'] ?? slide['_id'] ?? allSlides.length}',
-                    title: (slide['title'] ?? '').toString(),
-                    subtitle: (slide['subtitle'] ?? '').toString(),
-                    imageUrl: img,
-                    targetRoute: (slide['targetRoute'] ??
-                            slide['route'] ??
-                            widget.categorySlug)
-                        .toString(),
-                    section: widget.categorySlug,
-                  ),
-                );
-              }
-            } catch (_) {}
-          }
-
-          return allSlides;
-        });
+      return allSlides;
+    }();
   }
 
   @override

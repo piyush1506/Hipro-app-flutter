@@ -739,27 +739,15 @@ class _MyDirectBookingsScreenState extends State<MyDirectBookingsScreen> {
     );
   }
 
-  void _unusedLegacyBookingSheet(DirectBookingModel booking) {
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => DirectBookingDetailsScreen(
-          booking: booking,
-          onReschedule: () => _promptReschedule(booking),
-          onCancel: () => _promptCancel(booking),
-          onRate: () => _openRatingSheet(booking),
-        ),
-      ),
-    );
-  }
-
-
   Future<void> _showEmergencyServicePicker() async {
     final city = UserSession().selectedCity;
     final api = ServiceApiService(ApiClient());
     final cached = ServiceApiService.getCachedServices(city)
         .where((s) {
           final lower = s.name.toLowerCase();
-          return !lower.contains('adventure') &&
+          final hasInstant = s.subServices.any((sub) => sub.bookNowEnabled);
+          return hasInstant &&
+              !lower.contains('adventure') &&
               !lower.contains('entertainment') &&
               !lower.contains('district');
         })
@@ -770,7 +758,9 @@ class _MyDirectBookingsScreenState extends State<MyDirectBookingsScreen> {
       final fetched = await api.fetchServices(city: city);
       services = fetched.where((s) {
         final lower = s.name.toLowerCase();
-        return !lower.contains('adventure') &&
+        final hasInstant = s.subServices.any((sub) => sub.bookNowEnabled);
+        return hasInstant &&
+            !lower.contains('adventure') &&
             !lower.contains('entertainment') &&
             !lower.contains('district');
       }).toList();
